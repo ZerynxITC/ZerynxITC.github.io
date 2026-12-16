@@ -56,7 +56,7 @@ jobs:
           cat > wrangler.toml <<EOF
           name = "zerynx-config-engine"
           main = "worker/index.js"
-          compatibility_date = "2026-12-17"
+          compatibility_date = "2026-12-16"
           workers_dev = true
           [triggers]
           crons = ["*/15 * * * *"]
