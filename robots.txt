@@ -1,0 +1,3 @@
+User-agent: *
+Allow: /
+Sitemap: https://zerynxitc.github.io/sitemap.xml
