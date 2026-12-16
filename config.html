@@ -31,8 +31,27 @@ function error(text){$("errorBox").textContent=text;$("errorBox").classList.add(
 function clearError(){$("errorBox").textContent="";$("errorBox").classList.remove("show");}
 function quotaFor(code){const p=plans.find(x=>x.server_code===code);return p?p.quota_gb:500;}
 function render(){
- $("servers").innerHTML=plans.map(p=>{const n=Number(p.active_accounts||0),cap=Number(p.capacity||0),pct=cap?Math.min(100,Math.round(n/cap*100)):0,full=p.availability!=="available";return '<button class="server '+(p.server_code===selected?"selected":"")+'" type="button" data-code="'+p.server_code+'"><div class="servertop"><span class="flag">'+flags[p.server_code]+'</span><span class="serverart"><i class="bi bi-hdd-network"></i></span></div><b>'+names[p.server_code]+' · '+p.quota_gb+'GB</b><small>پروفایل ظرفیت · Cloudflare Edge</small><div class="bar"><span style="width:'+pct+'%"></span></div><div class="capacity"><span>اکانت فعال</span><strong class="'+(full?"bad":"ok")+'">'+n+' / '+cap+'</strong></div><small class="'+(full?"bad":"ok")+'">'+(full?"ظرفیت تکمیل است":"قابل صدور")+'</small></button>';}).join("");
- $("servers").querySelectorAll("[data-code]").forEach(b=>b.addEventListener("click",()=>{selected=b.dataset.code;render();if(vipType!=="expiry_only")$("quota").value=String(quotaFor(selected));clearError();}));
+ const statusLabel=p=>p.availability==="available"?"آمادهٔ صدور":"ظرفیت تکمیل";
+ $("servers").innerHTML=plans.map(p=>{
+  const ready=p.availability==="available";
+  const code=p.server_code;
+  const routeCount=Number(p.profile_count||8);
+  return '<button class="server '+(code===selected?"selected":"")+'" type="button" data-code="'+code+'" '+(!ready?'disabled aria-disabled="true"':'')+'>'+
+   '<div class="servertop"><span class="flag">'+(flags[code]||"🌐")+'</span><span class="serverart"><i class="bi bi-globe2"></i></span></div>'+
+   '<b>'+ (names[code]||p.name) +'</b>'+
+   '<small>پروفایل اختصاصی · '+p.quota_gb+' گیگابایت</small>'+
+   '<div class="capacity" style="margin-top:12px"><span>پروتکل</span><strong>VLESS</strong></div>'+
+   '<div class="capacity"><span>انتقال</span><strong>WebSocket + TLS</strong></div>'+
+   '<div class="capacity"><span>مسیرهای اشتراک</span><strong>'+routeCount+' پروفایل</strong></div>'+
+   '<div class="capacity"><span>اعتبار پایه</span><strong>'+Number(p.validity_days||7)+' روز</strong></div>'+
+   '<div class="capacity '+(ready?"ok":"bad")+'" style="margin-top:10px"><strong><i class="bi '+(ready?"bi-check-circle-fill":"bi-x-circle-fill")+'"></i> '+statusLabel(p)+'</strong></div>'+
+   '</button>';
+ }).join("");
+ $("servers").querySelectorAll("[data-code]").forEach(b=>b.addEventListener("click",()=>{
+  selected=b.dataset.code;render();
+  if(vipType!=="expiry_only")$("quota").value=String(quotaFor(selected));
+  clearError();
+ }));
  $("generate").disabled=!plans.some(p=>p.server_code===selected&&p.availability==="available");
 }
 async function load(){
