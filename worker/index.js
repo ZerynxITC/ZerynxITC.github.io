@@ -129,6 +129,21 @@ async function refresh(env) {
     throw e;
   }
 }
+async function probeDiagnostic(host, port) {
+  let socket;
+  try {
+    socket = connect({ hostname: host, port }, { secureTransport: "off", allowHalfOpen: false });
+    await Promise.race([
+      socket.opened,
+      new Promise((_, reject) => setTimeout(() => reject(new Error("timeout")), 3500))
+    ]);
+    try { socket.close(); } catch {}
+    return { host, port, ok: true };
+  } catch (e) {
+    try { socket?.close(); } catch {}
+    return { host, port, ok: false, error: String(e).slice(0, 180) };
+  }
+}
 function json(data, status=200) {
   return new Response(JSON.stringify(data), { status, headers: { "content-type":"application/json; charset=utf-8", "cache-control":"no-store", "access-control-allow-origin":"*" } });
 }
@@ -142,7 +157,16 @@ export default {
   async fetch(request, env) {
     const url = new URL(request.url);
     if (request.method === "OPTIONS") return new Response(null,{headers:{"access-control-allow-origin":"*","access-control-allow-methods":"GET,OPTIONS","access-control-allow-headers":"content-type"}});
-    if (url.pathname === "/api/health") return json({ ok:true, service:"ZERYNX Config Engine", version:"1.0.0", time:new Date().toISOString() });
+    if (url.pathname === "/api/health") return json({ ok:true, service:"ZERYNX Config Engine", version:"1.0.1", time:new Date().toISOString() });
+    if (url.pathname === "/api/diag") {
+      const probes = await Promise.all([
+        probeDiagnostic("cloudflare.com",443),
+        probeDiagnostic("google.com",443),
+        probeDiagnostic("github.com",443),
+        probeDiagnostic("cloudflare.com",80)
+      ]);
+      return json({ ok:true, probes });
+    }
     if (url.pathname === "/api/stats") {
       const data = await env.CACHE.get(CACHE_KEY, "json");
       const run = await env.DB.prepare("SELECT started_at,finished_at,fetched,valid,reachable,published,error FROM refresh_runs ORDER BY id DESC LIMIT 1").first();
