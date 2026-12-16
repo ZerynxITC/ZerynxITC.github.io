@@ -93,10 +93,16 @@ async function refresh(env) {
         return { source, lines: expandFeed(raw) };
       } catch { return { source, lines: [] }; }
     }));
+    const buckets = responses.map(feed => feed.lines.map(uri => ({ uri, source: feed.source })));
     const unique = new Map();
-    for (const feed of responses) for (const uri of feed.lines) {
-      if (!unique.has(uri)) unique.set(uri, feed.source);
-      if (unique.size >= MAX_NODES * 3) break;
+    for (let cursor = 0; cursor < 2000 && unique.size < MAX_NODES * 3; cursor++) {
+      let added = false;
+      for (const bucket of buckets) {
+        const item = bucket[cursor];
+        if (item && !unique.has(item.uri)) { unique.set(item.uri, item.source); added = true; }
+        if (unique.size >= MAX_NODES * 3) break;
+      }
+      if (!added) break;
     }
     const candidates = [...unique.entries()].map(([uri, source]) => {
       const parsed = parseNode(uri);
@@ -117,6 +123,8 @@ async function refresh(env) {
       generatedAt: now,
       total: alive.length,
       tested: candidates.length,
+      sources: responses.map(feed => ({ source: feed.source, parsedLines: feed.lines.length })),
+      samples: tested.slice(0, 10).map(n => ({ host:n.host, port:n.port, protocol:n.protocol, latencyMs:n.latency })),
       nodes: alive.map(n => ({ id:n.id, uri:n.uri, protocol:n.protocol, latencyMs:n.latency }))
     };
     await env.CACHE.put(CACHE_KEY, JSON.stringify(payload), { expirationTtl: 1200 });
