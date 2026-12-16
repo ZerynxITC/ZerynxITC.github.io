@@ -1,84 +1,135 @@
-<!doctype html><html lang="fa" dir="rtl"><head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#070b16">
-<meta name="description" content="مرکز رسمی تولید اشتراک ZERYNX؛ ساخت ابری کانفیگ، هشت پروفایل اتصال در یک لینک و مدیریت حجم و انقضا."><meta name="robots" content="index,follow">
-<link rel="canonical" href="https://zerynxitc.github.io/config.html"><link rel="icon" type="image/svg+xml" href="/favicon.svg?v=4"><link rel="icon" type="image/png" sizes="64x64" href="/favicon.png?v=4">
-<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@400;500;600;700;800;900&display=swap" rel="stylesheet"><link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
-<title>تولید کانفیگ ابری | ZERYNX</title>
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#080d19"><meta name="description" content="ساخت کانفیگ اختصاصی ZERYNX">
+<link rel="canonical" href="https://zerynxitc.github.io/config.html"><link rel="icon" href="/favicon.svg">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+<link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.rtl.min.css" rel="stylesheet">
+<link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
+<title>ساخت کانفیگ | ZERYNX</title>
 <style>
-:root{color-scheme:dark;--bg:#070b16;--panel:#111b30;--line:#293955;--txt:#edf4ff;--muted:#a6b5ce;--cyan:#68deec;--violet:#9b78ff;--green:#62e2b6;--red:#ff7893}*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 82% 0%,#344b9a38,transparent 36%),radial-gradient(ellipse at 3% 42%,#087e8830,transparent 32%),var(--bg);color:var(--txt);font-family:Vazirmatn,Tahoma,sans-serif;line-height:1.9}.wrap{width:min(1050px,calc(100% - 32px));margin:auto}a{color:inherit;text-decoration:none}.top{position:sticky;top:0;background:#080d1bea;backdrop-filter:blur(16px);border-bottom:1px solid #ffffff12;z-index:5}.nav{height:70px;display:flex;align-items:center;justify-content:space-between}.brand{font-weight:900;display:flex;align-items:center;gap:10px;letter-spacing:1px}.logo{width:43px;height:43px;border-radius:15px;display:grid;place-items:center;background:linear-gradient(140deg,#65e7f0,#629dff 52%,#a078ff);color:#071020;font-size:1.8rem;font-weight:950}.navlinks{display:flex;gap:18px;color:var(--muted);font-size:.88rem}.hero{text-align:center;padding:52px 0 22px}.pill{display:inline-flex;align-items:center;gap:9px;padding:7px 14px;border:1px solid #7199ff55;border-radius:99px;background:#688bff12;color:#c9d8ff;font-size:.83rem}.dot{width:9px;height:9px;border-radius:50%;background:var(--green);box-shadow:0 0 14px var(--green)}.dot.off{background:var(--red);box-shadow:0 0 14px var(--red)}h1{font-size:clamp(2rem,6vw,3.7rem);line-height:1.3;margin:17px 0 8px}.grad{background:linear-gradient(100deg,var(--cyan),#8d8cff,var(--violet));background-clip:text;color:transparent}.muted{color:var(--muted)}.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin:20px 0}.stat,.panel{border:1px solid var(--line);border-radius:19px;background:#ffffff06}.stat{text-align:center;padding:13px}.stat small{display:block;color:var(--muted);font-size:.76rem}.stat b{font-size:1.4rem}.panel{padding:22px;margin:16px 0;background:linear-gradient(145deg,#14213aee,#0c1425f2)}.title{font-size:1.3rem;margin:4px 0}.eyebrow{font-size:.74rem;color:var(--cyan);font-weight:900;letter-spacing:1.2px}.servers{display:grid;grid-template-columns:repeat(4,1fr);gap:11px;margin-top:15px}.server{width:100%;text-align:right;color:var(--txt);font:inherit;padding:14px;border:1px solid var(--line);border-radius:17px;background:#ffffff06;cursor:pointer}.server.selected{border-color:var(--cyan);background:linear-gradient(145deg,#68deec18,#9574ff12);box-shadow:0 0 0 1px #68deec20}.servertop{display:flex;justify-content:space-between;align-items:center}.flag{font-size:1.7rem}.serverart{width:42px;height:42px;border-radius:14px;display:grid;place-items:center;background:#68deec18;color:var(--cyan);font-size:1.3rem}.server b{display:block;margin-top:8px}.server small{display:block;color:var(--muted);font-size:.75rem}.bar{height:6px;border-radius:8px;background:#ffffff15;overflow:hidden;margin:10px 0 5px}.bar span{display:block;height:100%;background:linear-gradient(90deg,var(--cyan),var(--violet))}.capacity{display:flex;justify-content:space-between;font-size:.72rem;color:var(--muted)}.ok{color:var(--green)}.bad{color:var(--red)}.hint{border-right:3px solid var(--cyan);padding:10px 13px;background:#68deec0c;border-radius:8px;color:#b8c8df;font-size:.8rem;margin-top:14px}.formgrid{display:grid;grid-template-columns:1fr 1fr;gap:13px;margin-top:15px}.field label{display:block;font-weight:800;font-size:.86rem;margin-bottom:6px}.field input,.field select{width:100%;background:#070e1c;border:1px solid var(--line);border-radius:12px;padding:12px;color:var(--txt);font:inherit;outline:none}.field input:focus,.field select:focus{border-color:var(--cyan)}.field input:disabled,.field select:disabled{opacity:.55}.fieldhint{font-size:.74rem;color:var(--muted);margin-top:5px}.viprow{display:flex;gap:8px}.viprow input{direction:ltr;text-align:left;min-width:0}.btn{border:0;border-radius:13px;padding:12px 16px;background:linear-gradient(110deg,#63d8e8,#9574ff);color:#081225;font:inherit;font-weight:900;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:8px}.btn.ghost{background:#ffffff08;color:var(--txt);border:1px solid var(--line)}.btn:disabled{opacity:.5;cursor:not-allowed}.actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:17px}.error{display:none;color:#ffd2da;background:#ff718b12;border:1px solid #ff718b55;padding:12px;border-radius:12px;margin-top:12px}.error.show{display:block}.result{display:none;border:1px solid #62e2b655;background:#0e2b2b88;border-radius:18px;padding:18px;margin-top:17px}.result.show{display:block}.suburl{direction:ltr;text-align:left;overflow-wrap:anywhere;background:#070e1c;border:1px solid var(--line);border-radius:12px;padding:12px;color:#d4efff;font-size:.84rem}.resultgrid{display:grid;grid-template-columns:1fr 1fr;gap:9px;margin:12px 0}.resultitem{padding:11px;border:1px solid #ffffff12;border-radius:12px}.resultitem small{display:block;color:var(--muted)}.footer{text-align:center;color:var(--muted);padding:27px 0;font-size:.82rem}
-@media(max-width:850px){.servers{grid-template-columns:repeat(2,1fr)}}@media(max-width:600px){.navlinks{display:none}.hero{padding-top:35px}.stats{grid-template-columns:repeat(2,1fr)}.panel{padding:16px}.formgrid{grid-template-columns:1fr}.viprow{flex-direction:column}.viprow .btn{width:100%}.actions .btn{flex:1}}
-@media(prefers-reduced-motion:reduce){*{scroll-behavior:auto!important;transition:none!important}}
-</style></head><body>
-<header class="top"><div class="wrap nav"><a class="brand" href="/"><span class="logo">Z</span>ZERYNX</a><nav class="navlinks"><a href="/">خانه</a><a href="/subscription.html">اشتراک من</a><a href="/courses.html">دوره‌ها</a><a href="/collaboration.html">همکاری</a></nav><a class="btn" href="/">بازگشت به سایت</a></div></header>
-<main class="wrap">
-<section class="hero"><span class="pill"><span class="dot" id="healthDot"></span><span id="healthText">در حال اتصال به موتور Cloudflare…</span></span><h1>مرکز تولید کانفیگ<br><span class="grad">ZERYNX EDGE ENGINE</span></h1><p class="muted">ساخت اشتراک اختصاصی زرینیکس؛ هشت کانفیگ در یک لینک واحد، با مدیریت حجم و انقضا.</p></section>
-
-<section class="panel"><div class="eyebrow">01 / EDGE PROFILES</div><h2 class="title">پروفایل اشتراک را انتخاب کن</h2><p class="muted" style="font-size:.82rem">یکی از چهار موقعیت اتصال را انتخاب کن و اشتراک اختصاصی‌ات را بساز.</p><div class="servers" id="servers"><div class="server">در حال دریافت وضعیت…</div></div></section>
-<section class="panel"><div class="eyebrow">02 / SUBSCRIPTION BUILDER</div><h2 class="title">ساخت اشتراک جدید</h2><div class="formgrid">
-<div class="field"><label for="quota">حجم اشتراک</label><select id="quota" disabled><option value="500">۵۰۰ گیگابایت</option><option value="50">۵۰ گیگابایت</option><option value="30">۳۰ گیگابایت</option><option value="15">۱۵ گیگابایت</option><option value="100">۱۰۰ گیگابایت</option></select><div class="fieldhint" id="quotaHint">بدون کد ویژه، حجم پیش‌فرض پروفایل انتخابی اعمال می‌شود.</div></div>
-<div class="field"><label for="vipCode">کد ویژه (اختیاری)</label><div class="viprow"><input id="vipCode" type="text" autocomplete="off" placeholder="کد VIP را وارد کن"><button class="btn" id="validateVip" type="button">بررسی کد</button></div><div class="fieldhint" id="vipHint">کد ویژه فقط روی سرور بررسی می‌شود.</div></div>
-</div><div class="actions"><button class="btn" id="generate" type="button" disabled><i class="bi bi-lightning-charge-fill"></i> تولید ۸ کانفیگ و ساخت لینک ساب</button><button class="btn ghost" id="reload" type="button">تازه‌سازی وضعیت</button></div><div class="error" id="errorBox" role="alert"></div>
-<div class="result" id="result"><div class="ok"><i class="bi bi-check-circle-fill"></i> اشتراک با موفقیت ساخته شد</div><div class="resultgrid"><div class="resultitem"><small>تعداد کانفیگ</small><b id="resultCount">۸</b></div><div class="resultitem"><small>طرح اشتراک</small><b id="resultPlan">—</b></div></div><label>لینک واحد برای کلاینت‌ها</label><div class="suburl" id="feedUrl"></div><div class="actions"><button class="btn" id="copyFeed">کپی لینک ساب</button><a class="btn ghost" id="dashboardLink" href="/subscription.html">مشاهده وضعیت اشتراک</a></div><p class="fieldhint">همین یک لینک را در بخش Subscription کلاینت وارد کن؛ هر هشت پروفایل از همین آدرس دریافت می‌شوند.</p></div>
-</section></main><footer class="footer">© ZERYNX — هشت کانفیگ، یک لینک اشتراک.</footer>
+:root{color-scheme:dark;--bg:#080d19;--panel:#111b2d;--line:#293a58;--text:#eef4ff;--muted:#a9b8d0;--cyan:#6de0ed;--violet:#9b80ff;--green:#62e2b6;--red:#ff8199}
+*{box-sizing:border-box}body{margin:0;min-height:100vh;background:radial-gradient(ellipse at 80% 0%,#30468c42,transparent 38%),radial-gradient(ellipse at 0% 50%,#087e8830,transparent 30%),var(--bg);color:var(--text);font-family:Vazirmatn,Tahoma,sans-serif}
+.site-nav{height:76px;background:#080d19eF;border-bottom:1px solid #ffffff12;backdrop-filter:blur(16px)}.brand{font-weight:900;letter-spacing:1px;display:flex;align-items:center;gap:10px}.brand-mark{width:44px;height:44px;border-radius:15px;display:grid;place-items:center;background:linear-gradient(140deg,#65e7f0,#629dff 55%,#a078ff);color:#071020;font-size:1.8rem;font-weight:950}
+.back{border:1px solid var(--line);border-radius:12px;padding:9px 17px;color:var(--text);text-decoration:none;font-weight:800}
+.page-head{padding:42px 0 26px}.eyebrow{color:var(--cyan);font-size:.8rem;font-weight:900;letter-spacing:1.4px}.page-head h1{font-size:clamp(2rem,4vw,3.3rem);font-weight:900;margin:8px 0}.gradient{background:linear-gradient(100deg,var(--cyan),#a6a0ff,var(--violet));background-clip:text;color:transparent}
+.engine-state{display:inline-flex;align-items:center;gap:9px;color:var(--muted);font-size:.86rem}.dot{width:9px;height:9px;border-radius:50%;background:var(--green);box-shadow:0 0 13px var(--green)}.dot.off{background:var(--red);box-shadow:0 0 13px var(--red)}
+.section-shell{border:1px solid var(--line);border-radius:22px;background:linear-gradient(145deg,#14213aee,#0c1425f2);padding:24px;margin-bottom:20px;box-shadow:0 18px 55px #0002}
+.section-title{font-size:1.45rem;font-weight:900;margin:0 0 5px}.section-sub{color:var(--muted);margin:0}
+.server-row{display:flex;flex-wrap:nowrap;overflow-x:auto;overscroll-behavior-inline:contain;scroll-snap-type:x mandatory;padding:5px 2px 14px;margin:18px -2px 0;scrollbar-width:thin;scrollbar-color:#50678d transparent}
+.server-col{flex:0 0 25%;min-width:0;scroll-snap-align:start}
+.server-card{height:100%;min-height:330px;border:1px solid var(--line);border-radius:20px;padding:18px;background:linear-gradient(160deg,#192740,#10192b);display:flex;flex-direction:column;transition:border-color .2s,transform .2s,box-shadow .2s}
+.server-card:hover{border-color:#6de0ed88;transform:translateY(-3px);box-shadow:0 15px 34px #0003}.country-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px}.flag{font-size:2.2rem;line-height:1}.server-icon{width:44px;height:44px;border-radius:14px;display:grid;place-items:center;background:#6de0ed16;color:var(--cyan);font-size:1.35rem}
+.country-name{font-size:1.3rem;font-weight:900;margin:0 0 13px}.details{display:grid;gap:10px;margin-bottom:18px}.detail{display:flex;justify-content:space-between;align-items:center;gap:8px;border-bottom:1px solid #ffffff10;padding-bottom:7px;font-size:.88rem}.detail span{color:var(--muted)}.detail strong{font-weight:800;text-align:left}.availability{font-size:.78rem;color:var(--muted);margin-top:auto;margin-bottom:12px}.availability.ready{color:var(--green)}.availability.down{color:var(--red)}
+.build-btn{width:100%;min-height:50px;border:0;border-radius:12px;background:linear-gradient(105deg,#67ddea,#8d91ff 55%,#a17aff);color:#071020;font:inherit;font-weight:900;font-size:1rem;display:flex;align-items:center;justify-content:center;gap:9px;cursor:pointer}.build-btn:disabled{opacity:.42;cursor:not-allowed}
+.controls{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:18px}.field label{display:block;font-weight:800;margin-bottom:7px}.field input,.field select{width:100%;border:1px solid var(--line);border-radius:12px;background:#080f1e;color:var(--text);padding:12px 14px;font:inherit;min-height:50px}.vip-input{direction:ltr;text-align:left}.field-help{color:var(--muted);font-size:.78rem;margin-top:5px}.validate-btn{margin-top:8px;border:1px solid var(--line);background:#ffffff08;color:var(--text);border-radius:10px;padding:8px 14px;font:inherit;font-weight:800}
+.alert-box{display:none;margin-top:14px;border:1px solid #ff819955;background:#ff819914;color:#ffdce3;border-radius:12px;padding:12px}.alert-box.show{display:block}.result{display:none;margin-top:18px;border:1px solid #62e2b655;background:#0e2b2b88;border-radius:16px;padding:18px}.result.show{display:block}.suburl{direction:ltr;text-align:left;overflow-wrap:anywhere;background:#080f1e;border:1px solid var(--line);border-radius:11px;padding:12px;margin:8px 0;color:#d4efff}.copy-btn{border:0;border-radius:11px;background:linear-gradient(105deg,#67ddea,#a17aff);padding:10px 18px;color:#071020;font:inherit;font-weight:900}.footer{text-align:center;color:var(--muted);padding:25px 0;font-size:.82rem}
+@media(max-width:991.98px){.server-col{flex-basis:290px;min-width:290px}.section-shell{padding:19px}}
+@media(max-width:575.98px){.site-nav{height:66px}.page-head{padding:28px 0 20px}.page-head h1{font-size:2rem}.section-shell{padding:16px;border-radius:18px}.section-title{font-size:1.2rem}.server-col{flex-basis:82vw;min-width:82vw}.server-card{min-height:320px}.controls{grid-template-columns:1fr}.back{padding:8px 12px;font-size:.86rem}}
+</style>
+</head>
+<body>
+<header class="site-nav sticky-top"><div class="container-fluid px-3 px-xl-4 h-100 d-flex align-items-center justify-content-between">
+<a class="brand text-decoration-none text-white" href="/"><span class="brand-mark">Z</span><span>ZERYNX</span></a>
+<a class="back" href="/"><i class="bi bi-arrow-right"></i> بازگشت به سایت</a>
+</div></header>
+<main class="container-fluid px-3 px-xl-4" style="max-width:1600px">
+<section class="page-head text-center">
+<div class="eyebrow">ZERYNX CONFIG CENTER</div>
+<h1>ساخت <span class="gradient">کانفیگ اختصاصی</span></h1>
+<p class="section-sub mb-3">سرور را انتخاب کن و کانفیگ اختصاصی‌ات را بساز.</p>
+<div class="engine-state justify-content-center"><span class="dot off" id="healthDot"></span><span id="healthText">در حال اتصال به موتور…</span></div>
+</section>
+<section class="section-shell">
+<div class="d-flex flex-wrap justify-content-between align-items-end gap-2">
+<div><h2 class="section-title">انتخاب سرور</h2><p class="section-sub">چهار موقعیت اتصال برای انتخاب تو</p></div>
+<button class="back" id="reload" type="button"><i class="bi bi-arrow-clockwise"></i> تازه‌سازی</button>
+</div>
+<div class="row g-3 flex-nowrap server-row" id="servers" aria-label="سرورها"></div>
+<div class="controls">
+<div class="field"><label for="vipCode">کد VIP (اختیاری)</label><input class="vip-input" id="vipCode" type="text" autocomplete="off" placeholder="کد VIP را وارد کن"><button class="validate-btn" id="validateVip" type="button">بررسی کد</button><div class="field-help" id="vipHint">برای فعال‌سازی مزایای کد، آن را بررسی کن.</div></div>
+<div class="field"><label for="quota">حجم اشتراک</label><select id="quota" disabled><option value="100">۱۰۰ گیگابایت</option><option value="15">۱۵ گیگابایت</option><option value="30">۳۰ گیگابایت</option><option value="50">۵۰ گیگابایت</option><option value="500">۵۰۰ گیگابایت</option></select><div class="field-help" id="quotaHint">حجم و انقضا مطابق طرح سرور انتخابی است.</div></div>
+</div>
+<div class="alert-box" id="errorBox" role="alert"></div>
+<div class="result" id="result"><div class="text-success fw-bold mb-2"><i class="bi bi-check-circle-fill"></i> کانفیگ با موفقیت ساخته شد</div><div class="fw-bold">لینک اشتراک</div><div class="suburl" id="feedUrl"></div><button class="copy-btn" id="copyFeed" type="button"><i class="bi bi-copy"></i> کپی لینک اشتراک</button><a class="back me-2 d-inline-block" id="dashboardLink" href="/subscription.html">وضعیت اشتراک</a></div>
+</section>
+</main>
+<footer class="footer">© ZERYNX</footer>
 <script>
 (function(){
 "use strict";
 const API="https://zerynx-config-engine.zerynxitc.workers.dev", $=id=>document.getElementById(id);
 const flags={DE:"🇩🇪",GB:"🇬🇧",US:"🇺🇸",TR:"🇹🇷"},names={DE:"آلمان",GB:"بریتانیا",US:"آمریکا",TR:"ترکیه"};
-let plans=[],selected="DE",vipType="",vipCheckedCode="",apiOnline=false;
-function status(ok,text){apiOnline=ok;$("healthDot").className=ok?"dot":"dot off";$("healthText").textContent=text;}
-const FALLBACK_PLANS=[{server_code:"DE",quota_gb:500,profile_count:8,validity_days:7,protocol:"VLESS",transport:"WebSocket + TLS",availability:"unknown"},{server_code:"GB",quota_gb:50,profile_count:8,validity_days:7,protocol:"VLESS",transport:"WebSocket + TLS",availability:"unknown"},{server_code:"US",quota_gb:30,profile_count:8,validity_days:7,protocol:"VLESS",transport:"WebSocket + TLS",availability:"unknown"},{server_code:"TR",quota_gb:15,profile_count:8,validity_days:7,protocol:"VLESS",transport:"WebSocket + TLS",availability:"unknown"}];
-function error(text){$("errorBox").textContent=text;$("errorBox").classList.add("show");}
+const fallback=[{server_code:"DE",quota_gb:500,validity_days:7,protocol:"VLESS",availability:"unknown"},{server_code:"GB",quota_gb:50,validity_days:7,protocol:"VLESS",availability:"unknown"},{server_code:"US",quota_gb:30,validity_days:7,protocol:"VLESS",availability:"unknown"},{server_code:"TR",quota_gb:15,validity_days:7,protocol:"VLESS",availability:"unknown"}];
+let plans=fallback,apiOnline=false,vipType="",vipCheckedCode="";
+function status(ok,message){apiOnline=ok;$("healthDot").className=ok?"dot":"dot off";$("healthText").textContent=message;}
+function showError(message){$("errorBox").textContent=message;$("errorBox").classList.add("show");}
 function clearError(){$("errorBox").textContent="";$("errorBox").classList.remove("show");}
-function quotaFor(code){const p=plans.find(x=>x.server_code===code);return p?p.quota_gb:500;}
+function expiryText(p){return vipType==="unlimited"||vipType==="expiry_only"?"نامحدود":(Number(p.validity_days||7)+" روز");}
+function quotaText(p){if(vipType==="unlimited")return "نامحدود";if(vipType==="expiry_only")return $("quota").value+" گیگابایت";return Number(p.quota_gb||0)+" گیگابایت";}
 function render(){
- const statusLabel=p=>p.availability==="available"?"آمادهٔ صدور":p.availability==="capacity_reached"?"ظرفیت تکمیل":"در انتظار اتصال موتور";
  $("servers").innerHTML=plans.map(p=>{
-  const ready=apiOnline&&p.availability==="available";
-  const code=p.server_code;
-  return '<button class="server '+(code===selected?"selected":"")+'" type="button" data-code="'+code+'" aria-label="انتخاب پروفایل '+(names[code]||code)+'">'+
-   '<div class="servertop"><span class="flag">'+(flags[code]||"🌐")+'</span><span class="serverart"><i class="bi bi-globe2"></i></span></div>'+
-   '<b>'+ (names[code]||p.name) +'</b>'+
-   '<small>طرح پایه · '+p.quota_gb+' گیگابایت</small>'+
-   '<div class="capacity" style="margin-top:12px"><span>پروفایل‌های داخل اشتراک</span><strong>۸ کانفیگ</strong></div>'+
-   '<div class="capacity"><span>لینک اشتراک</span><strong>یک لینک</strong></div>'+
-   '<div class="capacity '+(ready?"ok":"bad")+'" style="margin-top:10px"><strong><i class="bi '+(ready?"bi-check-circle-fill":"bi-x-circle-fill")+'"></i> '+(apiOnline?statusLabel(p):"در انتظار اتصال موتور")+'</strong></div>'+
-   '</button>';
+  const code=p.server_code,ready=apiOnline&&p.availability==="available";
+  return '<div class="col-3 server-col"><article class="server-card">'+
+   '<div class="country-head"><span class="flag">'+(flags[code]||"🌐")+'</span><span class="server-icon"><i class="bi bi-globe2"></i></span></div>'+
+   '<h3 class="country-name">'+(names[code]||p.name||code)+'</h3>'+
+   '<div class="details">'+
+    '<div class="detail"><span>سرور</span><strong>'+(names[code]||code)+'</strong></div>'+
+    '<div class="detail"><span>پروتکل</span><strong>'+(p.protocol||"VLESS")+'</strong></div>'+
+    '<div class="detail"><span>حجم</span><strong>'+quotaText(p)+'</strong></div>'+
+    '<div class="detail"><span>انقضا</span><strong>'+expiryText(p)+'</strong></div>'+
+   '</div>'+
+   '<div class="availability '+(ready?"ready":"down")+'">'+(ready?"● آمادهٔ ساخت کانفیگ":apiOnline?"● ظرفیت تکمیل است":"● موتور در دسترس نیست")+'</div>'+
+   '<button class="build-btn" type="button" data-build="'+code+'" '+(!ready?"disabled":"")+'><i class="bi bi-lightning-charge-fill"></i> ساخت کانفیگ</button>'+
+  '</article></div>';
  }).join("");
- $("servers").querySelectorAll("[data-code]").forEach(b=>b.addEventListener("click",()=>{
-  selected=b.dataset.code;render();
-  if(vipType!=="expiry_only")$("quota").value=String(quotaFor(selected));
-  clearError();
- }));
- $("generate").disabled=!apiOnline||!plans.some(p=>p.server_code===selected&&p.availability==="available");
+ $("servers").querySelectorAll("[data-build]").forEach(b=>b.addEventListener("click",()=>generate(b.dataset.build,b)));
 }
 async function load(){
  $("reload").disabled=true;
- try{const r=await Promise.all([fetch(API+"/api/v1/health",{cache:"no-store"}),fetch(API+"/api/v1/capacity",{cache:"no-store"})]);if(!r[0].ok||!r[1].ok)throw new Error("موتور یا دیتابیس پاسخ سالم نداد.");const h=await r[0].json(),c=await r[1].json();if(!h.ok||!c.ok)throw new Error("موتور هنوز آماده صدور اشتراک نیست.");plans=c.plans||[];if(!plans.some(p=>p.server_code===selected&&p.availability==="available")){const p=plans.find(x=>x.availability==="available");if(p)selected=p.server_code;}status(true,"موتور متصل است");render();}
- catch(e){plans=FALLBACK_PLANS;render();status(false,"موتور موقتاً در دسترس نیست");$("generate").disabled=true;error("چهار موقعیت اتصال نمایش داده شده‌اند؛ برای صدور واقعی باید اتصال موتور برقرار باشد.");}
+ try{
+  const [hr,cr]=await Promise.all([fetch(API+"/api/v1/health",{cache:"no-store"}),fetch(API+"/api/v1/capacity",{cache:"no-store"})]);
+  if(!hr.ok||!cr.ok)throw new Error("ENGINE_UNAVAILABLE");
+  const h=await hr.json(),c=await cr.json();if(!h.ok||!c.ok)throw new Error("ENGINE_UNAVAILABLE");
+  plans=c.plans||fallback;status(true,"موتور متصل است");render();
+ }catch(e){plans=fallback;status(false,"موتور موقتاً در دسترس نیست");render();showError("موتور تولید هنوز پاسخ سالم نمی‌دهد؛ تا اتصال واقعی، دکمه‌های ساخت غیرفعال می‌مانند.");}
  finally{$("reload").disabled=false;}
 }
 async function validateVip(){
- clearError();const code=$("vipCode").value.trim();if(!code){vipType="";vipCheckedCode="";$("quota").disabled=true;$("vipHint").textContent="کد ویژه وارد نشده است.";$("quotaHint").textContent="حجم پیش‌فرض پروفایل انتخابی اعمال می‌شود.";return true;}
+ clearError();const code=$("vipCode").value.trim();
+ if(!code){vipType="";vipCheckedCode="";$("quota").disabled=true;$("vipHint").textContent="کد VIP وارد نشده است.";render();return true;}
  $("validateVip").disabled=true;
- try{const r=await fetch(API+"/api/v1/vip/validate",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({code})});const d=await r.json();if(!r.ok||!d.ok)throw new Error("کد ویژه معتبر نیست.");vipType=d.type;vipCheckedCode=code;
- if(vipType==="expiry_only"){$("quota").disabled=false;$("quota").value="100";$("vipHint").textContent="کد تأیید شد: حجم انتخابی حفظ می‌شود و انقضا نامحدود خواهد بود.";$("quotaHint").textContent="حجم دلخواه را انتخاب کن؛ ۱۰۰ گیگابایت فعال است.";}
- else if(vipType==="unlimited"){$("quota").disabled=true;$("vipHint").textContent="کد تأیید شد: حجم و انقضا نامحدود هستند.";$("quotaHint").textContent="این اشتراک محدودیت حجمی ندارد.";}else throw new Error("نوع کد پشتیبانی نمی‌شود.");return true;
- }catch(e){vipType="";vipCheckedCode="";$("quota").disabled=true;$("vipHint").textContent="کد تأیید نشد.";error(e.message||"خطا در بررسی کد.");return false;}
+ try{
+  const r=await fetch(API+"/api/v1/vip/validate",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({code})});
+  const d=await r.json();if(!r.ok||!d.ok)throw new Error("کد VIP معتبر نیست.");
+  vipType=d.type;vipCheckedCode=code;
+  if(vipType==="unlimited"){$("quota").disabled=true;$("vipHint").textContent="کد تأیید شد؛ حجم و انقضا نامحدود است.";$("quotaHint").textContent="اشتراک بدون محدودیت حجم و زمان.";}
+  else if(vipType==="expiry_only"){$("quota").disabled=false;$("quota").value="100";$("vipHint").textContent="کد تأیید شد؛ انقضا نامحدود است. حجم را انتخاب کن.";$("quotaHint").textContent="حجم انتخابی با انقضای نامحدود اعمال می‌شود.";}
+  else throw new Error("نوع کد پشتیبانی نمی‌شود.");
+  render();return true;
+ }catch(e){vipType="";vipCheckedCode="";$("quota").disabled=true;$("vipHint").textContent="کد تأیید نشد.";render();showError(e.message||"خطا در بررسی کد.");return false;}
  finally{$("validateVip").disabled=false;}
 }
-async function generate(){
- clearError();$("generate").disabled=true;$("generate").textContent="موتور در حال تولید…";
- try{const code=$("vipCode").value.trim();if(code&&code!==vipCheckedCode&&!await validateVip())throw new Error("کد ویژه را بررسی کن.");const body={server_code:selected};if(code){body.vip_code=code;if(vipType==="expiry_only")body.quota_gb=Number($("quota").value);}
- const r=await fetch(API+"/api/v1/configs/create",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(body)}),d=await r.json();
- if(!r.ok||!d.ok){const m={ACTIVE_SUBSCRIPTION_EXISTS:"برای این IP یک اشتراک فعال وجود دارد؛ از لینک قبلی استفاده کن.",SERVER_CAPACITY_REACHED:"ظرفیت این پروفایل تکمیل شده است.",RATE_LIMITED:"درخواست‌های ساخت بیش از حد مجاز است.",INVALID_VIP_CODE:"کد ویژه معتبر نیست.",DATABASE_NOT_CONFIGURED:"دیتابیس موتور متصل نیست."};throw new Error(m[d.error]||("ساخت اشتراک ناموفق بود: "+(d.error||r.status)));}
- $("resultCount").textContent=String(d.config_count||8);$("resultPlan").textContent=d.subscription.plan_name||"ZERYNX";$("feedUrl").textContent=d.subscription_feed_url;$("dashboardLink").href=d.dashboard_url||d.subscription_url||"/subscription.html";$("result").classList.add("show");$("result").scrollIntoView({behavior:"smooth",block:"center"});await load();
- }catch(e){error(e.message||"خطای تولید کانفیگ.");}
- finally{$("generate").disabled=!plans.some(p=>p.server_code===selected&&p.availability==="available");$("generate").innerHTML='<i class="bi bi-lightning-charge-fill"></i> تولید ۸ کانفیگ و ساخت لینک ساب';}
+async function generate(serverCode,button){
+ clearError();const original=button.innerHTML;button.disabled=true;button.innerHTML='<span class="spinner-border spinner-border-sm"></span> در حال ساخت…';
+ try{
+  const code=$("vipCode").value.trim();if(code&&code!==vipCheckedCode&&!await validateVip())throw new Error("ابتدا کد VIP را تأیید کن.");
+  const body={server_code:serverCode};if(code){body.vip_code=code;if(vipType==="expiry_only")body.quota_gb=Number($("quota").value);}
+  const r=await fetch(API+"/api/v1/configs/create",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(body)});
+  const d=await r.json();
+  if(!r.ok||!d.ok){const errors={ACTIVE_SUBSCRIPTION_EXISTS:"برای این IP اشتراک فعالی وجود دارد؛ از لینک قبلی استفاده کن.",SERVER_CAPACITY_REACHED:"ظرفیت این سرور تکمیل شده است.",RATE_LIMITED:"درخواست‌های ساخت بیش از حد مجاز است.",INVALID_VIP_CODE:"کد VIP معتبر نیست.",DATABASE_NOT_CONFIGURED:"دیتابیس موتور متصل نیست."};throw new Error(errors[d.error]||"ساخت کانفیگ ناموفق بود: "+(d.error||r.status));}
+  $("feedUrl").textContent=d.subscription_feed_url;$("dashboardLink").href=d.dashboard_url||"/subscription.html";$("result").classList.add("show");$("result").scrollIntoView({behavior:"smooth",block:"center"});
+ }catch(e){showError(e.message||"خطا در ساخت کانفیگ.");}
+ finally{button.disabled=!(apiOnline&&plans.some(p=>p.server_code===serverCode&&p.availability==="available"));button.innerHTML=original;}
 }
-$("validateVip").addEventListener("click",validateVip);$("generate").addEventListener("click",generate);$("reload").addEventListener("click",load);
-$("vipCode").addEventListener("input",()=>{vipType="";vipCheckedCode="";$("quota").disabled=true;$("vipHint").textContent="برای فعال‌سازی کد، آن را بررسی کن.";});
-$("copyFeed").addEventListener("click",async()=>{try{await navigator.clipboard.writeText($("feedUrl").textContent);$("copyFeed").textContent="لینک کپی شد";}catch{$("copyFeed").textContent="لینک را دستی کپی کن";}});
+$("validateVip").addEventListener("click",validateVip);
+$("vipCode").addEventListener("input",()=>{vipType="";vipCheckedCode="";$("quota").disabled=true;$("vipHint").textContent="برای فعال‌سازی کد، آن را بررسی کن.";render();});
+$("quota").addEventListener("change",render);
+$("reload").addEventListener("click",load);
+$("copyFeed").addEventListener("click",async()=>{try{await navigator.clipboard.writeText($("feedUrl").textContent);$("copyFeed").innerHTML='<i class="bi bi-check2"></i> کپی شد';}catch{$("copyFeed").textContent="لینک را دستی کپی کن";}});
 load();
 })();
-</script></body></html>
+</script>
+</body></html>
