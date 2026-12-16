@@ -54,7 +54,7 @@ function render(){
 }
 async function load(){
  $("reload").disabled=true;
- try{const r=await Promise.all([fetch(API+"/api/v1/health",{cache:"no-store"}),fetch(API+"/api/v1/capacity",{cache:"no-store"})]);if(!r[0].ok||!r[1].ok)throw new Error("موتور یا دیتابیس پاسخ سالم نداد.");const h=await r[0].json(),c=await r[1].json();if(!h.ok||!c.ok)throw new Error("موتور هنوز آماده صدور اشتراک نیست.");plans=c.plans||[];if(!plans.some(p=>p.server_code===selected&&p.availability==="available")){const p=plans.find(x=>x.availability==="available");if(p)selected=p.server_code;}render();status(true,"موتور Cloudflare متصل است");}
+ try{const r=await Promise.all([fetch(API+"/api/v1/health",{cache:"no-store"}),fetch(API+"/api/v1/capacity",{cache:"no-store"})]);if(!r[0].ok||!r[1].ok)throw new Error("موتور یا دیتابیس پاسخ سالم نداد.");const h=await r[0].json(),c=await r[1].json();if(!h.ok||!c.ok)throw new Error("موتور هنوز آماده صدور اشتراک نیست.");plans=c.plans||[];if(!plans.some(p=>p.server_code===selected&&p.availability==="available")){const p=plans.find(x=>x.availability==="available");if(p)selected=p.server_code;}status(true,"موتور متصل است");render();}
  catch(e){plans=FALLBACK_PLANS;render();status(false,"موتور موقتاً در دسترس نیست");$("generate").disabled=true;error("چهار موقعیت اتصال نمایش داده شده‌اند؛ برای صدور واقعی باید اتصال موتور برقرار باشد.");}
  finally{$("reload").disabled=false;}
 }
