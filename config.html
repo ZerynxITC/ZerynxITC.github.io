@@ -27,11 +27,12 @@ const API="https://zerynx-config-engine.zerynxitc.workers.dev", $=id=>document.g
 const flags={DE:"🇩🇪",GB:"🇬🇧",US:"🇺🇸",TR:"🇹🇷"},names={DE:"آلمان",GB:"بریتانیا",US:"آمریکا",TR:"ترکیه"};
 let plans=[],selected="DE",vipType="",vipCheckedCode="";
 function status(ok,text){$("healthDot").className=ok?"dot":"dot off";$("healthText").textContent=text;$("apiStat").textContent=ok?"ONLINE":"OFFLINE";$("apiStat").style.color=ok?"var(--green)":"var(--red)";}
+const FALLBACK_PLANS=[{server_code:"DE",quota_gb:500,profile_count:8,validity_days:7,protocol:"VLESS",transport:"WebSocket + TLS",availability:"unknown"},{server_code:"GB",quota_gb:50,profile_count:8,validity_days:7,protocol:"VLESS",transport:"WebSocket + TLS",availability:"unknown"},{server_code:"US",quota_gb:30,profile_count:8,validity_days:7,protocol:"VLESS",transport:"WebSocket + TLS",availability:"unknown"},{server_code:"TR",quota_gb:15,profile_count:8,validity_days:7,protocol:"VLESS",transport:"WebSocket + TLS",availability:"unknown"}];
 function error(text){$("errorBox").textContent=text;$("errorBox").classList.add("show");}
 function clearError(){$("errorBox").textContent="";$("errorBox").classList.remove("show");}
 function quotaFor(code){const p=plans.find(x=>x.server_code===code);return p?p.quota_gb:500;}
 function render(){
- const statusLabel=p=>p.availability==="available"?"آمادهٔ صدور":"ظرفیت تکمیل";
+ const statusLabel=p=>p.availability==="available"?"آمادهٔ صدور":p.availability==="capacity_reached"?"ظرفیت تکمیل":"در انتظار اتصال موتور";
  $("servers").innerHTML=plans.map(p=>{
   const ready=p.availability==="available";
   const code=p.server_code;
@@ -57,7 +58,7 @@ function render(){
 async function load(){
  $("reload").disabled=true;
  try{const r=await Promise.all([fetch(API+"/api/v1/health",{cache:"no-store"}),fetch(API+"/api/v1/capacity",{cache:"no-store"})]);if(!r[0].ok||!r[1].ok)throw new Error("موتور یا دیتابیس پاسخ سالم نداد.");const h=await r[0].json(),c=await r[1].json();if(!h.ok||!c.ok)throw new Error("موتور هنوز آماده صدور اشتراک نیست.");plans=c.plans||[];if(!plans.some(p=>p.server_code===selected&&p.availability==="available")){const p=plans.find(x=>x.availability==="available");if(p)selected=p.server_code;}render();status(true,"موتور Cloudflare متصل است");}
- catch(e){plans=[];$("servers").innerHTML='<div class="server">اطلاعات زنده در دسترس نیست.</div>';status(false,"ارتباط با موتور برقرار نشد");$("generate").disabled=true;error(e.message||"API unavailable");}
+ catch(e){plans=FALLBACK_PLANS;render();status(false,"ارتباط با موتور برقرار نشد");$("generate").disabled=true;error("اطلاعات طرح‌ها نمایش داده می‌شود، اما تا اتصال موتور امکان صدور کانفیگ وجود ندارد.");}
  finally{$("reload").disabled=false;}
 }
 async function validateVip(){
