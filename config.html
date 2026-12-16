@@ -9,24 +9,24 @@
 @media(max-width:850px){.servers{grid-template-columns:repeat(2,1fr)}}@media(max-width:600px){.navlinks{display:none}.hero{padding-top:35px}.stats{grid-template-columns:repeat(2,1fr)}.panel{padding:16px}.formgrid{grid-template-columns:1fr}.viprow{flex-direction:column}.viprow .btn{width:100%}.actions .btn{flex:1}}
 @media(prefers-reduced-motion:reduce){*{scroll-behavior:auto!important;transition:none!important}}
 </style></head><body>
-<header class="top"><div class="wrap nav"><a class="brand" href="/"><span class="logo">Z</span>ZERYNX</a><nav class="navlinks"><a href="/">خانه</a><a href="/subscription.html">اشتراک من</a><a href="/courses.html">دوره‌ها</a><a href="/collaboration.html">همکاری</a></nav><a class="btn" href="/subscription.html">اشتراک من</a></div></header>
+<header class="top"><div class="wrap nav"><a class="brand" href="/"><span class="logo">Z</span>ZERYNX</a><nav class="navlinks"><a href="/">خانه</a><a href="/subscription.html">اشتراک من</a><a href="/courses.html">دوره‌ها</a><a href="/collaboration.html">همکاری</a></nav><a class="btn" href="/">بازگشت به سایت</a></div></header>
 <main class="wrap">
-<section class="hero"><span class="pill"><span class="dot" id="healthDot"></span><span id="healthText">در حال اتصال به موتور Cloudflare…</span></span><h1>مرکز تولید کانفیگ<br><span class="grad">ZERYNX EDGE ENGINE</span></h1><p class="muted">ساخت اشتراک در لحظه روی موتور ابری زرینیکس؛ هشت پروفایل اتصال در یک لینک واحد، با مدیریت حجم و انقضا.</p></section>
-<section class="stats"><div class="stat"><small>پروفایل هر اشتراک</small><b>۸</b></div><div class="stat"><small>لینک کلاینت</small><b>۱</b></div><div class="stat"><small>زیرساخت</small><b>Cloud</b></div><div class="stat"><small>وضعیت API</small><b id="apiStat">—</b></div></section>
-<section class="panel"><div class="eyebrow">01 / EDGE PROFILES</div><h2 class="title">پروفایل اشتراک را انتخاب کن</h2><p class="muted" style="font-size:.82rem">ظرفیت حساب‌ها از دیتابیس زنده خوانده می‌شود.</p><div class="servers" id="servers"><div class="server">در حال دریافت وضعیت…</div></div><p class="hint">شفافیت مسیر: این کارت‌ها پروفایل‌های ظرفیت اشتراک هستند. موتور روی Cloudflare Worker و لبهٔ اشتراکی آن اجرا می‌شود؛ انتخاب پرچم به معنی تضمین خروجی فیزیکی از همان کشور نیست.</p></section>
+<section class="hero"><span class="pill"><span class="dot" id="healthDot"></span><span id="healthText">در حال اتصال به موتور Cloudflare…</span></span><h1>مرکز تولید کانفیگ<br><span class="grad">ZERYNX EDGE ENGINE</span></h1><p class="muted">ساخت اشتراک اختصاصی زرینیکس؛ هشت کانفیگ در یک لینک واحد، با مدیریت حجم و انقضا.</p></section>
+
+<section class="panel"><div class="eyebrow">01 / EDGE PROFILES</div><h2 class="title">پروفایل اشتراک را انتخاب کن</h2><p class="muted" style="font-size:.82rem">یکی از چهار موقعیت اتصال را انتخاب کن و اشتراک اختصاصی‌ات را بساز.</p><div class="servers" id="servers"><div class="server">در حال دریافت وضعیت…</div></div></section>
 <section class="panel"><div class="eyebrow">02 / SUBSCRIPTION BUILDER</div><h2 class="title">ساخت اشتراک جدید</h2><div class="formgrid">
 <div class="field"><label for="quota">حجم اشتراک</label><select id="quota" disabled><option value="500">۵۰۰ گیگابایت</option><option value="50">۵۰ گیگابایت</option><option value="30">۳۰ گیگابایت</option><option value="15">۱۵ گیگابایت</option><option value="100">۱۰۰ گیگابایت</option></select><div class="fieldhint" id="quotaHint">بدون کد ویژه، حجم پیش‌فرض پروفایل انتخابی اعمال می‌شود.</div></div>
 <div class="field"><label for="vipCode">کد ویژه (اختیاری)</label><div class="viprow"><input id="vipCode" type="text" autocomplete="off" placeholder="کد VIP را وارد کن"><button class="btn" id="validateVip" type="button">بررسی کد</button></div><div class="fieldhint" id="vipHint">کد ویژه فقط روی سرور بررسی می‌شود.</div></div>
 </div><div class="actions"><button class="btn" id="generate" type="button" disabled><i class="bi bi-lightning-charge-fill"></i> تولید ۸ کانفیگ و ساخت لینک ساب</button><button class="btn ghost" id="reload" type="button">تازه‌سازی وضعیت</button></div><div class="error" id="errorBox" role="alert"></div>
 <div class="result" id="result"><div class="ok"><i class="bi bi-check-circle-fill"></i> اشتراک با موفقیت ساخته شد</div><div class="resultgrid"><div class="resultitem"><small>تعداد کانفیگ</small><b id="resultCount">۸</b></div><div class="resultitem"><small>طرح اشتراک</small><b id="resultPlan">—</b></div></div><label>لینک واحد برای کلاینت‌ها</label><div class="suburl" id="feedUrl"></div><div class="actions"><button class="btn" id="copyFeed">کپی لینک ساب</button><a class="btn ghost" id="dashboardLink" href="/subscription.html">مشاهده وضعیت اشتراک</a></div><p class="fieldhint">همین یک لینک را در بخش Subscription کلاینت وارد کن؛ هر هشت پروفایل از همین آدرس دریافت می‌شوند.</p></div>
-</section></main><footer class="footer">© ZERYNX — تولید ابری، لینک واحد، شفافیت در کیفیت.</footer>
+</section></main><footer class="footer">© ZERYNX — هشت کانفیگ، یک لینک اشتراک.</footer>
 <script>
 (function(){
 "use strict";
 const API="https://zerynx-config-engine.zerynxitc.workers.dev", $=id=>document.getElementById(id);
 const flags={DE:"🇩🇪",GB:"🇬🇧",US:"🇺🇸",TR:"🇹🇷"},names={DE:"آلمان",GB:"بریتانیا",US:"آمریکا",TR:"ترکیه"};
-let plans=[],selected="DE",vipType="",vipCheckedCode="";
-function status(ok,text){$("healthDot").className=ok?"dot":"dot off";$("healthText").textContent=text;$("apiStat").textContent=ok?"ONLINE":"OFFLINE";$("apiStat").style.color=ok?"var(--green)":"var(--red)";}
+let plans=[],selected="DE",vipType="",vipCheckedCode="",apiOnline=false;
+function status(ok,text){apiOnline=ok;$("healthDot").className=ok?"dot":"dot off";$("healthText").textContent=text;}
 const FALLBACK_PLANS=[{server_code:"DE",quota_gb:500,profile_count:8,validity_days:7,protocol:"VLESS",transport:"WebSocket + TLS",availability:"unknown"},{server_code:"GB",quota_gb:50,profile_count:8,validity_days:7,protocol:"VLESS",transport:"WebSocket + TLS",availability:"unknown"},{server_code:"US",quota_gb:30,profile_count:8,validity_days:7,protocol:"VLESS",transport:"WebSocket + TLS",availability:"unknown"},{server_code:"TR",quota_gb:15,profile_count:8,validity_days:7,protocol:"VLESS",transport:"WebSocket + TLS",availability:"unknown"}];
 function error(text){$("errorBox").textContent=text;$("errorBox").classList.add("show");}
 function clearError(){$("errorBox").textContent="";$("errorBox").classList.remove("show");}
@@ -34,18 +34,15 @@ function quotaFor(code){const p=plans.find(x=>x.server_code===code);return p?p.q
 function render(){
  const statusLabel=p=>p.availability==="available"?"آمادهٔ صدور":p.availability==="capacity_reached"?"ظرفیت تکمیل":"در انتظار اتصال موتور";
  $("servers").innerHTML=plans.map(p=>{
-  const ready=p.availability==="available";
+  const ready=apiOnline&&p.availability==="available";
   const code=p.server_code;
-  const routeCount=Number(p.profile_count||8);
-  return '<button class="server '+(code===selected?"selected":"")+'" type="button" data-code="'+code+'" '+(!ready?'disabled aria-disabled="true"':'')+'>'+
+  return '<button class="server '+(code===selected?"selected":"")+'" type="button" data-code="'+code+'">'+
    '<div class="servertop"><span class="flag">'+(flags[code]||"🌐")+'</span><span class="serverart"><i class="bi bi-globe2"></i></span></div>'+
    '<b>'+ (names[code]||p.name) +'</b>'+
-   '<small>پروفایل اختصاصی · '+p.quota_gb+' گیگابایت</small>'+
-   '<div class="capacity" style="margin-top:12px"><span>پروتکل</span><strong>VLESS</strong></div>'+
-   '<div class="capacity"><span>انتقال</span><strong>WebSocket + TLS</strong></div>'+
-   '<div class="capacity"><span>مسیرهای اشتراک</span><strong>'+routeCount+' پروفایل</strong></div>'+
-   '<div class="capacity"><span>اعتبار پایه</span><strong>'+Number(p.validity_days||7)+' روز</strong></div>'+
-   '<div class="capacity '+(ready?"ok":"bad")+'" style="margin-top:10px"><strong><i class="bi '+(ready?"bi-check-circle-fill":"bi-x-circle-fill")+'"></i> '+statusLabel(p)+'</strong></div>'+
+   '<small>طرح پایه · '+p.quota_gb+' گیگابایت</small>'+
+   '<div class="capacity" style="margin-top:12px"><span>پروفایل‌های داخل اشتراک</span><strong>۸ کانفیگ</strong></div>'+
+   '<div class="capacity"><span>لینک اشتراک</span><strong>یک لینک</strong></div>'+
+   '<div class="capacity '+(ready?"ok":"bad")+'" style="margin-top:10px"><strong><i class="bi '+(ready?"bi-check-circle-fill":"bi-x-circle-fill")+'"></i> '+(apiOnline?statusLabel(p):"در انتظار اتصال موتور")+'</strong></div>'+
    '</button>';
  }).join("");
  $("servers").querySelectorAll("[data-code]").forEach(b=>b.addEventListener("click",()=>{
@@ -53,12 +50,12 @@ function render(){
   if(vipType!=="expiry_only")$("quota").value=String(quotaFor(selected));
   clearError();
  }));
- $("generate").disabled=!plans.some(p=>p.server_code===selected&&p.availability==="available");
+ $("generate").disabled=!apiOnline||!plans.some(p=>p.server_code===selected&&p.availability==="available");
 }
 async function load(){
  $("reload").disabled=true;
  try{const r=await Promise.all([fetch(API+"/api/v1/health",{cache:"no-store"}),fetch(API+"/api/v1/capacity",{cache:"no-store"})]);if(!r[0].ok||!r[1].ok)throw new Error("موتور یا دیتابیس پاسخ سالم نداد.");const h=await r[0].json(),c=await r[1].json();if(!h.ok||!c.ok)throw new Error("موتور هنوز آماده صدور اشتراک نیست.");plans=c.plans||[];if(!plans.some(p=>p.server_code===selected&&p.availability==="available")){const p=plans.find(x=>x.availability==="available");if(p)selected=p.server_code;}render();status(true,"موتور Cloudflare متصل است");}
- catch(e){plans=FALLBACK_PLANS;render();status(false,"ارتباط با موتور برقرار نشد");$("generate").disabled=true;error("اطلاعات طرح‌ها نمایش داده می‌شود، اما تا اتصال موتور امکان صدور کانفیگ وجود ندارد.");}
+ catch(e){plans=FALLBACK_PLANS;render();status(false,"موتور موقتاً در دسترس نیست");$("generate").disabled=true;error("چهار موقعیت اتصال نمایش داده شده‌اند؛ برای صدور واقعی باید اتصال موتور برقرار باشد.");}
  finally{$("reload").disabled=false;}
 }
 async function validateVip(){
