@@ -1,4 +1,5 @@
 name: ZERYNX Config Engine — Deploy Cloudflare Runtime
+# Reusable workflow is pinned to the engine main branch and receives the site's Cloudflare token.
 
 on:
   push:
