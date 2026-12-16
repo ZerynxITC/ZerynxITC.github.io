@@ -1,6 +1,7 @@
 import { connect } from "cloudflare:sockets";
 
 const MAX_NODES = 200;
+const MAX_CANDIDATES = 900;
 const MAX_SOURCE_BYTES = 2_000_000;
 const CACHE_KEY = "published:free";
 const ALLOWED = new Set(["vless:", "vmess:", "trojan:", "ss:"]);
@@ -42,8 +43,11 @@ function parseNode(uri) {
       host = u.hostname;
       port = Number(u.port || (u.protocol === "trojan:" || u.protocol === "vless:" || u.protocol === "ss:" ? 443 : 0));
     }
-    if (!host || !Number.isInteger(port) || port < 1 || port > 65535) return null;
-    return { host, port, protocol: scheme.slice(0, -1) };
+    if (!host || /[\s\/:?#@]/.test(host) || host.includes("://") ||
+        !Number.isInteger(port) || port < 1 || port > 65535) return null;
+    if (host.length > 253 || host.startsWith(".") || host.endsWith(".")) return null;
+    if (/^(localhost|example\.com|your_server|server_address)$/i.test(host)) return null;
+    return { host: host.toLowerCase(), port, protocol: scheme.slice(0, -1) };
   } catch { return null; }
 }
 function idFor(uri) {
@@ -95,7 +99,7 @@ async function refresh(env) {
     }));
     const buckets = responses.map(feed => feed.lines.map(uri => ({ uri, source: feed.source })));
     const unique = new Map();
-    for (let cursor = 0; cursor < 2000 && unique.size < MAX_NODES * 3; cursor++) {
+    for (let cursor = 0; cursor < 10000 && unique.size < MAX_CANDIDATES * 3; cursor++) {
       let added = false;
       for (const bucket of buckets) {
         const item = bucket[cursor];
@@ -107,11 +111,22 @@ async function refresh(env) {
     const candidates = [...unique.entries()].map(([uri, source]) => {
       const parsed = parseNode(uri);
       return parsed ? { uri, source, ...parsed, id: idFor(uri) } : null;
-    }).filter(Boolean).slice(0, MAX_NODES);
-    const tested = await mapLimit(candidates, 20, async node => ({
+    }).filter(Boolean).slice(0, MAX_CANDIDATES);
+    const tested = await mapLimit(candidates, 60, async node => ({
       ...node, latency: await tcpProbe(node.host, node.port)
     }));
-    const alive = tested.filter(n => n.latency !== null).sort((a,b) => a.latency - b.latency).slice(0, MAX_NODES);
+    const alive = tested.filter(n => n.latency !== null && n.latency < 1800)
+      .sort((a,b) => a.latency - b.latency).slice(0, MAX_NODES);
+    if (!alive.length) {
+      const now = new Date().toISOString();
+      await env.DB.prepare("UPDATE refresh_runs SET finished_at=?, fetched=?, valid=?, reachable=0, published=0, error=? WHERE id=?")
+        .bind(now, unique.size, candidates.length, "No TCP-reachable candidates; previous published pool preserved", runId).run();
+      const previous = await env.CACHE.get(CACHE_KEY, "json");
+      return { generatedAt: previous?.generatedAt || null, total: previous?.total || 0,
+        tested: candidates.length, reachable: 0, preservedPreviousPool: !!previous?.nodes?.length,
+        sources: responses.map(feed => ({ source: feed.source, parsedLines: feed.lines.length })),
+        samples: tested.slice(0, 12).map(n => ({ host:n.host, port:n.port, protocol:n.protocol, latencyMs:n.latency })) };
+    }
     const now = new Date().toISOString();
     await env.DB.batch([
       env.DB.prepare("DELETE FROM nodes"),
@@ -165,7 +180,7 @@ export default {
   async fetch(request, env) {
     const url = new URL(request.url);
     if (request.method === "OPTIONS") return new Response(null,{headers:{"access-control-allow-origin":"*","access-control-allow-methods":"GET,OPTIONS","access-control-allow-headers":"content-type"}});
-    if (url.pathname === "/api/health") return json({ ok:true, service:"ZERYNX Config Engine", version:"1.0.1", time:new Date().toISOString() });
+    if (url.pathname === "/api/health") return json({ ok:true, service:"ZERYNX Config Engine", version:"1.0.2", time:new Date().toISOString() });
     if (url.pathname === "/api/diag") {
       const probes = await Promise.all([
         probeDiagnostic("cloudflare.com",443),
