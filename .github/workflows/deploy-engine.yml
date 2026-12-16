@@ -46,6 +46,13 @@ jobs:
             KV_ID=$(echo "$CREATE_KV" | jq -r '.result.id // empty')
           fi
           test -n "$KV_ID" || { echo "::error::Could not create or find KV namespace"; exit 1; }
+          SUBDOMAIN_JSON=$(curl -sS "${AUTH[@]}" "$API/accounts/$ACCOUNT_ID/workers/subdomain")
+          WORKER_SUBDOMAIN=$(echo "$SUBDOMAIN_JSON" | jq -r '.result.subdomain // empty')
+          if [ -z "$WORKER_SUBDOMAIN" ]; then
+            SUBDOMAIN_JSON=$(curl -fsS -X PUT "${AUTH[@]}" "$API/accounts/$ACCOUNT_ID/workers/subdomain" --data '{"subdomain":"zerynxitc"}')
+            WORKER_SUBDOMAIN=$(echo "$SUBDOMAIN_JSON" | jq -r '.result.subdomain // empty')
+          fi
+          test -n "$WORKER_SUBDOMAIN" || { echo "::error::Could not enable a workers.dev subdomain"; exit 1; }
           cat > wrangler.toml <<EOF
           name = "zerynx-config-engine"
           main = "worker/index.js"
@@ -65,10 +72,11 @@ jobs:
           npx wrangler deploy --name zerynx-config-engine
           REFRESH_KEY=$(openssl rand -hex 32)
           printf '%s' "$REFRESH_KEY" | npx wrangler secret put REFRESH_KEY --name zerynx-config-engine
-          WORKER_SUBDOMAIN=$(curl -fsS "${AUTH[@]}" "$API/accounts/$ACCOUNT_ID/workers/subdomain" | jq -r '.result.subdomain // empty')
-          if [ -n "$WORKER_SUBDOMAIN" ]; then
-            echo "Engine URL: https://zerynx-config-engine.$WORKER_SUBDOMAIN.workers.dev"
-          else
-            echo "Worker deployed; workers.dev subdomain may need enabling in Cloudflare dashboard."
-          fi
-          echo "Provisioning and deployment completed."
+          ENGINE_URL="https://zerynx-config-engine.$WORKER_SUBDOMAIN.workers.dev"
+          curl -fsS "$ENGINE_URL/api/health"
+          echo
+          curl -fsS -X POST -H "Authorization: Bearer $REFRESH_KEY" "$ENGINE_URL/api/refresh"
+          echo
+          echo "Engine URL: $ENGINE_URL"
+          echo "Single free subscription URL: $ENGINE_URL/sub/free"
+          echo "Provisioning, deployment, and initial refresh completed."
