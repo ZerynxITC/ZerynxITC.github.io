@@ -6,6 +6,9 @@ on:
       - "worker/**"
       - ".github/workflows/deploy-engine.yml"
   workflow_dispatch:
+concurrency:
+  group: zerynx-config-engine
+  cancel-in-progress: true
 permissions:
   contents: read
 jobs:
