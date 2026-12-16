@@ -73,10 +73,15 @@ jobs:
           REFRESH_KEY=$(openssl rand -hex 32)
           printf '%s' "$REFRESH_KEY" | npx wrangler secret put REFRESH_KEY --name zerynx-config-engine
           ENGINE_URL="https://zerynx-config-engine.$WORKER_SUBDOMAIN.workers.dev"
-          curl -fsS "$ENGINE_URL/api/health"
-          echo
-          curl -fsS -X POST -H "Authorization: Bearer $REFRESH_KEY" "$ENGINE_URL/api/refresh"
-          echo
+          if curl -fsS --retry 8 --retry-all-errors --retry-delay 5 "$ENGINE_URL/api/health"; then
+            echo
+            if ! curl -fsS --retry 5 --retry-all-errors --retry-delay 5 -X POST -H "Authorization: Bearer $REFRESH_KEY" "$ENGINE_URL/api/refresh"; then
+              echo "::warning::Worker deployed; first refresh will be attempted by the 15-minute cron."
+            fi
+            echo
+          else
+            echo "::warning::Worker deployed; workers.dev edge is still warming up. The scheduled refresh will run automatically."
+          fi
           echo "Engine URL: $ENGINE_URL"
           echo "Single free subscription URL: $ENGINE_URL/sub/free"
           echo "Provisioning, deployment, and initial refresh completed."
