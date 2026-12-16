@@ -3,6 +3,7 @@ name: ZERYNX Config Engine — Deploy Cloudflare Runtime
 # The called workflow waits for GitHub Pages propagation before its end-to-end gate.
 # Public issuance smoke tests run even when no admin token is configured.
 # Runtime boot is checked separately before API and tunnel smoke tests.
+# Vendored panel code is lazy-loaded to keep the public engine entrypoint isolated.
 
 on:
   push:
