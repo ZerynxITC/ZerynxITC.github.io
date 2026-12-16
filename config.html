@@ -36,7 +36,7 @@ function render(){
  $("servers").innerHTML=plans.map(p=>{
   const ready=apiOnline&&p.availability==="available";
   const code=p.server_code;
-  return '<button class="server '+(code===selected?"selected":"")+'" type="button" data-code="'+code+'">'+
+  return '<button class="server '+(code===selected?"selected":"")+'" type="button" data-code="'+code+'" aria-label="انتخاب پروفایل '+(names[code]||code)+'">'+
    '<div class="servertop"><span class="flag">'+(flags[code]||"🌐")+'</span><span class="serverart"><i class="bi bi-globe2"></i></span></div>'+
    '<b>'+ (names[code]||p.name) +'</b>'+
    '<small>طرح پایه · '+p.quota_gb+' گیگابایت</small>'+
