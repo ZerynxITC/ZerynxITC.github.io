@@ -75,6 +75,8 @@ jobs:
           ENGINE_URL="https://zerynx-config-engine.$WORKER_SUBDOMAIN.workers.dev"
           if curl -fsS --connect-timeout 5 --max-time 12 --retry 3 --retry-all-errors --retry-delay 3 "$ENGINE_URL/api/health"; then
             echo
+            curl -fsS --connect-timeout 5 --max-time 20 "$ENGINE_URL/api/diag" || echo "::warning::TCP diagnostic endpoint not reachable yet."
+            echo
             if ! curl -fsS --connect-timeout 5 --max-time 90 --retry 2 --retry-all-errors --retry-delay 3 -X POST -H "Authorization: Bearer $REFRESH_KEY" "$ENGINE_URL/api/refresh"; then
               echo "::warning::Worker deployed; first refresh will be attempted by the 15-minute cron."
             fi
