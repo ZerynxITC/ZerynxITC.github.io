@@ -64,7 +64,7 @@
 const API="https://zerynx-config-engine-v2.zerynxitc-edge-20261217.workers.dev", $=id=>document.getElementById(id);
 const countryInfo={DE:{name:"سرور آلمان",flag:"🇩🇪"},GB:{name:"سرور انگلیس",flag:"🇬🇧"},US:{name:"سرور آمریکا",flag:"🇺🇸"},TR:{name:"سرور ترکیه",flag:"🇹🇷"}};
 const fallback=[{server_code:"DE",name:"سرور آلمان",route_id:"route-de",route_path_prefix:"de",quota_gb:500,validity_days:7,protocol:"VLESS",availability:"unconfigured",issuance_enabled:false},{server_code:"GB",name:"سرور انگلیس",route_id:"route-gb",route_path_prefix:"gb",quota_gb:50,validity_days:7,protocol:"VLESS",availability:"unconfigured",issuance_enabled:false},{server_code:"US",name:"سرور آمریکا",route_id:"route-us",route_path_prefix:"us",quota_gb:30,validity_days:7,protocol:"VLESS",availability:"unconfigured",issuance_enabled:false},{server_code:"TR",name:"سرور ترکیه",route_id:"route-tr",route_path_prefix:"tr",quota_gb:15,validity_days:7,protocol:"VLESS",availability:"unconfigured",issuance_enabled:false}];
-let plans=fallback,apiOnline=false,isLoading=true,isRadarRefreshing=false,radarPollTimer=null,radarPollAttempts=0,vipType="",vipCheckedCode="",pingMs=null;
+let plans=fallback,apiOnline=false,isLoading=true,isRadarRefreshing=false,radarPollTimer=null,radarBusy=false,vipType="",vipCheckedCode="",pingMs=null,pingJitterMs=null,pingMinMs=null,radarCheckedAt=null;
 function status(ok,message){apiOnline=ok;$("healthDot").className=ok?"dot":"dot off";$("healthText").textContent=message;}
 function showError(message){$("errorBox").textContent=message;$("errorBox").classList.add("show");}
 function clearError(){$("errorBox").textContent="";$("errorBox").classList.remove("show");}
@@ -86,7 +86,7 @@ function render(){
     '<div class="detail"><span>پروتکل فعال</span><strong>'+(p.protocol||"VLESS")+'</strong></div>'+
     '<div class="detail"><span>حجم طرح</span><strong>'+quotaText(p)+'</strong></div>'+
     '<div class="detail"><span>اعتبار</span><strong>'+expiryText(p)+'</strong></div>'+
-    '<div class="detail"><span>پینگ</span><strong>'+(pingMs===null?'در حال سنجش':pingMs+' ms')+'</strong></div>'+
+    '<div class="detail"><span>پینگ لبه مشترک</span><strong>'+(pingMs===null?'در حال سنجش':pingMs+' ms · نوسان '+pingJitterMs+' ms')+'</strong></div>'+
    '</div>'+
    '<div class="account-block"><div class="account-meta"><span>اکانت‌های فعال</span><strong>'+active.toLocaleString("fa-IR")+' از '+capacity.toLocaleString("fa-IR")+'</strong></div><div class="account-track" role="progressbar" aria-valuenow="'+active+'" aria-valuemin="0" aria-valuemax="'+capacity+'"><span style="width:'+percent+'%"></span></div></div>'+
    '<div class="availability '+stateClass+'">'+stateMarkup+'</div>'+
@@ -97,9 +97,11 @@ function render(){
  const online=plans.filter(p=>p.availability==="available"&&p.issuance_enabled===true).length;
  $("radarStatus").innerHTML='<span class="radar-chip"><i class="bi bi-broadcast-pin"></i><strong>'+(apiOnline?'موتور آنلاین':'موتور قطع')+'</strong></span>'+
   '<span class="radar-chip"><i class="bi bi-hdd-network"></i>'+online+' از '+plans.length+' سرور آماده</span>'+
-  '<span class="radar-chip"><i class="bi bi-speedometer2"></i>پینگ لبه: <strong>'+(pingMs===null?'—':pingMs+' ms')+'</strong></span>'+
-  '<span class="radar-chip"><i class="bi bi-clock-history"></i>'+new Date().toLocaleTimeString("fa-IR")+'</span>'+
-  '';
+  '<span class="radar-chip"><i class="bi bi-speedometer2"></i>پینگ لبه · میانه ۳ تست: <strong>'+(pingMs===null?'—':pingMs+' ms')+'</strong></span>'+
+  '<span class="radar-chip"><i class="bi bi-activity"></i>نوسان: <strong>'+(pingJitterMs===null?'—':pingJitterMs+' ms')+'</strong></span>'+
+  '<span class="radar-chip"><i class="bi bi-lightning-charge"></i>کمترین: <strong>'+(pingMinMs===null?'—':pingMinMs+' ms')+'</strong></span>'+
+  '<span class="radar-chip"><i class="bi bi-clock-history"></i>آخرین بررسی: '+(radarCheckedAt?radarCheckedAt.toLocaleTimeString("fa-IR"):'—')+'</span>'+
+  '<span class="radar-note">پینگ از دستگاه بازدیدکننده تا لبهٔ شبکه است؛ پینگ مستقل خروجی کشورها یا سرعت دانلود تونل نیست.</span>';
 }
 async function loadCapacityFresh(){
  const expected=[["DE",5],["GB",5],["US",10],["TR",20]];
@@ -111,27 +113,39 @@ async function loadCapacityFresh(){
  return data;
 }
 async function measureEdgePing(){
- const started=performance.now();
- const response=await fetch(API+"/__ping?ts="+Date.now(),{cache:"no-store",signal:AbortSignal.timeout(2500)});
- if(!response.ok)throw new Error("PING_UNAVAILABLE");
- await response.json();
- return Math.round(performance.now()-started);
+ const samples=await Promise.all([0,1,2].map(async sample=>{
+  const started=performance.now();
+  const response=await fetch(API+"/__ping?sample="+sample+"&ts="+Date.now(),{cache:"no-store",signal:AbortSignal.timeout(2500)});
+  if(!response.ok)throw new Error("PING_UNAVAILABLE");
+  await response.json();
+  return Math.round(performance.now()-started);
+ }));
+ samples.sort((a,b)=>a-b);
+ return {median:samples[1],jitter:samples[2]-samples[0],minimum:samples[0]};
 }
-function scheduleRadarRefresh(){
+function applyPing(result){
+ pingMs=result.median;pingJitterMs=result.jitter;pingMinMs=result.minimum;
+}
+function scheduleRadarRefresh(delay=20000){
  if(radarPollTimer)clearTimeout(radarPollTimer);
- const pending=plans.some(p=>p.availability==="unavailable"||p.availability==="unconfigured");
- if(!pending||radarPollAttempts>=10){isRadarRefreshing=false;render();return;}
- isRadarRefreshing=true;render();
- radarPollTimer=setTimeout(async()=>{
-  radarPollAttempts++;
-  try{const data=await loadCapacityFresh();plans=data.plans||plans;render();}
-  catch{}
-  scheduleRadarRefresh();
- },3000);
+ const nextDelay=document.visibilityState==="hidden"?60000:delay;
+ radarPollTimer=setTimeout(refreshRadar,nextDelay);
+}
+async function refreshRadar(){
+ if(radarBusy){scheduleRadarRefresh(5000);return;}
+ if(document.visibilityState==="hidden"){scheduleRadarRefresh(60000);return;}
+ radarBusy=true;isRadarRefreshing=true;
+ try{
+  const [capacity,ping]=await Promise.all([loadCapacityFresh(),measureEdgePing()]);
+  plans=capacity.plans||plans;applyPing(ping);radarCheckedAt=new Date();
+ }catch{}
+ finally{
+  radarBusy=false;isRadarRefreshing=false;render();scheduleRadarRefresh(20000);
+ }
 }
 async function load(){
  if(radarPollTimer)clearTimeout(radarPollTimer);
- radarPollTimer=null;radarPollAttempts=0;isRadarRefreshing=false;
+ radarPollTimer=null;isRadarRefreshing=false;
  isLoading=true;clearError();render();$("reload").disabled=true;
  try{
   const [hr,c]=await Promise.all([
@@ -140,13 +154,13 @@ async function load(){
   ]);
   if(!hr.ok)throw new Error("SERVICE_UNAVAILABLE");
   const h=await hr.json();if(!h.ok||!c.ok)throw new Error("SERVICE_UNAVAILABLE");
-  plans=c.plans||fallback;status(true,"سرویس آماده است");isLoading=false;render();
-  scheduleRadarRefresh();
-  // Ping is optional and never blocks the server cards or config action.
-  measureEdgePing().then(value=>{pingMs=value;render();}).catch(()=>{pingMs=null;});
+  plans=c.plans||fallback;status(true,"سرویس آماده است");isLoading=false;radarCheckedAt=new Date();render();
+  // A three-sample edge RTT median is optional and never blocks config issuance.
+  measureEdgePing().then(value=>{applyPing(value);render();}).catch(()=>{pingMs=null;pingJitterMs=null;pingMinMs=null;render();});
+  scheduleRadarRefresh(20000);
  }catch(e){
   plans=fallback.map(p=>({...p,availability:"unavailable",issuance_enabled:false}));
-  pingMs=null;status(false,"سرویس موقتاً در دسترس نیست");isLoading=false;isRadarRefreshing=false;render();
+  pingMs=null;pingJitterMs=null;pingMinMs=null;status(false,"سرویس موقتاً در دسترس نیست");isLoading=false;isRadarRefreshing=false;render();
   showError("دریافت وضعیت سرورها انجام نشد. چند لحظه دیگر دوباره تلاش کن.");
  }finally{$("reload").disabled=false;}
 }
