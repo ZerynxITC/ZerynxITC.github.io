@@ -263,7 +263,7 @@ export async function handleVlessWebSocket(request: Request, env: VlessEnv, prot
       if (bytes.byteLength > maxFrameBytes) throw new Error("PROXY_FRAME_TOO_LARGE");
 
       if (!initialized) {
-        stage = "parse_vless_header";
+        stage = "parse_" + protocol + "_header";
         const parsed = protocol === "vless" ? parseVlessRequest(bytes) : parseTrojanRequest(bytes);
         if (!isAllowedVlessDestination(parsed.hostname, parsed.port)) throw new Error(protocol.toUpperCase() + "_DESTINATION_BLOCKED");
 
@@ -275,7 +275,7 @@ export async function handleVlessWebSocket(request: Request, env: VlessEnv, prot
         const row = await env.DB!.prepare(
           "SELECT c.subscription_id, s.quota_bytes, s.expires_at FROM client_credentials c JOIN subscriptions s ON s.id = c.subscription_id WHERE c." + credentialColumn + " = ? AND s.status = 'active' AND s.expires_at > ? AND (s.quota_bytes IS NULL OR s.used_bytes < s.quota_bytes) LIMIT 1"
         ).bind(credentialHash, new Date().toISOString()).first<Record<string, unknown>>();
-        if (!row) throw new Error("VLESS_AUTH_OR_SUBSCRIPTION_INVALID");
+        if (!row) throw new Error(protocol.toUpperCase() + "_AUTH_OR_SUBSCRIPTION_INVALID");
 
         usage = {
           subscriptionId: String(row.subscription_id),
@@ -304,7 +304,7 @@ export async function handleVlessWebSocket(request: Request, env: VlessEnv, prot
         }
         stage = "prepare_tcp_writer";
         writer = upstream.writable.getWriter();
-        if (protocol === "vless") server.send(new Uint8Array([parsed.version, 0]));
+        if (protocol === "vless") if (protocol === "vless") server.send(new Uint8Array([(parsed as ReturnType<typeof parseVlessRequest>).version, 0]));
         initialized = true;
         if (handshakeTimer) { clearTimeout(handshakeTimer); handshakeTimer = undefined; }
 
