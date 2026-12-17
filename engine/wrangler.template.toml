@@ -1,5 +1,5 @@
 name = "zerynx-config-engine-v2"
-main = "src/sanity.js"
+main = "src/index.ts"
 compatibility_date = "2025-03-01"
 workers_dev = true
 minify = false
