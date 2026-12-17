@@ -195,9 +195,9 @@ jobs:
         run: |
           set +e
           LOG_FILE="$RUNNER_TEMP/zerynx-worker-tail.log"
-          timeout 12s npx wrangler tail zerynx-config-engine --format json --sampling-rate 0.99 > "$LOG_FILE" 2>&1 &
+          timeout 15s npx wrangler tail zerynx-config-engine --format json --sampling-rate 0.99 > "$LOG_FILE" 2>&1 &
           TAIL_PID=$!
-          sleep 2
+          sleep 4
           curl -sS --max-time 7 "$WORKER_BASE_URL/__boot?tail_probe=$(date +%s)" -o "$RUNNER_TEMP/zerynx-boot-probe.txt"
           echo "Boot probe response:"
           head -c 500 "$RUNNER_TEMP/zerynx-boot-probe.txt"
@@ -206,8 +206,7 @@ jobs:
           echo "Health probe response:"
           head -c 1000 "$RUNNER_TEMP/zerynx-health-probe.txt"
           echo
-          sleep 2
-          kill "$TAIL_PID" 2>/dev/null || true
+          sleep 4
           wait "$TAIL_PID" 2>/dev/null || true
           echo "Worker live tail:"
           cat "$LOG_FILE"
