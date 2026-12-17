@@ -1,12 +1,12 @@
 export const TRANSPORT_PROFILES = [
   { id: "balanced", label: "Balanced", handshakeTimeoutMs: 12000, connectTimeoutMs: 8000, clientBufferHighWaterBytes: 1048576, maxFrameBytes: 2097152 },
-  { id: "low-latency", label: "Low Latency", handshakeTimeoutMs: 9000, connectTimeoutMs: 5000, clientBufferHighWaterBytes: 524288, maxFrameBytes: 1048576 },
-  { id: "stable", label: "High Throughput / Stable", handshakeTimeoutMs: 25000, connectTimeoutMs: 12000, clientBufferHighWaterBytes: 2097152, maxFrameBytes: 4194304 },
-  { id: "mobile", label: "Mobile Network", handshakeTimeoutMs: 30000, connectTimeoutMs: 15000, clientBufferHighWaterBytes: 524288, maxFrameBytes: 1048576 },
-  { id: "compatibility", label: "Compatibility", handshakeTimeoutMs: 20000, connectTimeoutMs: 10000, clientBufferHighWaterBytes: 1048576, maxFrameBytes: 2097152 },
-  { id: "low-overhead", label: "Low Overhead", handshakeTimeoutMs: 18000, connectTimeoutMs: 9000, clientBufferHighWaterBytes: 262144, maxFrameBytes: 1048576 },
-  { id: "reconnect", label: "Reconnect Friendly", handshakeTimeoutMs: 30000, connectTimeoutMs: 15000, clientBufferHighWaterBytes: 1048576, maxFrameBytes: 2097152 },
-  { id: "fallback", label: "Fallback", handshakeTimeoutMs: 25000, connectTimeoutMs: 12000, clientBufferHighWaterBytes: 2097152, maxFrameBytes: 4194304 }
+  { id: "low-latency", label: "Low Latency", handshakeTimeoutMs: 9000, connectTimeoutMs: 5000, clientBufferHighWaterBytes: 262144, maxFrameBytes: 524288 },
+  { id: "stable", label: "High Throughput / Stable", handshakeTimeoutMs: 25000, connectTimeoutMs: 12000, clientBufferHighWaterBytes: 1048576, maxFrameBytes: 2097152 },
+  { id: "mobile", label: "Mobile Network", handshakeTimeoutMs: 30000, connectTimeoutMs: 15000, clientBufferHighWaterBytes: 262144, maxFrameBytes: 524288 },
+  { id: "compatibility", label: "Compatibility", handshakeTimeoutMs: 20000, connectTimeoutMs: 10000, clientBufferHighWaterBytes: 524288, maxFrameBytes: 1048576 },
+  { id: "low-overhead", label: "Low Overhead", handshakeTimeoutMs: 18000, connectTimeoutMs: 9000, clientBufferHighWaterBytes: 131072, maxFrameBytes: 262144 },
+  { id: "reconnect", label: "Reconnect Friendly", handshakeTimeoutMs: 30000, connectTimeoutMs: 15000, clientBufferHighWaterBytes: 524288, maxFrameBytes: 1048576 },
+  { id: "fallback", label: "Fallback", handshakeTimeoutMs: 25000, connectTimeoutMs: 12000, clientBufferHighWaterBytes: 524288, maxFrameBytes: 1048576 }
 ] as const;
 
 export type TransportProfile = typeof TRANSPORT_PROFILES[number];

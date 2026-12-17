@@ -204,10 +204,12 @@ export async function handleVlessWebSocket(request: Request, env: VlessEnv): Pro
   handshakeTimer = setTimeout(() => { if (!initialized) void shutdown(1008, "handshake timeout"); }, handshakeTimeoutMs);
 
   const waitForClientCapacity = async (): Promise<boolean> => {
+    let pollMs = CLIENT_BUFFER_POLL_MS;
     while (!closed && server.readyState === WebSocket.OPEN) {
       const buffered = Number((server as WebSocket & { bufferedAmount?: number }).bufferedAmount || 0);
       if (buffered < clientBufferHighWaterBytes) return true;
-      await new Promise<void>((resolve) => setTimeout(resolve, CLIENT_BUFFER_POLL_MS));
+      await new Promise<void>((resolve) => setTimeout(resolve, pollMs));
+      pollMs = Math.min(64, pollMs * 2);
     }
     return false;
   };

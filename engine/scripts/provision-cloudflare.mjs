@@ -83,26 +83,13 @@ const d1Id = await ensureD1("zerynx-config-engine");
 const rateLimitId = await ensureKv("zerynx-config-engine-rate-limit");
 const botStateId = await ensureKv("zerynx-config-engine-state");
 
-let workersDev = await cf("/accounts/" + accountId + "/workers/subdomain");
-if (!workersDev?.subdomain) {
-  workersDev = await cf("/accounts/" + accountId + "/workers/subdomain", {
-    method: "PUT",
-    body: JSON.stringify({ subdomain: "zerynxitc" })
-  });
-}
-const workersDevSubdomain = String(workersDev?.subdomain || "").trim().toLowerCase();
-if (!/^[a-z0-9-]{1,63}$/.test(workersDevSubdomain)) {
-  throw new Error("Cloudflare did not return a valid workers.dev account subdomain.");
-}
-
 const template = await readFile("wrangler.template.toml", "utf8");
 const config = template
   .replaceAll("__D1_DATABASE_ID__", d1Id)
   .replaceAll("__RATE_LIMIT_KV_ID__", rateLimitId)
-  .replaceAll("__BOT_STATE_KV_ID__", botStateId)
-  .replaceAll("__WORKERS_DEV_SUBDOMAIN__", workersDevSubdomain);
+  .replaceAll("__BOT_STATE_KV_ID__", botStateId);
 
-if (config.includes("__D1_DATABASE_ID__") || config.includes("__RATE_LIMIT_KV_ID__") || config.includes("__BOT_STATE_KV_ID__") || config.includes("__WORKERS_DEV_SUBDOMAIN__")) {
+if (config.includes("__D1_DATABASE_ID__") || config.includes("__RATE_LIMIT_KV_ID__") || config.includes("__BOT_STATE_KV_ID__")) {
   throw new Error("Cloudflare resource placeholders were not fully resolved.");
 }
 await writeFile("wrangler.toml", config, { mode: 0o600 });

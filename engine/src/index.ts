@@ -9,6 +9,7 @@ interface Env {
   RATE_LIMIT?: KVNamespace;
   BOT_STATE?: KVNamespace;
   NODE_HOST_ALLOWLIST?: string;
+  WORKER_BASE_URL?: string;
   MAX_REQUEST_BODY_BYTES?: string;
   RADAR_MAX_NODES?: string;
   RADAR_TIMEOUT_MS?: string;
@@ -135,47 +136,63 @@ async function health(env: Env): Promise<Response> {
 async function probeNodes(env: Env): Promise<void> {
   if (!env.DB) return;
   const allowedHosts = new Set((env.NODE_HOST_ALLOWLIST || "").split(",").map((host) => host.trim().toLowerCase()).filter(Boolean));
+  let canonicalOrigin: string | null = null;
+  try {
+    const configured = new URL(String(env.WORKER_BASE_URL || ""));
+    if (configured.protocol === "https:" && allowedHosts.has(configured.hostname.toLowerCase())) canonicalOrigin = configured.origin;
+  } catch {}
   const configuredMax = Number(env.RADAR_MAX_NODES || 40);
   const maxNodes = Math.max(1, Math.min(40, Number.isFinite(configuredMax) ? Math.floor(configuredMax) : 40));
   const result = await env.DB.prepare(
-    "SELECT id, endpoint, health_path, enabled FROM nodes ORDER BY name LIMIT ?"
+    "SELECT id, endpoint, health_path, enabled, region FROM nodes ORDER BY name LIMIT ?"
   ).bind(maxNodes).all<Record<string, unknown>>();
   const nodes = result.results || [];
-  const groups = new Map<string, { target: URL; nodes: Record<string, unknown>[] }>();
+  const groups = new Map<string, { target: URL; nodes: Record<string, unknown>[]; local: boolean }>();
   const now = new Date().toISOString();
-  const disabledWrites: Promise<unknown>[] = [];
+  const writes: Promise<unknown>[] = [];
 
-  // Several logical plans can share one physical Worker. Probe each unique
-  // endpoint once, then apply the same liveness result to its logical routes.
+  // Shared-edge rows are logical profiles, not separate geographic exits.
+  // Keep their persisted endpoint aligned with the actual public gateway.
   for (const node of nodes) {
     if (node.enabled !== 1) {
-      disabledWrites.push(env.DB.prepare(
+      writes.push(env.DB.prepare(
         "UPDATE nodes SET status = 'disabled', last_check_at = ?, last_latency_ms = NULL, last_error = NULL, updated_at = ? WHERE id = ?"
       ).bind(now, now, node.id).run());
       continue;
     }
     try {
-      const base = new URL(String(node.endpoint));
+      let endpoint = String(node.endpoint || "");
+      if (String(node.region || "") === "shared-cloudflare-edge" && canonicalOrigin) {
+        let existingOrigin = "";
+        try { existingOrigin = new URL(endpoint).origin; } catch {}
+        if (existingOrigin !== canonicalOrigin) {
+          endpoint = canonicalOrigin;
+          writes.push(env.DB.prepare(
+            "UPDATE nodes SET endpoint = ?, updated_at = ? WHERE id = ?"
+          ).bind(endpoint, now, node.id).run());
+        }
+      }
+      const base = new URL(endpoint);
       if (base.protocol !== "https:" || !allowedHosts.has(base.hostname.toLowerCase())) {
         throw new Error("NODE_HOST_NOT_ALLOWLISTED");
       }
-      const target = new URL(String(node.health_path || "/health"), base);
+      const target = new URL(String(node.health_path || "/api/v1/health"), base);
       if (target.origin !== base.origin) throw new Error("CROSS_ORIGIN_HEALTH_PATH");
       const key = target.toString();
-      const group = groups.get(key) || { target, nodes: [] };
+      const group = groups.get(key) || { target, nodes: [], local: canonicalOrigin !== null && target.origin === canonicalOrigin };
       group.nodes.push(node);
       groups.set(key, group);
     } catch (error) {
       const reason = error instanceof Error ? error.message.slice(0, 100) : "HEALTH_CHECK_FAILED";
-      disabledWrites.push(env.DB.prepare(
+      writes.push(env.DB.prepare(
         "UPDATE nodes SET status = 'offline', last_check_at = ?, last_latency_ms = NULL, last_error = ?, updated_at = ? WHERE id = ?"
       ).bind(now, reason, now, node.id).run());
     }
   }
-  await Promise.all(disabledWrites);
+  await Promise.all(writes);
 
   const configuredTimeout = Number(env.RADAR_TIMEOUT_MS || 3000);
-  const timeoutMs = Math.max(1000, Math.min(5000, Number.isFinite(configuredTimeout) ? configuredTimeout : 3000));
+  const timeoutMs = Math.max(1000, Math.min(5000, Number.isFinite(configuredTimeout) ? Math.floor(configuredTimeout) : 3000));
   const targets = [...groups.values()];
   for (let offset = 0; offset < targets.length; offset += 5) {
     await Promise.all(targets.slice(offset, offset + 5).map(async (group) => {
@@ -185,12 +202,15 @@ async function probeNodes(env: Env): Promise<void> {
       let lastError: string | null = null;
       try {
         const started = Date.now();
-        const response = await fetch(group.target.toString(), {
-          method: "GET",
-          headers: { "accept": "application/json" },
-          signal: AbortSignal.timeout(timeoutMs),
-          redirect: "error"
-        });
+        // Avoid a public self-fetch to the same Pages/Worker gateway.
+        const response = group.local
+          ? await health(env)
+          : await fetch(group.target.toString(), {
+              method: "GET",
+              headers: { "accept": "application/json" },
+              signal: AbortSignal.timeout(timeoutMs),
+              redirect: "error"
+            });
         latency = Date.now() - started;
         status = response.ok ? "online" : "degraded";
         lastError = response.ok ? null : "HEALTH_HTTP_" + response.status;
@@ -232,7 +252,7 @@ async function radar(env: Env): Promise<Response> {
       ok: true,
       checked_at: new Date().toISOString(),
       total: result.results?.length || 0,
-      probe_mode: "deduplicated_http_liveness",
+      probe_mode: "local_health_and_deduplicated_http",
       cache_ttl_ms: RADAR_CACHE_MS,
       automatic_probe: true,
       nodes: result.results || []
@@ -272,7 +292,7 @@ async function capacity(env: Env): Promise<Response> {
         last_check_at:node?.last_check_at||null,latency_ms:node?.last_latency_ms===null||node?.last_latency_ms===undefined?null:Number(node.last_latency_ms),
         last_error:node?.last_error||null,issuance_enabled:online&&capacityAvailable,availability};
     });
-    return json({ok:true,checked_at:now,probe_mode:"deduplicated_http_liveness",radar_cache_ttl_ms:RADAR_CACHE_MS,quota_options_gb:[15,30,50,100,500],
+    return json({ok:true,checked_at:now,probe_mode:"local_health_and_deduplicated_http",radar_cache_ttl_ms:RADAR_CACHE_MS,quota_options_gb:[15,30,50,100,500],
       routing:{mode:"distinct_path_ids_shared_cloudflare_worker_edge",country_specific_egress:false,physical_server_locations_verified:false},
       plans});
   } catch { return json({ok:false,error:"CAPACITY_QUERY_FAILED"},503); }
