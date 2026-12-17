@@ -266,6 +266,7 @@ async function capacity(env: Env, ctx?: ExecutionContext): Promise<Response> {
         profile_count:p.profile_count,
         validity_days:p.validity_days,
         active_accounts,
+        display_accounts:active_accounts,
         issuance_enabled:online&&capacityAvailable,
         availability
       };
