@@ -4,7 +4,8 @@ import { readFile } from "node:fs/promises";
 
 test("provisioner refuses to run without Cloudflare credentials", async () => {
   const source = await readFile(new URL("../scripts/provision-cloudflare.mjs", import.meta.url), "utf8");
-  assert.match(source, /Missing CF_ACCOUNT_ID variable or CF_API_TOKEN secret/);
+  assert.match(source, /Missing CF_ACCOUNT_ID, CF_API_TOKEN, or valid CF_WORKERS_SUBDOMAIN/);
+  assert.match(source, /process\.env\.CF_WORKERS_SUBDOMAIN/);
   assert.match(source, /ensureD1\("zerynx-config-engine"\)/);
   assert.match(source, /ensureKv\("zerynx-config-engine-rate-limit"\)/);
   assert.match(source, /ensureKv\("zerynx-config-engine-state"\)/);
@@ -15,6 +16,7 @@ test("generated Wrangler config must resolve every resource ID", async () => {
   assert.match(source, /__D1_DATABASE_ID__/);
   assert.match(source, /__RATE_LIMIT_KV_ID__/);
   assert.match(source, /__BOT_STATE_KV_ID__/);
+  assert.match(source, /__WORKERS_SUBDOMAIN__/);
   assert.match(source, /placeholders were not fully resolved/);
 });
 
