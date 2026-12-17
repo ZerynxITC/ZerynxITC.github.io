@@ -89,7 +89,8 @@ const config = template
   .replaceAll("__D1_DATABASE_ID__", d1Id)
   .replaceAll("__RATE_LIMIT_KV_ID__", rateLimitId)
   .replaceAll("__BOT_STATE_KV_ID__", botStateId)
-  .replaceAll("__WORKERS_SUBDOMAIN__", workersSubdomain);
+  .replaceAll("__WORKERS_SUBDOMAIN__", workersSubdomain)
+  .replaceAll("__EDGE_WORKER_HOSTS__", ["zerynx-config-engine-v2", "zerynx-config-edge-2", "zerynx-config-edge-3"].map((name) => `${name}.${workersSubdomain}.workers.dev`).join(","));
 
 if (config.includes("__D1_DATABASE_ID__") || config.includes("__RATE_LIMIT_KV_ID__") || config.includes("__BOT_STATE_KV_ID__") || config.includes("__WORKERS_SUBDOMAIN__")) {
   throw new Error("Cloudflare resource placeholders were not fully resolved.");
