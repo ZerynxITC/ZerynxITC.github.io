@@ -29,6 +29,6 @@ test("Trojan profile generator creates authenticated WS/TLS URIs", () => {
   const configs = buildTrojanConfigs("550e8400-e29b-41d4-a716-446655440000", "edge.example.workers.dev", TRANSPORT_PROFILES.slice(0, 4), 443, "de");
   assert.equal(configs.length, 4);
   assert.ok(configs.every(item => item.protocol === "trojan-ws-tls" && item.uri.startsWith("trojan://")));
-  assert.ok(configs.every(item => new URL(item.uri).pathname === "/"));
+  assert.ok(configs.every(item => new URL(item.uri).searchParams.get("path")?.startsWith("/api/v1/trojan/de-")));
   assert.equal(new Set(configs.map(item => item.profile_id)).size, 4);
 });
