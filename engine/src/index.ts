@@ -93,10 +93,9 @@ function dbUnavailable(env: Env): Response | null {
 }
 
 async function health(env: Env): Promise<Response> {
-  const db = dbUnavailable(env);
-  if (db) return db;
+  if (!env.DB) return json({ ok: false, status: "temporarily_unavailable" }, 503);
   try {
-    await env.DB!.prepare("SELECT 1 AS ok").first();
+    await env.DB.prepare("SELECT 1 AS ok").first();
     return json({ ok: true, status: "ready", timestamp: new Date().toISOString() });
   } catch (error) {
     console.error("ZERYNX_HEALTH_CHECK_FAILURE", error instanceof Error ? error.message : "unknown");
@@ -211,8 +210,7 @@ async function ensureRadarFresh(env: Env): Promise<void> {
 }
 
 async function radar(env: Env, ctx?: ExecutionContext): Promise<Response> {
-  const db = dbUnavailable(env);
-  if (db) return db;
+  if (!env.DB) return json({ ok: false, status: "temporarily_unavailable" }, 503);
   if (ctx) ctx.waitUntil(ensureRadarFresh(env).catch((error) => {
     console.error("ZERYNX_RADAR_BACKGROUND_REFRESH_FAILURE", error instanceof Error ? error.message : "unknown");
   }));
@@ -233,7 +231,7 @@ async function radar(env: Env, ctx?: ExecutionContext): Promise<Response> {
 }
 
 async function capacity(env: Env, ctx?: ExecutionContext): Promise<Response> {
-  const db = dbUnavailable(env); if (db) return db;
+  if (!env.DB) return json({ ok: false, status: "temporarily_unavailable" }, 503);
   // Never make the customer wait for active probes. Refresh statuses in the
   // background and return the latest known status together with live capacity.
   if (ctx) ctx.waitUntil(ensureRadarFresh(env).catch((error) => {
@@ -470,7 +468,7 @@ async function createSubscription(request: Request, env: Env, publicRequest = fa
   }));
   const routeNode=await env.DB!.prepare("SELECT id, enabled, status, last_check_at FROM nodes WHERE id=? LIMIT 1").bind(serverCode).first<Record<string,unknown>>();
   if(!routeNode||Number(routeNode.enabled)!==1||routeNode.status!=="online") {
-    return json({ok:false,error:"SERVER_UNAVAILABLE",server_code:serverCode,last_check_at:routeNode?.last_check_at||null},503);
+    return json({ok:false,error:"SERVER_UNAVAILABLE"},503);
   }
   const basePlan=({DE:{name:"Germany",quota:500*1024**3,quotaGb:500},GB:{name:"United Kingdom",quota:50*1024**3,quotaGb:50},US:{name:"United States",quota:30*1024**3,quotaGb:30},TR:{name:"Türkiye",quota:15*1024**3,quotaGb:15}} as const)[serverCode as "DE"|"GB"|"US"|"TR"];
   const vipCode=typeof body.vip_code==="string"?body.vip_code.trim():"";
@@ -673,8 +671,6 @@ async function subscription(request: Request, env: Env, token: string): Promise<
         active_connections: Number(activeSessionCount?.active_connections || 0),
         connection_limit: unlimitedConnections ? null : 5,
         unlimited_connections: unlimitedConnections,
-        node: row.node_name,
-        node_region: row.node_region,
         country_code: row.country_code,
         server_code: row.server_code,
         plan_name: "ZERYNX " + (({ DE: "Germany", GB: "United Kingdom", US: "United States", TR: "Türkiye" } as Record<string,string>)[String(row.server_code || row.country_code)] || "Global") + " " + (quota === null ? "Unlimited" : Math.round(quota / 1024**3) + "GB"),
@@ -784,7 +780,7 @@ async function handle(request: Request, env: Env, ctx?: ExecutionContext): Promi
     return new Response(null, { status: 204, headers: corsHeaders(request, env) });
   }
   if (path === "/" && request.method === "GET") {
-    return json({ ok: true, app: "ZERYNX Config Engine", version: "0.4.0", status: "worker-online" });
+    return json({ ok: true, status: "ready" });
   }
   if (path === "/api/v1/health" && request.method === "GET") return health(env);
   if (path === "/api/v1/radar" && request.method === "GET") return radar(env, ctx);
@@ -822,9 +818,9 @@ export default {
       const normalizedPath = url.pathname.replace(/\/+$/, "") || "/";
       console.log("ZERYNX_FETCH_ENTRY", request.method, normalizedPath);
       if (normalizedPath === "/__ping" && request.method === "GET") {
-        return json({ ok: true, probe: "edge-rtt", colo: (request as Request & { cf?: { colo?: string } }).cf?.colo || null, timestamp: Date.now() }, 200, corsHeaders(request, env));
+        return json({ ok: true, timestamp: Date.now() }, 200, corsHeaders(request, env));
       }
-      if (normalizedPath === "/__boot") return json({ ok: true, boot: "entrypoint", app: "ZERYNX Config Engine" });
+      if (normalizedPath === "/__boot") return json({ ok: true, boot: "entrypoint" });
       if ((normalizedPath === "/panel" || normalizedPath === "/panel/") && request.method === "GET") {
         const { EMBEDDED_PANEL_HTML } = await import("./embedded-panel-assets");
         return new Response(EMBEDDED_PANEL_HTML, { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "x-content-type-options": "nosniff", "referrer-policy": "no-referrer", "x-frame-options": "DENY", "content-security-policy": "default-src 'self'; script-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'" } });
