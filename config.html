@@ -100,6 +100,16 @@ function render(){
   '<span class="radar-chip"><i class="bi bi-clock-history"></i>'+new Date().toLocaleTimeString("fa-IR")+'</span>'+
   '<div class="radar-note">پینگ، زمان رفت‌وبرگشت مرورگر تا نزدیک‌ترین نقطهٔ Cloudflare است؛ خروجی جغرافیایی مستقل هر کشور را اندازه‌گیری نمی‌کند.</div>';
 }
+async function loadCapacityFresh(){
+ const expected=[["DE",5],["GB",5],["US",10],["TR",20]];
+ for(let attempt=0;attempt<8;attempt++){
+  const response=await fetch(API+"/api/v1/capacity?fresh="+attempt,{cache:"no-store",signal:AbortSignal.timeout(10000)});
+  const data=await response.json();
+  if(response.ok&&data.ok&&JSON.stringify(data.plans?.map(p=>[p.server_code,p.capacity]))===JSON.stringify(expected))return data;
+  await new Promise(resolve=>setTimeout(resolve,900));
+ }
+ throw new Error("CAPACITY_ROLLOUT_NOT_READY");
+}
 async function measureEdgePing(){
  const samples=[];
  for(let i=0;i<3;i++){
@@ -115,13 +125,13 @@ async function measureEdgePing(){
 async function load(){
  isLoading=true;clearError();render();$("reload").disabled=true;
  try{
-  const [hr,cr,measuredPing]=await Promise.all([
+  const [hr,c,measuredPing]=await Promise.all([
    fetch(API+"/api/v1/health",{cache:"no-store",signal:AbortSignal.timeout(8000)}),
-   fetch(API+"/api/v1/capacity",{cache:"no-store",signal:AbortSignal.timeout(10000)}),
+   loadCapacityFresh(),
    measureEdgePing()
   ]);
-  if(!hr.ok||!cr.ok)throw new Error("ENGINE_UNAVAILABLE");
-  const h=await hr.json(),c=await cr.json();if(!h.ok||!c.ok)throw new Error("ENGINE_UNAVAILABLE");
+  if(!hr.ok)throw new Error("ENGINE_UNAVAILABLE");
+  const h=await hr.json();if(!h.ok||!c.ok)throw new Error("ENGINE_UNAVAILABLE");
   plans=c.plans||fallback;pingMs=measuredPing;status(true,"موتور متصل است؛ رادار زنده فعال است");isLoading=false;render();
  }catch(e){plans=fallback.map(p=>({...p,availability:"unavailable",issuance_enabled:false}));pingMs=null;status(false,"موتور یا رادار در دسترس نیست");isLoading=false;render();showError("ارتباط با موتور برقرار نشد؛ همهٔ سرورها تا دریافت پاسخ واقعی غیرفعال هستند.");}
  finally{$("reload").disabled=false;}
