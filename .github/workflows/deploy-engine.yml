@@ -14,7 +14,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: zerynx-config-engine-production-v4
+  group: zerynx-config-engine-production-v5
   cancel-in-progress: false
 
 jobs:
@@ -112,52 +112,6 @@ jobs:
           export CLOUDFLARE_ACCOUNT_ID="$CF_ACCOUNT_ID"
           npx wrangler deploy --config wrangler.toml
           echo "WORKER_BASE_URL=https://zerynx-config-engine.zerynxitc.workers.dev" >> "$GITHUB_ENV"
-
-      - name: Capture Worker runtime exceptions
-        continue-on-error: true
-        run: |
-          node --input-type=module <<'NODE'
-          const apiUrl = 'https://api.cloudflare.com/client/v4/accounts/' + process.env.CF_ACCOUNT_ID + '/workers/scripts/zerynx-config-engine/tails';
-          const apiResponse = await fetch(apiUrl, {
-            method: 'POST',
-            headers: { authorization: 'Bearer ' + process.env.CF_API_TOKEN, 'content-type': 'application/json' },
-            body: '{}'
-          });
-          const apiBody = await apiResponse.json().catch(() => ({}));
-          console.log(JSON.stringify({ tail_api_status: apiResponse.status, success: apiBody.success ?? false, error_codes: (apiBody.errors || []).map(item => item.code), tail_id: apiBody.result?.id || null }));
-          if (!apiResponse.ok || !apiBody.success || !apiBody.result?.url) process.exit(0);
-          if (typeof WebSocket !== 'function') {
-            console.log('Node runtime has no global WebSocket; tail stream cannot be attached.');
-            process.exit(0);
-          }
-          const events = [];
-          const socket = new WebSocket(apiBody.result.url, 'trace-v1');
-          try {
-            await new Promise((resolve, reject) => {
-              const timer = setTimeout(() => reject(new Error('Tail WebSocket connection timed out')), 10000);
-              socket.addEventListener('open', () => { clearTimeout(timer); resolve(); }, { once: true });
-              socket.addEventListener('error', () => { clearTimeout(timer); reject(new Error('Tail WebSocket connection failed')); }, { once: true });
-            });
-            console.log('Worker tail WebSocket connected.');
-            socket.addEventListener('message', event => {
-              try { events.push(JSON.parse(String(event.data))); }
-              catch { events.push({ raw: String(event.data).slice(0, 1000) }); }
-            });
-            const probe = await fetch(process.env.WORKER_BASE_URL + '/__boot?tail_probe=1', {
-              headers: { 'cache-control': 'no-store', 'user-agent': 'ZERYNX-Deployment-Smoke/1.0 (+https://github.com/ZerynxITC/ZerynxITC.github.io)' },
-              redirect: 'error',
-              signal: AbortSignal.timeout(10000)
-            }).catch(error => ({ status: 0, text: async () => error.message }));
-            const probeBody = await probe.text();
-            console.log(JSON.stringify({ probe_status: probe.status, probe_body_start: probeBody.slice(0, 300) }));
-            await new Promise(resolve => setTimeout(resolve, 4000));
-            console.log('Worker tail events:', JSON.stringify(events.slice(0, 10)).slice(0, 12000));
-          } catch (error) {
-            console.log('Worker tail diagnostic:', error.message);
-          } finally {
-            try { socket.close(); } catch {}
-          }
-          NODE
 
       - name: Verify Worker health and capacity
         run: |
