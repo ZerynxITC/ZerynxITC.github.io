@@ -546,8 +546,13 @@ async function createSubscription(request: Request, env: Env, publicRequest = fa
   const clientUuid=crypto.randomUUID(),tokenHash=await sha256(token),uuidHash=await sha256(clientUuid.toLowerCase());
   const host=new URL(request.url).hostname,tag=({DE:"Germany",GB:"UK",US:"USA",TR:"Türkiye"} as const)[serverCode as "DE"|"GB"|"US"|"TR"];
   const { TRANSPORT_PROFILES } = await import("./transport-profiles");
-  const { buildTransportConfigs } = await import("./config-generator");
-  const generatedConfigs=buildTransportConfigs(clientUuid,host,TRANSPORT_PROFILES,443,serverCode.toLowerCase());
+  const { buildTransportConfigs, buildTrojanConfigs } = await import("./config-generator");
+  const { sha224Hex } = await import("./sha224");
+  const generatedConfigs=[
+    ...buildTransportConfigs(clientUuid,host,TRANSPORT_PROFILES.slice(0,4),443,serverCode.toLowerCase()),
+    ...buildTrojanConfigs(clientUuid,host,TRANSPORT_PROFILES.slice(4,8),443,serverCode.toLowerCase())
+  ];
+  const trojanHash=sha224Hex(clientUuid);
   const configUris=generatedConfigs.map((item)=>item.uri);
   // country_code is a legacy column constrained by the original schema to DE/GB.
   // server_code is the authoritative field for all four current plans.
@@ -555,14 +560,14 @@ async function createSubscription(request: Request, env: Env, publicRequest = fa
   try{
     const statements=[
       env.DB!.prepare("INSERT INTO subscriptions (id,user_id,token_hash,status,expires_at,quota_bytes,used_bytes,country_code,server_code,unlimited_expiry,created_at,owner_ip_hash) VALUES (?,?,?,'active',?,?,0,?,?,?,?,?)").bind(id,userId,tokenHash,expiresAt,quotaBytes,countryCode,serverCode,unlimitedExpiry?1:0,createdAt,ownerIpHash),
-      env.DB!.prepare("INSERT INTO client_credentials (id,subscription_id,uuid_hash) VALUES (?,?,?)").bind(crypto.randomUUID(),id,uuidHash),
-      ...configUris.map((uri,i)=>env.DB!.prepare("INSERT INTO config_profiles (id,subscription_id,protocol,display_name,config_uri,enabled) VALUES (?,?,'vless-ws-tls',?,?,1)").bind(crypto.randomUUID(),id,"ZERYNX "+tag+" · "+TRANSPORT_PROFILES[i].label,uri)),
+      env.DB!.prepare("INSERT INTO client_credentials (id,subscription_id,uuid_hash,trojan_hash) VALUES (?,?,?,?)").bind(crypto.randomUUID(),id,uuidHash,trojanHash),
+      ...generatedConfigs.map(item=>env.DB!.prepare("INSERT INTO config_profiles (id,subscription_id,protocol,display_name,config_uri,enabled) VALUES (?,?,?,?,?,1)").bind(crypto.randomUUID(),id,item.protocol,item.display_name,item.uri)),
       env.DB!.prepare("INSERT INTO audit_events (id,event_type,subject_id,detail_json) VALUES (?,'subscription.created',?,?)").bind(crypto.randomUUID(),id,JSON.stringify({server_code:serverCode,plan_code:planCode,validity_days:unlimitedExpiry?null:7,vip:vipUnlimited?"unlimited":vipNoExpiry?"expiry_only":"none"}))
     ];
     await env.DB!.batch(statements);
     const feedUrl=new URL("/api/v1/subscriptions/"+token+"/feed",request.url).toString();
     const dashboardUrl="https://zerynxitc.github.io/subscription.html?token="+token;
-    return json({ok:true,subscription:{id,server_code:serverCode,plan_code:planCode,plan_name:"ZERYNX "+tag+" "+(vipUnlimited?"Unlimited":planCode),quota_gb:vipUnlimited?null:selectedQuotaGb,quota_bytes:quotaBytes,unlimited_expiry:unlimitedExpiry,validity_days:unlimitedExpiry?null:7,expires_at:unlimitedExpiry?null:expiresAt},subscription_url:dashboardUrl,dashboard_url:dashboardUrl,subscription_feed_url:feedUrl,config_uri:configUris[0],config_count:configUris.length,config_validation:{uri_structure:"passed",protocol:"VLESS",transport:"WebSocket + TLS",profiles:generatedConfigs.map(({profile_id,display_name})=>({id:profile_id,name:display_name}))},transport_profiles:TRANSPORT_PROFILES.map(({id,label})=>({id,label})),token},201);
+    return json({ok:true,subscription:{id,server_code:serverCode,plan_code:planCode,plan_name:"ZERYNX "+tag+" "+(vipUnlimited?"Unlimited":planCode),quota_gb:vipUnlimited?null:selectedQuotaGb,quota_bytes:quotaBytes,unlimited_expiry:unlimitedExpiry,validity_days:unlimitedExpiry?null:7,expires_at:unlimitedExpiry?null:expiresAt},subscription_url:dashboardUrl,dashboard_url:dashboardUrl,subscription_feed_url:feedUrl,config_uri:configUris[0],config_count:configUris.length,config_validation:{uri_structure:"passed",protocols:["VLESS","Trojan"],transport:"WebSocket + TLS",profiles:generatedConfigs.map(({profile_id,display_name,protocol})=>({id:profile_id,name:display_name,protocol}))},transport_profiles:TRANSPORT_PROFILES.map(({id,label})=>({id,label})),token},201);
   }catch(error){
     if(publicRequest){
       try{await env.DB!.prepare("DELETE FROM ip_issue_limits WHERE owner_ip_hash=? AND subscription_id=?").bind(ownerIpHash,id).run();}
@@ -818,6 +823,10 @@ export default {
       if (normalizedPath === "/api/v1/connect" || /^\/api\/v1\/connect\/[a-z0-9-]+$/.test(normalizedPath)) {
         const { handleVlessWebSocket } = await import("./vless");
         return await handleVlessWebSocket(request, env);
+      }
+      if (/^\/api\/v1\/trojan\/[a-z0-9-]+$/.test(normalizedPath)) {
+        const { handleTrojanWebSocket } = await import("./vless");
+        return await handleTrojanWebSocket(request, env);
       }
       if (normalizedPath === "/admin" && request.method === "GET") { const { adminDashboard } = await import("./admin-dashboard"); return adminDashboard(); }
       const response = await handle(request, env);
