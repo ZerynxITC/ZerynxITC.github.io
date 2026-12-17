@@ -121,8 +121,8 @@ try {
   assert.equal(feedText.filter(uri => uri.startsWith("vless://")).length, 4, "feed must contain four VLESS profiles");
   assert.equal(feedText.filter(uri => uri.startsWith("trojan://")).length, 4, "feed must contain four Trojan profiles");
   const profilePaths = feedText.map(uri => new URL(uri).searchParams.get("path"));
-  assert.equal(new Set(profilePaths).size, 8, "all eight profiles must have unique route paths");
-  assert.equal(new Set(feedText).size, 8, "all eight client profiles must have unique transport paths");
+  assert.equal(new Set(profilePaths).size, 9, "all nine profiles must have unique route paths");
+  assert.equal(new Set(feedText).size, 9, "all nine client profiles must have unique transport paths");
   // Existing subscription links must receive the latest generated profiles.
   const legacyTrojan = await d1("SELECT id FROM config_profiles WHERE subscription_id=? AND protocol LIKE 'trojan%' LIMIT 1", [subscriptionId]);
   assert.equal(legacyTrojan.length, 1, "a legacy Trojan profile must exist for the update test");
@@ -131,7 +131,7 @@ try {
   assert.equal(refreshedFeedResponse.status, 200);
   const refreshedFeedText = Buffer.from(await refreshedFeedResponse.text(), "base64").toString("utf8").trim();
   assert.ok(!refreshedFeedText.includes("legacy-profile-marker"), "old subscription feeds must rebuild with the current generator");
-  assert.equal(refreshedFeedText.split(/\r?\n/).length, 9, "existing subscription feed must retain all eight current profiles");
+  assert.equal(refreshedFeedText.split(/\r?\n/).length, 9, "existing subscription feed must retain all nine current profiles");
 
   const detailsResponse = await workerFetch(base + "/api/v1/subscriptions/" + token);
   const details = await detailsResponse.json();
@@ -142,7 +142,7 @@ try {
   assert.equal(details.subscription.quota_bytes, expectedQuota);
   assert.ok(details.subscription.seconds_remaining > 6 * 86400);
   assert.equal(details.subscription.configs.length, 9);
-  assert.equal(details.subscription.configs.filter(profile => profile.protocol === "vless-ws-tls").length, 4);
+  assert.equal(details.subscription.configs.filter(profile => profile.protocol === "vless-ws-tls").length, 5);
   assert.equal(details.subscription.configs.filter(profile => profile.protocol === "trojan-ws-tls").length, 4);
   assert.ok(details.subscription.configs.some(profile => profile.name === "کانفیگ رایگان زرینیکس غیر قابل فروش"));
   assert.ok(details.subscription.configs.some(profile => profile.uri === created.config_uri));
@@ -235,14 +235,14 @@ try {
     assert.equal(planCreated.ok, true);
     assert.equal(planCreated.subscription.server_code, serverCode);
     assert.equal(planCreated.subscription.quota_bytes, plan.quota_gb * 1024 ** 3);
-    assert.equal(planCreated.config_count, 8);
+    assert.equal(planCreated.config_count, 9);
     const hash = createHash("sha256").update(planCreated.token).digest("hex");
     const createdRows = await d1("SELECT id FROM subscriptions WHERE token_hash=? LIMIT 1", [hash]);
     assert.equal(createdRows.length, 1);
     additionalSubscriptionIds.push(String(createdRows[0].id));
   }
   }
-  console.log("Public Config Center issuance, one-link retrieval, eight unique VLESS paths, quotas and seven-day expiry passed.");
+  console.log("Public Config Center issuance, one-link retrieval, nine unique subscription profiles, quotas and seven-day expiry passed.");
 } finally {
   for (const id of [subscriptionId, publicSubscriptionId, ...additionalSubscriptionIds].filter(Boolean)) {
     await d1("DELETE FROM usage_events WHERE subscription_id=?", [id]);
