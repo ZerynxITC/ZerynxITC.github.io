@@ -456,7 +456,7 @@ async function revokeAdminSubscription(request: Request, env: Env, id: string): 
   }
 }
 
-async function createSubscription(request: Request, env: Env, publicRequest = false): Promise<Response> {
+async function createSubscription(request: Request, env: Env, publicRequest = false, ctx?: ExecutionContext): Promise<Response> {
   const db=dbUnavailable(env);if(db)return db;
   const body=await readJson(request,env);if(!body)return json({ok:false,error:"INVALID_JSON_OR_BODY_TOO_LARGE"},400);
   const requestedPlan=String(body.server_code??body.plan_code??"").trim().toUpperCase();
@@ -464,7 +464,9 @@ async function createSubscription(request: Request, env: Env, publicRequest = fa
   if(!serverCode)return json({ok:false,error:"INVALID_SERVER",allowed:["DE","GB","US","TR"]},400);
   // Reuse the per-isolate radar refresh window instead of probing and writing every node on every issuance.
   // This reduces D1 write pressure while preserving a fresh status window.
-  await ensureRadarFresh(env);
+  if (ctx) ctx.waitUntil(ensureRadarFresh(env).catch((error) => {
+    console.error("ZERYNX_RADAR_BACKGROUND_REFRESH_FAILURE", error instanceof Error ? error.message : "unknown");
+  }));
   const routeNode=await env.DB!.prepare("SELECT id, enabled, status, last_check_at FROM nodes WHERE id=? LIMIT 1").bind(serverCode).first<Record<string,unknown>>();
   if(!routeNode||Number(routeNode.enabled)!==1||routeNode.status!=="online") {
     return json({ok:false,error:"SERVER_UNAVAILABLE",server_code:serverCode,last_check_at:routeNode?.last_check_at||null},503);
@@ -795,7 +797,7 @@ async function handle(request: Request, env: Env): Promise<Response> {
   if (path === "/api/v1/admin/nodes" && request.method === "POST") return upsertNode(request, env);
   if (path === "/api/v1/admin/subscriptions" && request.method === "POST") {
     if (!authorized(request, env.ADMIN_API_TOKEN)) return json({ ok: false, error: "UNAUTHORIZED" }, 401);
-    return createSubscription(request, env);
+    return createSubscription(request, env, false, ctx);
   }
   if (path === "/api/v1/usage/report" && request.method === "POST") return ingestUsage(request, env);
   if (path === "/api/v1/vip/validate" && request.method === "POST") return validateVip(request,env);
@@ -803,7 +805,7 @@ async function handle(request: Request, env: Env): Promise<Response> {
   if (path === "/api/v1/configs/create" && request.method === "POST") {
     const limited = await enforceRateLimit(request, env, "public-config-create", 5, 600);
     if (limited) return limited;
-    return createSubscription(request, env, true);
+    return createSubscription(request, env, true, ctx);
   }
   const feedMatch = path.match(/^\/api\/v1\/subscriptions\/([A-Za-z0-9_-]+)\/feed$/);
   if (feedMatch && request.method === "GET") return subscriptionFeed(request, env, feedMatch[1]);
