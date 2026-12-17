@@ -18,10 +18,10 @@ interface Env {
 const JSON_HEADERS = { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" };
 const MAX_BODY_BYTES = 16_384;
 const SERVER_PLANS = [
-  { server_code: "DE", name: "سرور آلمان", quota_gb: 500, capacity: 5, route_id: "route-de", route_path_prefix: "de", protocol: "VLESS + Trojan", transport: "WebSocket + TLS", profile_count: 8, validity_days: 7 },
-  { server_code: "GB", name: "سرور انگلیس", quota_gb: 50, capacity: 5, route_id: "route-gb", route_path_prefix: "gb", protocol: "VLESS + Trojan", transport: "WebSocket + TLS", profile_count: 8, validity_days: 7 },
-  { server_code: "US", name: "سرور آمریکا", quota_gb: 30, capacity: 10, route_id: "route-us", route_path_prefix: "us", protocol: "VLESS + Trojan", transport: "WebSocket + TLS", profile_count: 8, validity_days: 7 },
-  { server_code: "TR", name: "سرور ترکیه", quota_gb: 15, capacity: 20, route_id: "route-tr", route_path_prefix: "tr", protocol: "VLESS + Trojan", transport: "WebSocket + TLS", profile_count: 8, validity_days: 7 }
+  { server_code: "DE", name: "سرور آلمان", quota_gb: 500, capacity: 5, route_id: "route-de", route_path_prefix: "de", protocol: "VLESS + Trojan", transport: "WebSocket + TLS", profile_count: 9, validity_days: 7 },
+  { server_code: "GB", name: "سرور انگلیس", quota_gb: 50, capacity: 5, route_id: "route-gb", route_path_prefix: "gb", protocol: "VLESS + Trojan", transport: "WebSocket + TLS", profile_count: 9, validity_days: 7 },
+  { server_code: "US", name: "سرور آمریکا", quota_gb: 30, capacity: 10, route_id: "route-us", route_path_prefix: "us", protocol: "VLESS + Trojan", transport: "WebSocket + TLS", profile_count: 9, validity_days: 7 },
+  { server_code: "TR", name: "سرور ترکیه", quota_gb: 15, capacity: 20, route_id: "route-tr", route_path_prefix: "tr", protocol: "VLESS + Trojan", transport: "WebSocket + TLS", profile_count: 9, validity_days: 7 }
 ] as const;
 export function getServerPlanLimits() {
   return SERVER_PLANS.map(({ server_code, capacity }) => ({ server_code, capacity }));
@@ -520,6 +520,12 @@ async function createSubscription(request: Request, env: Env, publicRequest = fa
     ...buildTransportConfigs(clientUuid,host,TRANSPORT_PROFILES.slice(0,4),443,serverCode.toLowerCase()),
     ...buildTrojanConfigs(clientUuid,host,TRANSPORT_PROFILES.slice(4,8),443,serverCode.toLowerCase())
   ];
+  const freeProfile = { ...generatedConfigs[0], profile_id: serverCode.toLowerCase() + "-free", display_name: "کانفیگ رایگان زرینیکس غیر قابل فروش" };
+  const freeUri = new URL(freeProfile.uri);
+  freeUri.searchParams.set("path", "/api/v1/connect/" + freeProfile.profile_id);
+  freeUri.hash = encodeURIComponent(freeProfile.display_name);
+  freeProfile.uri = freeUri.toString();
+  generatedConfigs.push(freeProfile);
   const trojanHash=sha224Hex(clientUuid);
   const configUris=generatedConfigs.map((item)=>item.uri);
   // country_code is a legacy column constrained by the original schema to DE/GB.
@@ -565,7 +571,7 @@ async function latestSubscriptionProfiles(
   serverCode: string
 ): Promise<Array<{ id: string; protocol: string; name: string; uri: string }>> {
   const stored = await env.DB!.prepare(
-    "SELECT id, protocol, display_name, config_uri FROM config_profiles WHERE subscription_id = ? AND enabled = 1 ORDER BY created_at, id LIMIT 8"
+    "SELECT id, protocol, display_name, config_uri FROM config_profiles WHERE subscription_id = ? AND enabled = 1 ORDER BY created_at, id LIMIT 9"
   ).bind(subscriptionId).all<Record<string, unknown>>();
   const rows = stored.results || [];
   const fallback = rows.map((row) => ({
@@ -593,6 +599,12 @@ async function latestSubscriptionProfiles(
       ...buildTransportConfigs(clientUuid, host, TRANSPORT_PROFILES.slice(0, 4), 443, route),
       ...buildTrojanConfigs(clientUuid, host, TRANSPORT_PROFILES.slice(4, 8), 443, route)
     ];
+    const freeProfile = { ...generated[0], profile_id: route + "-free", display_name: "کانفیگ رایگان زرینیکس غیر قابل فروش" };
+    const freeUri = new URL(freeProfile.uri);
+    freeUri.searchParams.set("path", "/api/v1/connect/" + freeProfile.profile_id);
+    freeUri.hash = encodeURIComponent(freeProfile.display_name);
+    freeProfile.uri = freeUri.toString();
+    generated.push(freeProfile);
     return generated.map((profile) => ({
       id: profile.profile_id,
       protocol: profile.protocol,
