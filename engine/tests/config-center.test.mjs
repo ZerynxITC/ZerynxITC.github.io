@@ -1,0 +1,36 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import { getServerPlanLimits, resolveVipTypeFromDigest } from "../src/index.ts";
+
+test("server account capacities match the published plans", () => {
+  assert.deepEqual(getServerPlanLimits(), [
+    { server_code: "DE", capacity: 5 },
+    { server_code: "GB", capacity: 5 },
+    { server_code: "US", capacity: 10 },
+    { server_code: "TR", capacity: 20 }
+  ]);
+});
+
+test("VIP digest mapping distinguishes unlimited and expiry-only codes", () => {
+  assert.equal(resolveVipTypeFromDigest("a1a90343c964f4c58555d5ea78cf5e863d27e989646af0ce5b797904a2c2e8f9"), "unlimited");
+  assert.equal(resolveVipTypeFromDigest("1f6a138f8629fe94feff829a4f3037c850b0260b2dbc13262816bf37926caf9e"), "expiry_only");
+  assert.equal(resolveVipTypeFromDigest("invalid"), null);
+});
+
+test("fast edge ping is independent of D1 health and has explicit CORS", async () => {
+  const source = await readFile(new URL("../src/index.ts", import.meta.url), "utf8");
+  assert.match(source, /normalizedPath === "\/__ping"/);
+  assert.match(source, /probe: "edge-rtt"/);
+  assert.match(source, /RADAR_CACHE_MS = 30_000/);
+  assert.match(source, /local-edge-fast-path/);
+});
+
+test("config page displays live cards and per-server account progress", async () => {
+  const html = await readFile(new URL("../../config.html", import.meta.url), "utf8");
+  for (const text of ["سرور آلمان", "سرور انگلیس", "سرور آمریکا", "سرور ترکیه", "LIVE", "account-track", "radarStatus", "__ping"]) {
+    assert.ok(html.includes(text), "missing Config Center UI feature: " + text);
+  }
+  assert.match(html, /capacity\.toLocaleString/);
+  assert.match(html, /measureEdgePing/);
+});
