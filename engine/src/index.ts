@@ -133,65 +133,110 @@ async function health(env: Env): Promise<Response> {
 }
 
 async function probeNodes(env: Env): Promise<void> {
-  const db = dbUnavailable(env);
-  if (db) return;
+  if (!env.DB) return;
   const allowedHosts = new Set((env.NODE_HOST_ALLOWLIST || "").split(",").map((host) => host.trim().toLowerCase()).filter(Boolean));
   const configuredMax = Number(env.RADAR_MAX_NODES || 40);
   const maxNodes = Math.max(1, Math.min(40, Number.isFinite(configuredMax) ? Math.floor(configuredMax) : 40));
-  const result = await env.DB!.prepare(
+  const result = await env.DB.prepare(
     "SELECT id, endpoint, health_path, enabled FROM nodes ORDER BY name LIMIT ?"
   ).bind(maxNodes).all<Record<string, unknown>>();
   const nodes = result.results || [];
-  for (let offset = 0; offset < nodes.length; offset += 5) {
-    const batch = nodes.slice(offset, offset + 5);
-    await Promise.all(batch.map(async (node) => {
-      const now = new Date().toISOString();
-      if (node.enabled !== 1) {
-        await env.DB!.prepare("UPDATE nodes SET status = 'disabled', last_check_at = ?, last_latency_ms = NULL, updated_at = ? WHERE id = ?")
-          .bind(now, now, node.id).run();
-        return;
+  const groups = new Map<string, { target: URL; nodes: Record<string, unknown>[] }>();
+  const now = new Date().toISOString();
+  const disabledWrites: Promise<unknown>[] = [];
+
+  // Several logical plans can share one physical Worker. Probe each unique
+  // endpoint once, then apply the same liveness result to its logical routes.
+  for (const node of nodes) {
+    if (node.enabled !== 1) {
+      disabledWrites.push(env.DB.prepare(
+        "UPDATE nodes SET status = 'disabled', last_check_at = ?, last_latency_ms = NULL, last_error = NULL, updated_at = ? WHERE id = ?"
+      ).bind(now, now, node.id).run());
+      continue;
+    }
+    try {
+      const base = new URL(String(node.endpoint));
+      if (base.protocol !== "https:" || !allowedHosts.has(base.hostname.toLowerCase())) {
+        throw new Error("NODE_HOST_NOT_ALLOWLISTED");
       }
+      const target = new URL(String(node.health_path || "/health"), base);
+      if (target.origin !== base.origin) throw new Error("CROSS_ORIGIN_HEALTH_PATH");
+      const key = target.toString();
+      const group = groups.get(key) || { target, nodes: [] };
+      group.nodes.push(node);
+      groups.set(key, group);
+    } catch (error) {
+      const reason = error instanceof Error ? error.message.slice(0, 100) : "HEALTH_CHECK_FAILED";
+      disabledWrites.push(env.DB.prepare(
+        "UPDATE nodes SET status = 'offline', last_check_at = ?, last_latency_ms = NULL, last_error = ?, updated_at = ? WHERE id = ?"
+      ).bind(now, reason, now, node.id).run());
+    }
+  }
+  await Promise.all(disabledWrites);
+
+  const configuredTimeout = Number(env.RADAR_TIMEOUT_MS || 3000);
+  const timeoutMs = Math.max(1000, Math.min(5000, Number.isFinite(configuredTimeout) ? configuredTimeout : 3000));
+  const targets = [...groups.values()];
+  for (let offset = 0; offset < targets.length; offset += 5) {
+    await Promise.all(targets.slice(offset, offset + 5).map(async (group) => {
+      const checkedAt = new Date().toISOString();
+      let status = "offline";
+      let latency: number | null = null;
+      let lastError: string | null = null;
       try {
-        const base = new URL(String(node.endpoint));
-        if (base.protocol !== "https:" || !allowedHosts.has(base.hostname.toLowerCase())) {
-          throw new Error("NODE_HOST_NOT_ALLOWLISTED");
-        }
-        const target = new URL(String(node.health_path || "/health"), base);
-        if (target.origin !== base.origin) throw new Error("CROSS_ORIGIN_HEALTH_PATH");
         const started = Date.now();
-        const configuredTimeout = Number(env.RADAR_TIMEOUT_MS || 3000);
-        const timeoutMs = Math.max(1000, Math.min(5000, Number.isFinite(configuredTimeout) ? configuredTimeout : 3000));
-        const response = await fetch(target.toString(), {
+        const response = await fetch(group.target.toString(), {
           method: "GET",
           headers: { "accept": "application/json" },
           signal: AbortSignal.timeout(timeoutMs),
           redirect: "error"
         });
-        const latency = Date.now() - started;
-        const status = response.ok ? "online" : "degraded";
-        await env.DB!.prepare(
-          "UPDATE nodes SET status = ?, last_check_at = ?, last_latency_ms = ?, last_error = ?, updated_at = ? WHERE id = ?"
-        ).bind(status, now, latency, response.ok ? null : "HEALTH_HTTP_" + response.status, now, node.id).run();
+        latency = Date.now() - started;
+        status = response.ok ? "online" : "degraded";
+        lastError = response.ok ? null : "HEALTH_HTTP_" + response.status;
         try { await response.body?.cancel(); } catch {}
       } catch (error) {
-        const reason = error instanceof Error ? error.message.slice(0, 100) : "HEALTH_CHECK_FAILED";
-        await env.DB!.prepare(
-          "UPDATE nodes SET status = 'offline', last_check_at = ?, last_latency_ms = NULL, last_error = ?, updated_at = ? WHERE id = ?"
-        ).bind(now, reason, now, node.id).run();
+        lastError = error instanceof Error ? error.message.slice(0, 100) : "HEALTH_CHECK_FAILED";
       }
+      await Promise.all(group.nodes.map((node) => env.DB!.prepare(
+        "UPDATE nodes SET status = ?, last_check_at = ?, last_latency_ms = ?, last_error = ?, updated_at = ? WHERE id = ?"
+      ).bind(status, checkedAt, latency, lastError, checkedAt, node.id).run()));
     }));
   }
+}
+
+const RADAR_CACHE_MS = 15_000;
+let radarFreshUntil = 0;
+let radarRefreshPromise: Promise<void> | null = null;
+
+async function ensureRadarFresh(env: Env): Promise<void> {
+  if (Date.now() < radarFreshUntil) return;
+  if (!radarRefreshPromise) {
+    radarRefreshPromise = probeNodes(env).finally(() => {
+      radarFreshUntil = Date.now() + RADAR_CACHE_MS;
+      radarRefreshPromise = null;
+    });
+  }
+  await radarRefreshPromise;
 }
 
 async function radar(env: Env): Promise<Response> {
   const db = dbUnavailable(env);
   if (db) return db;
   try {
-    await probeNodes(env);
+    await ensureRadarFresh(env);
     const result = await env.DB!.prepare(
       "SELECT id, name, region, enabled, status, last_check_at, last_latency_ms, last_error FROM nodes ORDER BY name LIMIT 40"
     ).all<Record<string, unknown>>();
-    return json({ ok: true, checked_at: new Date().toISOString(), total: result.results?.length || 0, probe_mode: "live_http_health_check", automatic_probe: true, nodes: result.results || [] });
+    return json({
+      ok: true,
+      checked_at: new Date().toISOString(),
+      total: result.results?.length || 0,
+      probe_mode: "deduplicated_http_liveness",
+      cache_ttl_ms: RADAR_CACHE_MS,
+      automatic_probe: true,
+      nodes: result.results || []
+    });
   } catch {
     return json({ ok: false, error: "RADAR_QUERY_FAILED" }, 503);
   }
@@ -200,7 +245,7 @@ async function radar(env: Env): Promise<Response> {
 async function capacity(env: Env): Promise<Response> {
   const db = dbUnavailable(env); if (db) return db;
   try {
-    await probeNodes(env);
+    await ensureRadarFresh(env);
     const now = new Date().toISOString();
     const countsResult = await env.DB!.prepare(
       "SELECT server_code, COUNT(*) AS active_accounts FROM subscriptions WHERE status = 'active' AND expires_at > ? AND (quota_bytes IS NULL OR used_bytes < quota_bytes) GROUP BY server_code"
@@ -227,7 +272,7 @@ async function capacity(env: Env): Promise<Response> {
         last_check_at:node?.last_check_at||null,latency_ms:node?.last_latency_ms===null||node?.last_latency_ms===undefined?null:Number(node.last_latency_ms),
         last_error:node?.last_error||null,issuance_enabled:online&&capacityAvailable,availability};
     });
-    return json({ok:true,checked_at:now,probe_mode:"live_http_health_check",quota_options_gb:[15,30,50,100,500],
+    return json({ok:true,checked_at:now,probe_mode:"deduplicated_http_liveness",radar_cache_ttl_ms:RADAR_CACHE_MS,quota_options_gb:[15,30,50,100,500],
       routing:{mode:"distinct_path_ids_shared_cloudflare_worker_edge",country_specific_egress:false,physical_server_locations_verified:false},
       plans});
   } catch { return json({ok:false,error:"CAPACITY_QUERY_FAILED"},503); }

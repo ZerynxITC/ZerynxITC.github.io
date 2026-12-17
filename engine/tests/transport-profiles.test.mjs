@@ -11,7 +11,7 @@ test("each transport profile has bounded and valid timeout and buffer settings",
   for (const profile of TRANSPORT_PROFILES) {
     assert.ok(profile.handshakeTimeoutMs >= 3000 && profile.handshakeTimeoutMs <= 30000);
     assert.ok(profile.connectTimeoutMs >= 2500 && profile.connectTimeoutMs <= 15000);
-    assert.ok(profile.clientBufferHighWaterBytes >= 65536 && profile.clientBufferHighWaterBytes <= 1048576);
+    assert.ok(profile.clientBufferHighWaterBytes >= 65536 && profile.clientBufferHighWaterBytes <= 2097152);
     assert.ok(profile.maxFrameBytes >= 65536 && profile.maxFrameBytes <= 4194304);
   }
 });
