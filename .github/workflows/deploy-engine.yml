@@ -175,6 +175,29 @@ jobs:
             printf '%s' "$WORKER_USAGE_INGEST_TOKEN" | npx wrangler secret put USAGE_INGEST_TOKEN --config wrangler.toml
           fi
 
+      - name: Wait for workers.dev DNS propagation
+        working-directory: engine
+        run: |
+          node --input-type=module <<'NODE'
+          import assert from 'node:assert/strict';
+          import { lookup } from 'node:dns/promises';
+          const host = new URL(process.env.WORKER_BASE_URL).hostname;
+          let resolved = false;
+          for (let attempt = 1; attempt <= 48; attempt++) {
+            try {
+              const addresses = await lookup(host, { all: true });
+              console.log(JSON.stringify({ workers_dev_dns: 'resolved', host, addresses }));
+              resolved = true;
+              break;
+            } catch (error) {
+              if (!['ENOTFOUND', 'EAI_AGAIN'].includes(error.code)) throw error;
+              console.log(JSON.stringify({ workers_dev_dns: 'pending', host, attempt, code: error.code }));
+              if (attempt < 48) await new Promise(resolve => setTimeout(resolve, 5000));
+            }
+          }
+          assert.ok(resolved, 'workers.dev DNS did not propagate for ' + host + ' after 4 minutes. Check the account workers.dev subdomain activation in Cloudflare Dashboard.');
+          NODE
+
       - name: Verify Worker health and capacity
         run: |
           node --input-type=module <<'NODE'
