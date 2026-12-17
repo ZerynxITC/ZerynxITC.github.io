@@ -246,6 +246,22 @@ jobs:
           assert.ok(tlsReady, 'workers.dev TLS handshake did not become ready: ' + (lastError?.cause?.code || lastError?.code || lastError?.message));
           NODE
 
+      - name: Capture Worker runtime exceptions
+        continue-on-error: true
+        working-directory: engine
+        run: |
+          (timeout -k 2 18s npx wrangler tail zerynx-config-engine --format json --status error > /tmp/zerynx-worker-tail.json 2>&1) &
+          TAIL_PID=$!
+          sleep 6
+          curl -sS --max-time 8 -A 'ZERYNX-Deployment-Smoke/1.0 (+https://github.com/ZerynxITC/ZerynxITC.github.io)' "$WORKER_BASE_URL/__boot?tail_probe=1" >/tmp/zerynx-worker-probe.txt || true
+          sleep 3
+          wait "$TAIL_PID" || true
+          echo '--- Worker runtime tail events ---'
+          cat /tmp/zerynx-worker-tail.json 2>/dev/null || true
+          echo '--- Worker probe response ---'
+          head -c 1000 /tmp/zerynx-worker-probe.txt 2>/dev/null || true
+          echo
+
       - name: Verify isolated Worker boot
         run: |
           node --input-type=module <<'NODE'
