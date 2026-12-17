@@ -135,7 +135,7 @@ jobs:
             return data.result;
           }
           let account = await api('/workers/subdomain');
-          if (!account.subdomain) account = await api('/workers/subdomain', 'PUT', { subdomain: 'zerynxitc' });
+          if (account.subdomain !== 'zerynx-edge') account = await api('/workers/subdomain', 'PUT', { subdomain: 'zerynx-edge' });
           const workerSubdomain = String(account.subdomain || '').trim().toLowerCase();
           if (!/^[a-z0-9-]{1,63}$/.test(workerSubdomain)) {
             throw new Error('Cloudflare did not return a valid workers.dev subdomain for this account.');
