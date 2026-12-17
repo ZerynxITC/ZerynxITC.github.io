@@ -167,23 +167,18 @@ jobs:
           import assert from 'node:assert/strict';
           const base = process.env.WORKER_BASE_URL;
           const smokeHeaders = { 'cache-control': 'no-store', 'user-agent': 'ZERYNX-Deployment-Smoke/1.0 (+https://github.com/ZerynxITC/ZerynxITC.github.io)' };
-          let bootResponse, bootBody = '';
-          for (let attempt = 1; attempt <= 20; attempt++) {
-            bootResponse = await fetch(base + '/__boot?release_check=' + attempt, { headers: smokeHeaders, redirect: 'error', signal: AbortSignal.timeout(7000) });
-            bootBody = await bootResponse.text();
-            console.log(JSON.stringify({ boot_attempt: attempt, boot_status: bootResponse.status, boot_content_type: bootResponse.headers.get('content-type'), boot_server: bootResponse.headers.get('server'), boot_cf_ray: bootResponse.headers.get('cf-ray'), boot_body_start: bootBody.slice(0, 180) }));
-            if (bootResponse.ok && bootBody.includes('"boot":"entrypoint"')) break;
-            if (attempt < 20) await new Promise(resolve => setTimeout(resolve, 3000));
-          }
-          assert.ok(bootResponse?.ok && bootBody.includes('"boot":"entrypoint"'), 'Worker boot route did not become ready after 60 seconds: ' + JSON.stringify({ status: bootResponse?.status, body_start: bootBody.slice(0, 500), cf_ray: bootResponse?.headers.get('cf-ray') }));
+          const bootResponse = await fetch(base + '/__boot?release_check=1', { headers: smokeHeaders, redirect: 'error', signal: AbortSignal.timeout(7000) });
+          const bootBody = await bootResponse.text();
+          console.log(JSON.stringify({ boot_status: bootResponse.status, boot_content_type: bootResponse.headers.get('content-type'), boot_server: bootResponse.headers.get('server'), boot_cf_ray: bootResponse.headers.get('cf-ray'), boot_body_start: bootBody.slice(0, 1000) }));
+          assert.ok(bootResponse.ok && bootBody.includes('"boot":"entrypoint"'), 'Worker boot route failed: ' + JSON.stringify({ status: bootResponse.status, body: bootBody.slice(0, 1500), cf_ray: bootResponse.headers.get('cf-ray') }));
           let healthResponse, health, lastBody = '';
-          for (let attempt = 1; attempt <= 20; attempt++) {
+          for (let attempt = 1; attempt <= 3; attempt++) {
             healthResponse = await fetch(base + '/api/v1/health?release_check=' + attempt, { headers: { 'cache-control': 'no-store', 'user-agent': 'ZERYNX-Deployment-Smoke/1.0 (+https://github.com/ZerynxITC/ZerynxITC.github.io)' }, redirect: 'error', signal: AbortSignal.timeout(15000) });
             lastBody = await healthResponse.text();
             try { health = JSON.parse(lastBody); } catch { health = null; }
             if (healthResponse.ok && health?.ok === true) break;
             console.log(JSON.stringify({ attempt, status: healthResponse.status, content_type: healthResponse.headers.get('content-type'), response_preview: lastBody.slice(0, 180) }));
-            if (attempt < 20) await new Promise(resolve => setTimeout(resolve, 3000));
+            if (attempt < 3) await new Promise(resolve => setTimeout(resolve, 1000));
           }
           assert.ok(healthResponse?.ok && health?.ok === true, 'Worker health endpoint did not become ready: ' + JSON.stringify({ status: healthResponse?.status, body_start: lastBody.slice(0, 500), body_end: lastBody.slice(-1000), cf_ray: healthResponse?.headers.get('cf-ray') }));
           assert.equal(health.database, 'connected');
