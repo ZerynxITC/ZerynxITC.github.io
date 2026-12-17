@@ -14,7 +14,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: zerynx-config-engine-production-v5
+  group: zerynx-config-engine-production-v6
   cancel-in-progress: false
 
 jobs:
@@ -113,6 +113,23 @@ jobs:
           npx wrangler deploy --config wrangler.toml
           echo "WORKER_BASE_URL=https://zerynx-config-engine.zerynxitc.workers.dev" >> "$GITHUB_ENV"
 
+      - name: Capture Worker runtime exceptions
+        continue-on-error: true
+        working-directory: engine
+        run: |
+          export CLOUDFLARE_API_TOKEN="$CF_API_TOKEN"
+          export CLOUDFLARE_ACCOUNT_ID="$CF_ACCOUNT_ID"
+          (timeout -s INT -k 3 12s npx wrangler tail zerynx-config-engine --format pretty --status error > /tmp/zerynx-worker-tail.log 2>&1) &
+          TAIL_PID=$!
+          sleep 3
+          curl -sS --max-time 8 -A 'ZERYNX-Deployment-Smoke/1.0 (+https://github.com/ZerynxITC/ZerynxITC.github.io)' "$WORKER_BASE_URL/__boot?tail_probe=1" >/tmp/zerynx-worker-probe.txt || true
+          wait "$TAIL_PID" || true
+          echo '--- Worker runtime exceptions ---'
+          cat /tmp/zerynx-worker-tail.log 2>/dev/null || true
+          echo '--- Worker boot probe ---'
+          head -c 500 /tmp/zerynx-worker-probe.txt 2>/dev/null || true
+          echo
+          
       - name: Verify Worker health and capacity
         run: |
           node --input-type=module <<'NODE'
