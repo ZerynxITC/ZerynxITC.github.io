@@ -31,12 +31,14 @@ export function buildTransportConfigs(
   workerHost: string,
   profiles: readonly TransportProfile[],
   port = 443,
-  routeCode = "global"
+  routeCode = "global",
+  nameOffset = 0
 ): GeneratedConfig[] {
   const uuid = String(clientUuid || "").toLowerCase();
   if (!UUID_RE.test(uuid)) throw new TypeError("INVALID_CLIENT_UUID");
   const host = normalizeWorkerHost(workerHost);
   if (!Number.isInteger(port) || port < 1 || port > 65535) throw new TypeError("INVALID_CONFIG_PORT");
+  if (!Number.isInteger(nameOffset) || nameOffset < 0 || nameOffset > 64) throw new TypeError("INVALID_PROFILE_NAME_OFFSET");
   const normalizedRoute = String(routeCode || "global").trim().toLowerCase();
   if (!/^(de|gb|us|tr|global)$/.test(normalizedRoute)) throw new TypeError("INVALID_ROUTE_CODE");
   if (!Array.isArray(profiles) || profiles.length < 1 || profiles.length > 8) throw new TypeError("INVALID_PROFILE_SET");
@@ -61,7 +63,7 @@ export function buildTransportConfigs(
       host,
       path: innerPath.pathname + innerPath.search
     });
-    const displayName = "ZERYNX-" + flag + "-" + (index + 1);
+    const displayName = "ZERYNX-" + flag + "-" + (index + nameOffset + 1);
     const uri = "vless://" + uuid + "@" + host + ":" + port + "?" + params.toString() + "#" + encodeURIComponent(displayName);
     validateTransportConfig(uri, uuid, host, routeProfileId, port);
     return { profile_id: routeProfileId, display_name: displayName, uri, protocol: "vless-ws-tls" as const };
@@ -77,12 +79,14 @@ export function buildTrojanConfigs(
   workerHost: string,
   profiles: readonly TransportProfile[],
   port = 443,
-  routeCode = "global"
+  routeCode = "global",
+  nameOffset = 0
 ): GeneratedConfig[] {
   const secret = String(password || "");
   if (!UUID_RE.test(secret)) throw new TypeError("INVALID_TROJAN_PASSWORD");
   const host = normalizeWorkerHost(workerHost);
   if (!Number.isInteger(port) || port < 1 || port > 65535) throw new TypeError("INVALID_CONFIG_PORT");
+  if (!Number.isInteger(nameOffset) || nameOffset < 0 || nameOffset > 64) throw new TypeError("INVALID_PROFILE_NAME_OFFSET");
   const normalizedRoute = String(routeCode || "global").trim().toLowerCase();
   if (!/^(de|gb|us|tr|global)$/.test(normalizedRoute)) throw new TypeError("INVALID_ROUTE_CODE");
   if (!Array.isArray(profiles) || profiles.length < 1 || profiles.length > 8) throw new TypeError("INVALID_PROFILE_SET");
@@ -96,7 +100,7 @@ export function buildTrojanConfigs(
     const routeProfileId = normalizedRoute + "-" + id;
     const path = "/api/v1/trojan/" + routeProfileId;
     const params = new URLSearchParams({ security: "tls", sni: host, type: "ws", host, path });
-    const displayName = "ZERYNX-" + flag + "-" + (index + 5);
+    const displayName = "ZERYNX-" + flag + "-" + (index + nameOffset + 5);
     const uri = "trojan://" + secret + "@" + host + ":" + port + "?" + params.toString() + "#" + encodeURIComponent(displayName);
     const parsed = new URL(uri);
     if (parsed.protocol !== "trojan:" || parsed.username !== secret || parsed.hostname !== host || Number(parsed.port) !== port ||
