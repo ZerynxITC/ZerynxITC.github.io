@@ -818,7 +818,7 @@ export default {
       const normalizedPath = url.pathname.replace(/\/+$/, "") || "/";
       console.log("ZERYNX_FETCH_ENTRY", request.method, normalizedPath);
       if (normalizedPath === "/__ping" && request.method === "GET") {
-        return json({ ok: true, timestamp: Date.now() }, 200, corsHeaders(request, env));
+        return json({ ok: true, probe: "edge-rtt", timestamp: Date.now() }, 200, corsHeaders(request, env));
       }
       if (normalizedPath === "/__boot") return json({ ok: true, boot: "entrypoint" });
       if ((normalizedPath === "/panel" || normalizedPath === "/panel/") && request.method === "GET") {
