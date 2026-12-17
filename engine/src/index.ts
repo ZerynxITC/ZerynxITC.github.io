@@ -1,7 +1,3 @@
-import { TRANSPORT_PROFILES } from "./transport-profiles";
-import { buildTransportConfigs, buildTrojanConfigs } from "./config-generator";
-import { sha224Hex } from "./sha224";
-
 // @ts-ignore -- vendored JavaScript Worker source is bundled with Wrangler.
 interface Env {
   DB?: D1Database;
@@ -517,6 +513,9 @@ async function createSubscription(request: Request, env: Env, publicRequest = fa
   const token=crypto.randomUUID().replaceAll("-","")+crypto.randomUUID().replaceAll("-","");
   const clientUuid=crypto.randomUUID(),tokenHash=await sha256(token),uuidHash=await sha256(clientUuid.toLowerCase());
   const host=new URL(request.url).hostname,tag=({DE:"Germany",GB:"UK",US:"USA",TR:"Türkiye"} as const)[serverCode as "DE"|"GB"|"US"|"TR"];
+  const { TRANSPORT_PROFILES } = await import("./transport-profiles");
+  const { buildTransportConfigs, buildTrojanConfigs } = await import("./config-generator");
+  const { sha224Hex } = await import("./sha224");
   const generatedConfigs=[
     ...buildTransportConfigs(clientUuid,host,TRANSPORT_PROFILES.slice(0,4),443,serverCode.toLowerCase()),
     ...buildTrojanConfigs(clientUuid,host,TRANSPORT_PROFILES.slice(4,8),443,serverCode.toLowerCase())
@@ -588,6 +587,8 @@ async function latestSubscriptionProfiles(
   try {
     const host = new URL(request.url).hostname;
     const route = String(serverCode || "global").toLowerCase();
+    const { TRANSPORT_PROFILES } = await import("./transport-profiles");
+    const { buildTransportConfigs, buildTrojanConfigs } = await import("./config-generator");
     const generated = [
       ...buildTransportConfigs(clientUuid, host, TRANSPORT_PROFILES.slice(0, 4), 443, route),
       ...buildTrojanConfigs(clientUuid, host, TRANSPORT_PROFILES.slice(4, 8), 443, route)
