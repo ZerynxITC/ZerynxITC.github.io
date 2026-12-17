@@ -2,6 +2,8 @@ import type { TransportProfile } from "./transport-profiles";
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
+const COUNTRY_FLAGS: Record<string, string> = { de: "🇩🇪", gb: "🇬🇧", us: "🇺🇸", tr: "🇹🇷", global: "🌐" };
+
 export interface GeneratedConfig {
   profile_id: string;
   display_name: string;
@@ -39,7 +41,8 @@ export function buildTransportConfigs(
   if (!/^(de|gb|us|tr|global)$/.test(normalizedRoute)) throw new TypeError("INVALID_ROUTE_CODE");
   if (!Array.isArray(profiles) || profiles.length < 1 || profiles.length > 8) throw new TypeError("INVALID_PROFILE_SET");
   const ids = new Set<string>();
-  const output = profiles.map((profile) => {
+  const flag = COUNTRY_FLAGS[normalizedRoute] || COUNTRY_FLAGS.global;
+  const output = profiles.map((profile, index) => {
     const id = String(profile?.id || "");
     const label = String(profile?.label || "").trim();
     if (!/^[a-z0-9-]{2,32}$/.test(id) || !label || label.length > 48 || ids.has(id)) {
@@ -58,10 +61,10 @@ export function buildTransportConfigs(
       host,
       path: innerPath.pathname + innerPath.search
     });
-    const name = label.replace(/[^A-Za-z0-9]+/g, "-").replace(/^-|-$/g, "");
-    const uri = "vless://" + uuid + "@" + host + ":" + port + "?" + params.toString() + "#ZERYNX-" + name;
+    const displayName = "ZERYNX-" + flag + "-" + (index + 1);
+    const uri = "vless://" + uuid + "@" + host + ":" + port + "?" + params.toString() + "#" + encodeURIComponent(displayName);
     validateTransportConfig(uri, uuid, host, routeProfileId, port);
-    return { profile_id: routeProfileId, display_name: "ZERYNX · VLESS · " + label, uri, protocol: "vless-ws-tls" as const };
+    return { profile_id: routeProfileId, display_name: displayName, uri, protocol: "vless-ws-tls" as const };
   });
   if (new Set(output.map((item) => item.uri)).size !== output.length) {
     throw new Error("DUPLICATE_GENERATED_CONFIG");
@@ -84,7 +87,8 @@ export function buildTrojanConfigs(
   if (!/^(de|gb|us|tr|global)$/.test(normalizedRoute)) throw new TypeError("INVALID_ROUTE_CODE");
   if (!Array.isArray(profiles) || profiles.length < 1 || profiles.length > 8) throw new TypeError("INVALID_PROFILE_SET");
   const ids = new Set<string>();
-  return profiles.map(profile => {
+  const flag = COUNTRY_FLAGS[normalizedRoute] || COUNTRY_FLAGS.global;
+  return profiles.map((profile, index) => {
     const id = String(profile?.id || "");
     const label = String(profile?.label || "").trim();
     if (!/^[a-z0-9-]{2,32}$/.test(id) || !label || label.length > 48 || ids.has(id)) throw new TypeError("INVALID_OR_DUPLICATE_PROFILE");
@@ -92,15 +96,15 @@ export function buildTrojanConfigs(
     const routeProfileId = normalizedRoute + "-" + id;
     const path = "/api/v1/trojan/" + routeProfileId;
     const params = new URLSearchParams({ security: "tls", sni: host, type: "ws", host, path });
-    const name = label.replace(/[^A-Za-z0-9]+/g, "-").replace(/^-|-$/g, "");
-    const uri = "trojan://" + secret + "@" + host + ":" + port + "?" + params.toString() + "#ZERYNX-Trojan-" + name;
+    const displayName = "ZERYNX-" + flag + "-" + (index + 5);
+    const uri = "trojan://" + secret + "@" + host + ":" + port + "?" + params.toString() + "#" + encodeURIComponent(displayName);
     const parsed = new URL(uri);
     if (parsed.protocol !== "trojan:" || parsed.username !== secret || parsed.hostname !== host || Number(parsed.port) !== port ||
         parsed.searchParams.get("security") !== "tls" || parsed.searchParams.get("type") !== "ws" ||
         parsed.searchParams.get("host") !== host || parsed.searchParams.get("sni") !== host || parsed.searchParams.get("path") !== path) {
       throw new Error("GENERATED_TROJAN_CONFIG_INVALID");
     }
-    return { profile_id: routeProfileId, display_name: "ZERYNX · Trojan · " + label, uri, protocol: "trojan-ws-tls" as const };
+    return { profile_id: routeProfileId, display_name: displayName, uri, protocol: "trojan-ws-tls" as const };
   });
 }
 
