@@ -220,10 +220,25 @@ jobs:
           IFS=',' read -r -a EDGE_URLS <<< "$EDGE_WORKER_BASE_URLS"
           for edge_url in "${EDGE_URLS[@]}"; do
             echo "Checking backup gateway: $edge_url"
-            EDGE_HEALTH=$(curl --fail --silent --show-error --max-time 12 "$edge_url/api/v1/health")
-            echo "$EDGE_HEALTH" | jq -e '.ok == true and .status == "ready"'
-            EDGE_PROBE=$(curl --silent --show-error --max-time 12 -o /dev/null -w '%{http_code}' "$edge_url/api/v1/connect/balanced")
-            test "$EDGE_PROBE" = "426"
+            node --input-type=module - "$edge_url" <<'NODE'
+            const base = process.argv[2];
+            const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
+            const boot = await fetch(base + '/__boot', { signal: AbortSignal.timeout(10000) });
+            const bootText = await boot.text();
+            console.log(JSON.stringify({ gateway: new URL(base).hostname, boot_status: boot.status, boot_body: bootText }));
+            if (!boot.ok || !bootText.includes('"boot":"entrypoint"')) throw new Error('Backup Worker entrypoint did not boot');
+            let ready = false;
+            for (let attempt = 1; attempt <= 8; attempt++) {
+              const response = await fetch(base + '/api/v1/health', { signal: AbortSignal.timeout(10000), headers: { 'cache-control': 'no-store' } });
+              const body = await response.text();
+              console.log(JSON.stringify({ gateway: new URL(base).hostname, health_attempt: attempt, status: response.status, body: body.slice(0, 300) }));
+              if (response.ok && body.includes('"ok":true') && body.includes('"status":"ready"')) { ready = true; break; }
+              await pause(2500);
+            }
+            if (!ready) throw new Error('Backup Worker health did not become ready after retries');
+            const probe = await fetch(base + '/api/v1/connect/balanced', { signal: AbortSignal.timeout(10000) });
+            if (probe.status !== 426) throw new Error('Backup VLESS WebSocket endpoint expected HTTP 426, got ' + probe.status + ': ' + (await probe.text()).slice(0, 200));
+            NODE
             WORKER_BASE_URL="$edge_url" node scripts/smoke-vless.mjs
             WORKER_BASE_URL="$edge_url" node scripts/smoke-trojan.mjs
           done
