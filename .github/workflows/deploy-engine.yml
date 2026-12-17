@@ -121,7 +121,6 @@ jobs:
           }
           NODE
       - name: Apply fresh D1 migrations
-        if: false
         working-directory: engine
         run: |
           export CLOUDFLARE_API_TOKEN="$CF_API_TOKEN"
@@ -272,26 +271,42 @@ jobs:
           head -c 1000 /tmp/zerynx-worker-probe.txt 2>/dev/null || true
           echo
 
-      - name: Verify isolated Worker boot
+      - name: Verify Worker health and capacity
         run: |
           node --input-type=module <<'NODE'
           import assert from 'node:assert/strict';
-          const response = await fetch(process.env.WORKER_BASE_URL + '/__boot', { signal: AbortSignal.timeout(7000) });
-          const body = await response.text();
-          console.log(JSON.stringify({ status: response.status, body, cf_ray: response.headers.get('cf-ray') }));
-          assert.equal(response.status, 200);
-          assert.equal(body, 'ZERYNX_WORKER_BOOT_OK');
+          const base = process.env.WORKER_BASE_URL;
+          const smokeHeaders = { 'cache-control': 'no-store', 'user-agent': 'ZERYNX-Deployment-Smoke/1.0 (+https://github.com/ZerynxITC/ZerynxITC.github.io)' };
+          const bootResponse = await fetch(base + '/__boot?release_check=1', { headers: smokeHeaders, redirect: 'error', signal: AbortSignal.timeout(7000) });
+          const bootBody = await bootResponse.text();
+          console.log(JSON.stringify({ boot_status: bootResponse.status, boot_content_type: bootResponse.headers.get('content-type'), boot_server: bootResponse.headers.get('server'), boot_cf_ray: bootResponse.headers.get('cf-ray'), boot_body_start: bootBody.slice(0, 500), boot_body_end: bootBody.slice(-1000) }));
+          let healthResponse, health, lastBody = '';
+          for (let attempt = 1; attempt <= 3; attempt++) {
+            healthResponse = await fetch(base + '/api/v1/health?release_check=' + attempt, { headers: { 'cache-control': 'no-store', 'user-agent': 'ZERYNX-Deployment-Smoke/1.0 (+https://github.com/ZerynxITC/ZerynxITC.github.io)' }, redirect: 'error', signal: AbortSignal.timeout(15000) });
+            lastBody = await healthResponse.text();
+            try { health = JSON.parse(lastBody); } catch { health = null; }
+            if (healthResponse.ok && health?.ok === true) break;
+            console.log(JSON.stringify({ attempt, status: healthResponse.status, content_type: healthResponse.headers.get('content-type'), response_preview: lastBody.slice(0, 180) }));
+            if (attempt < 3) await new Promise(resolve => setTimeout(resolve, 1000));
+          }
+          assert.ok(healthResponse?.ok && health?.ok === true, 'Worker health endpoint did not become ready: ' + JSON.stringify({ status: healthResponse?.status, body_start: lastBody.slice(0, 500), body_end: lastBody.slice(-1000), cf_ray: healthResponse?.headers.get('cf-ray') }));
+          assert.equal(health.database, 'connected');
+          assert.equal(health.schema, 'ready');
+          const capacityResponse = await fetch(base + '/api/v1/capacity', { headers: { 'cache-control': 'no-store', 'user-agent': 'ZERYNX-Deployment-Smoke/1.0 (+https://github.com/ZerynxITC/ZerynxITC.github.io)' }, redirect: 'error', signal: AbortSignal.timeout(15000) });
+          const capacityBody = await capacityResponse.text();
+          let capacity; try { capacity = JSON.parse(capacityBody); } catch { capacity = null; }
+          assert.ok(capacityResponse.ok && capacity?.ok === true, 'Capacity endpoint failed: ' + capacityBody.slice(0, 300));
+          assert.deepEqual(capacity.plans.map(p => p.server_code), ['DE', 'GB', 'US', 'TR']);
+          console.log(JSON.stringify({ health: health.status, database: health.database, schema: health.schema, plans: capacity.plans.length }));
           NODE
 
       - name: Verify real subscription creation and eight-profile feed
-        if: false
         working-directory: engine
         env:
           WORKER_BASE_URL: ${{ env.WORKER_BASE_URL }}
         run: node scripts/smoke-api.mjs
 
       - name: Verify VLESS WebSocket to TCP data path
-        if: false
         working-directory: engine
         env:
           WORKER_BASE_URL: ${{ env.WORKER_BASE_URL }}
