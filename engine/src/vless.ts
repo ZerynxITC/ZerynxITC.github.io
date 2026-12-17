@@ -291,7 +291,7 @@ export async function handleVlessWebSocket(request: Request, env: VlessEnv, prot
         await env.DB!.prepare("DELETE FROM active_sessions WHERE subscription_id = ? AND last_seen_at < ?")
           .bind(activeSubscriptionId, staleBefore).run();
         const candidateSessionId = crypto.randomUUID();
-        const connectionLimit = Number(row.unlimited_expiry || 0) === 1 ? 2147483647 : 5;
+        const connectionLimit = row.quota_bytes === null && Number(row.unlimited_expiry || 0) === 1 ? 2147483647 : 5;
         const sessionInsert = await env.DB!.prepare(
           "INSERT INTO active_sessions (id, subscription_id, started_at, last_seen_at) " +
           "SELECT ?, ?, ?, ? WHERE (SELECT COUNT(*) FROM active_sessions WHERE subscription_id = ? AND last_seen_at >= ?) < ?"
