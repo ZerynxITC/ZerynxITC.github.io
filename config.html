@@ -171,11 +171,11 @@ async function generate(serverCode,button){
  try{
   const code=$("vipCode").value.trim();if(code&&code!==vipCheckedCode&&!await validateVip())throw new Error("ابتدا کد VIP را تأیید کن.");
   const body={server_code:serverCode};if(code){body.vip_code=code;if(vipType==="expiry_only")body.quota_gb=Number($("quota").value);}
-  const r=await fetch(API+"/api/v1/configs/create",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(body)});
+  const r=await fetch(API+"/api/v1/configs/create",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(body),signal:AbortSignal.timeout(20000)});
   const d=await r.json();
   if(!r.ok||!d.ok){const errors={ACTIVE_SUBSCRIPTION_EXISTS:"برای این IP اشتراک فعالی وجود دارد؛ از لینک قبلی استفاده کن.",SERVER_CAPACITY_REACHED:"ظرفیت این سرور تکمیل شده است.",SERVER_UNAVAILABLE:"این سرور هنوز آماده اتصال نیست؛ چند لحظه دیگر امتحان کن.",RATE_LIMITED:"درخواست‌های ساخت بیش از حد مجاز است.",INVALID_VIP_CODE:"کد VIP معتبر نیست.",DATABASE_NOT_CONFIGURED:"دیتابیس موتور متصل نیست."};throw new Error(errors[d.error]||"ساخت کانفیگ ناموفق بود: "+(d.error||r.status));}
   $("feedUrl").textContent=d.subscription_feed_url;$("dashboardLink").href=d.dashboard_url||"/subscription.html";$("result").classList.add("show");$("result").scrollIntoView({behavior:"smooth",block:"center"});
- }catch(e){showError(e.message||"خطا در ساخت کانفیگ.");}
+ }catch(e){showError(e.name==="TimeoutError"?"ساخت کانفیگ بیش از ۲۰ ثانیه طول کشید؛ وضعیت اشتراک را بررسی کن و قبل از درخواست دوباره، لینک قبلی را چک کن.":(e.message||"خطا در ساخت کانفیگ."));}
  finally{button.disabled=!(apiOnline&&plans.some(p=>p.server_code===serverCode&&p.availability==="available"&&p.issuance_enabled===true));button.innerHTML=original;}
 }
 $("validateVip").addEventListener("click",validateVip);
