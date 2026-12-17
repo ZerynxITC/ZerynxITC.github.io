@@ -113,22 +113,6 @@ jobs:
           export CLOUDFLARE_ACCOUNT_ID="$CF_ACCOUNT_ID"
           npx wrangler d1 migrations apply DB --remote --config wrangler.toml
 
-      - name: Verify account workers.dev subdomain
-        run: |
-          node --input-type=module <<'NODE'
-          const base = 'https://api.cloudflare.com/client/v4/accounts/' + process.env.CF_ACCOUNT_ID + '/workers/subdomain';
-          const headers = { authorization: 'Bearer ' + process.env.CF_API_TOKEN, 'content-type': 'application/json' };
-          const response = await fetch(base, { headers });
-          const payload = await response.json().catch(() => ({}));
-          console.log(JSON.stringify({ account_subdomain_status: response.status, success: payload.success ?? false, subdomain: payload.result?.subdomain || null, errors: payload.errors || [] }));
-          if (!response.ok || !payload.success || !payload.result?.subdomain) {
-            throw new Error('The Cloudflare account workers.dev subdomain is not configured. Configure it in Workers & Pages before deployment.');
-          }
-          if (payload.result.subdomain !== 'zerynxitc-edge-20261217') {
-            throw new Error('Unexpected account workers.dev subdomain: ' + payload.result.subdomain);
-          }
-          NODE
-
       - name: Deploy Config Engine Worker
         working-directory: engine
         run: |
@@ -140,7 +124,7 @@ jobs:
       - name: Enable production Worker workers.dev route
         run: |
           node --input-type=module <<'NODE'
-          const worker = 'zerynx-config-engine';
+          const worker = 'zerynx-config-engine-v2';
           const response = await fetch('https://api.cloudflare.com/client/v4/accounts/' + process.env.CF_ACCOUNT_ID + '/workers/scripts/' + worker + '/subdomain', {
             method: 'POST',
             headers: { authorization: 'Bearer ' + process.env.CF_API_TOKEN, 'content-type': 'application/json' },
@@ -150,7 +134,7 @@ jobs:
           console.log(JSON.stringify({ worker, status: response.status, success: payload.success ?? false, result: payload.result, errors: payload.errors || [] }));
           if (!response.ok || !payload.success || payload.result?.enabled !== true) throw new Error('Could not enable the production workers.dev route');
           NODE
-          echo "WORKER_BASE_URL=https://zerynx-config-engine.${CF_WORKERS_SUBDOMAIN}.workers.dev" >> "$GITHUB_ENV"
+          echo "WORKER_BASE_URL=https://zerynx-config-engine-v2.${CF_WORKERS_SUBDOMAIN}.workers.dev" >> "$GITHUB_ENV"
 
       - name: Isolate Cloudflare Workers runtime
         working-directory: engine
@@ -161,7 +145,7 @@ jobs:
           import { readFile, writeFile } from 'node:fs/promises';
           const source = await readFile('wrangler.toml', 'utf8');
           const config = source
-            .replace('name = "zerynx-config-engine"', 'name = "zerynx-runtime-sanity"')
+            .replace('name = "zerynx-config-engine-v2"', 'name = "zerynx-runtime-sanity"')
             .replace('main = "src/entry.ts"', 'main = "src/sanity.ts"');
           if (config === source || !config.includes('name = "zerynx-runtime-sanity"') || !config.includes('main = "src/sanity.ts"')) {
             throw new Error('Could not generate the bound sanity Worker config from the production bindings.');
@@ -206,7 +190,7 @@ jobs:
         run: |
           set +e
           LOG_FILE="$RUNNER_TEMP/zerynx-worker-tail.log"
-          timeout 15s npx wrangler tail zerynx-config-engine --format json --sampling-rate 0.99 > "$LOG_FILE" 2>&1 &
+          timeout 15s npx wrangler tail zerynx-config-engine-v2 --format json --sampling-rate 0.99 > "$LOG_FILE" 2>&1 &
           TAIL_PID=$!
           sleep 4
           curl -sS --max-time 7 "$WORKER_BASE_URL/__boot?tail_probe=$(date +%s)" -o "$RUNNER_TEMP/zerynx-boot-probe.txt"

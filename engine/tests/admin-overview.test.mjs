@@ -30,6 +30,6 @@ test('production release deploys in place and verifies real VLESS traffic withou
   const workflow = readFileSync(new URL('../../.github/workflows/deploy-engine.yml', import.meta.url), 'utf8');
   assert.match(workflow, /wrangler deploy --config wrangler\.toml/);
   assert.match(workflow, /scripts\/smoke-vless\.mjs/);
-  assert.doesNotMatch(workflow, /workers\/scripts\/zerynx-config-engine['"]?\s*,\s*\{\s*method:\s*'DELETE'/);
+  assert.doesNotMatch(workflow, /workers\/scripts\/zerynx-config-engine-v2['"]?\s*,\s*\{\s*method:\s*'DELETE'/);
   assert.match(workflow, /workers\/scripts\/zerynx-runtime-sanity['"]?\s*,\s*\{\s*method:\s*'DELETE'/);
 });
