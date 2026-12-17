@@ -1,8 +1,9 @@
 name = "zerynx-config-engine-prod"
 main = "src/index.ts"
 compatibility_date = "2026-12-08"
+compatibility_flags = ["nodejs_compat"]
 workers_dev = true
-minify = true
+minify = false
 
 [observability]
 enabled = true
