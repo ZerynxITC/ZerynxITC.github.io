@@ -22,7 +22,7 @@
 <footer class="footer">© ZERYNX — یک لینک، هشت پروفایل، مدیریت یکپارچه.</footer>
 <script>
 (function(){
-"use strict";const API="https://zerynx-config-engine.zerynxitc-edge-20261217.workers.dev",token=new URLSearchParams(location.search).get("token")||"", $=id=>document.getElementById(id);
+"use strict";const API="https://zerynx-config-engine.pages.dev",token=new URLSearchParams(location.search).get("token")||"", $=id=>document.getElementById(id);
 function bytes(v){if(v===null||v===undefined)return"نامحدود";let n=Number(v),u=["B","KB","MB","GB","TB"],i=0;while(n>=1024&&i<u.length-1){n/=1024;i++;}return n.toFixed(i?2:0)+" "+u[i];}
 function fail(m){$("error").textContent=m;$("error").classList.add("show");$("content").hidden=true;}
 async function load(){if(!token){$("empty").hidden=false;return;}$("empty").hidden=true;try{

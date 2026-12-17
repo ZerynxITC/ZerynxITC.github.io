@@ -99,7 +99,6 @@ jobs:
         run: node scripts/provision-cloudflare.mjs
 
       - name: Check and prepare Cloudflare Pages project
-        continue-on-error: true
         run: |
           node --input-type=module <<'NODE'
           const token = process.env.CF_API_TOKEN;
@@ -109,7 +108,7 @@ jobs:
           const listResponse = await fetch(base, { headers });
           const listBody = await listResponse.json().catch(() => ({}));
           console.log(JSON.stringify({ pages_list_status: listResponse.status, success: listBody.success, errors: listBody.errors || [] }));
-          if (!listResponse.ok || !listBody.success) process.exit(0);
+          if (!listResponse.ok || !listBody.success) process.exit(1);
           const projects = listBody.result || [];
           let project = projects.find(item => item.name === 'zerynx-config-engine');
           if (!project) {
@@ -134,124 +133,13 @@ jobs:
           export CLOUDFLARE_ACCOUNT_ID="$CF_ACCOUNT_ID"
           npx wrangler deploy --config wrangler.toml
 
-      - name: Enable the production workers.dev endpoint
-        id: route
-        run: |
-          node --input-type=module <<'NODE'
-          import { appendFileSync } from 'node:fs';
-          const accountId = process.env.CF_ACCOUNT_ID;
-          const token = process.env.CF_API_TOKEN;
-          const apiBase = 'https://api.cloudflare.com/client/v4/accounts/' + accountId;
-          async function api(path, method = 'GET', body) {
-            const response = await fetch(apiBase + path, {
-              method,
-              headers: { authorization: 'Bearer ' + token, 'content-type': 'application/json' },
-              ...(body ? { body: JSON.stringify(body) } : {})
-            });
-            if (response.status === 204) return null;
-            const data = await response.json().catch(() => ({}));
-            if (!response.ok || !data.success) {
-              const codes = (data.errors || []).map(x => x.code).join(',');
-              throw new Error('Cloudflare workers.dev API failed (HTTP ' + response.status + ', codes ' + codes + ').');
-            }
-            return data.result;
-          }
-          let account = await api('/workers/subdomain');
-          const currentSubdomain = String(account?.subdomain || '').trim().toLowerCase();
-          if (!/^[a-z0-9-]{1,63}$/.test(currentSubdomain)) throw new Error('Cloudflare returned an invalid workers.dev subdomain.');
-          const globalApi = async (apiPath) => {
-            const response = await fetch('https://api.cloudflare.com/client/v4' + apiPath, { headers: { authorization: 'Bearer ' + process.env.CF_API_TOKEN } });
-            const data = await response.json();
-            if (!response.ok || !data.success) return { api_error: true, http_status: response.status, error_codes: (data.errors || []).map(x => x.code) };
-            return data.result;
-          };
-          const [accountInfo, userInfo] = await Promise.all([globalApi('/accounts/' + process.env.CF_ACCOUNT_ID), globalApi('/user')]);
-          console.log(JSON.stringify({ account_status: accountInfo.status ?? null, account_type: accountInfo.type ?? null, user_suspended: userInfo.suspended ?? null, user_email_verified: userInfo.email_verified ?? null, user_api_error: userInfo.api_error ?? false, account_api_error: accountInfo.api_error ?? false }));
-          const beforeWorkers = await api('/workers/workers');
-          const otherWorkers = (beforeWorkers || []).filter(item => item.name !== 'zerynx-config-engine');
-          if (otherWorkers.length) throw new Error('Refusing to reset the account workers.dev subdomain while other Workers exist: ' + otherWorkers.map(item => item.name).join(', '));
-          const desiredSubdomain = 'zerynxitc-edge-20261217';
-          if (currentSubdomain !== desiredSubdomain) {
-            await api('/workers/subdomain', 'DELETE');
-            try {
-              account = await api('/workers/subdomain', 'PUT', { subdomain: desiredSubdomain });
-            } catch (error) {
-              account = await api('/workers/subdomain', 'PUT', { subdomain: currentSubdomain });
-            }
-          }
-          const workerSubdomain = String(account?.subdomain || desiredSubdomain).trim().toLowerCase();
-          if (!/^[a-z0-9-]{1,63}$/.test(workerSubdomain)) throw new Error('Cloudflare did not return a valid workers.dev subdomain after reset.');
-          const workers = await api('/workers/workers');
-          let worker = (workers || []).find(item => item.name === 'zerynx-config-engine');
-          if (!worker) throw new Error('The deployed ZERYNX Worker was not found in the account Workers registry.');
-          if (worker.subdomain?.enabled !== true) {
-            worker = await api('/workers/workers/' + worker.id, 'PATCH', { subdomain: { enabled: true, previews_enabled: false } });
-          }
-          if (worker.subdomain?.enabled !== true) throw new Error('Cloudflare did not enable the production workers.dev route through the Workers API.');
-          const base = 'https://zerynx-config-engine.' + workerSubdomain + '.workers.dev';
-          appendFileSync(process.env.GITHUB_ENV, 'WORKER_BASE_URL=' + base + '\n');
-          console.log(JSON.stringify({ workers_dev: true, worker: worker.name, account_subdomain: workerSubdomain, route_enabled: worker.subdomain.enabled, hostname: new URL(base).hostname }));
-          NODE
-
-      - name: Configure optional Worker secrets
+      - name: Deploy Cloudflare Pages API gateway
         working-directory: engine
         run: |
           export CLOUDFLARE_API_TOKEN="$CF_API_TOKEN"
           export CLOUDFLARE_ACCOUNT_ID="$CF_ACCOUNT_ID"
-          if [ -n "$WORKER_ADMIN_API_TOKEN" ]; then
-            printf '%s' "$WORKER_ADMIN_API_TOKEN" | npx wrangler secret put ADMIN_API_TOKEN --config wrangler.toml
-          fi
-          if [ -n "$WORKER_USAGE_INGEST_TOKEN" ]; then
-            printf '%s' "$WORKER_USAGE_INGEST_TOKEN" | npx wrangler secret put USAGE_INGEST_TOKEN --config wrangler.toml
-          fi
-
-      - name: Wait for workers.dev DNS propagation
-        working-directory: engine
-        run: |
-          node --input-type=module <<'NODE'
-          import assert from 'node:assert/strict';
-          import { lookup } from 'node:dns/promises';
-          const host = new URL(process.env.WORKER_BASE_URL).hostname;
-          let resolved = false;
-          for (let attempt = 1; attempt <= 48; attempt++) {
-            try {
-              const addresses = await lookup(host, { all: true });
-              console.log(JSON.stringify({ workers_dev_dns: 'resolved', host, addresses }));
-              resolved = true;
-              break;
-            } catch (error) {
-              if (!['ENOTFOUND', 'EAI_AGAIN'].includes(error.code)) throw error;
-              console.log(JSON.stringify({ workers_dev_dns: 'pending', host, attempt, code: error.code }));
-              if (attempt < 48) await new Promise(resolve => setTimeout(resolve, 5000));
-            }
-          }
-          assert.ok(resolved, 'workers.dev DNS did not propagate for ' + host + ' after 4 minutes. Check the account workers.dev subdomain activation in Cloudflare Dashboard.');
-          NODE
-
-      - name: Wait for workers.dev TLS certificate
-        working-directory: engine
-        run: |
-          node --input-type=module <<'NODE'
-          import assert from 'node:assert/strict';
-          const base = process.env.WORKER_BASE_URL;
-          const headers = { 'cache-control': 'no-store', 'user-agent': 'ZERYNX-Deployment-Smoke/1.0 (+https://github.com/ZerynxITC/ZerynxITC.github.io)' };
-          let tlsReady = false, lastError = null;
-          for (let attempt = 1; attempt <= 60; attempt++) {
-            try {
-              const response = await fetch(base + '/__boot?tls_probe=' + attempt, { headers, redirect: 'error', signal: AbortSignal.timeout(10000) });
-              await response.arrayBuffer();
-              console.log(JSON.stringify({ workers_dev_tls: 'ready', host: new URL(base).hostname, status: response.status, cf_ray: response.headers.get('cf-ray'), attempt }));
-              tlsReady = true;
-              break;
-            } catch (error) {
-              lastError = error;
-              const code = error?.cause?.code || error?.code || 'FETCH_ERROR';
-              console.log(JSON.stringify({ workers_dev_tls: 'pending', attempt, code, message: error.message }));
-              if (attempt < 60) await new Promise(resolve => setTimeout(resolve, 5000));
-            }
-          }
-          assert.ok(tlsReady, 'workers.dev TLS handshake did not become ready: ' + (lastError?.cause?.code || lastError?.code || lastError?.message));
-          NODE
+          npx wrangler pages deploy pages --project-name zerynx-config-engine --branch main --config wrangler.pages.toml
+          echo "WORKER_BASE_URL=https://zerynx-config-engine.pages.dev" >> "$GITHUB_ENV"
 
       - name: Capture Worker runtime exceptions
         continue-on-error: true
