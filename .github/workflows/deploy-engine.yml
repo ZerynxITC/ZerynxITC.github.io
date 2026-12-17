@@ -54,24 +54,37 @@ jobs:
           test -n "$CF_API_TOKEN" || { echo "::error::Missing repository secret CLOUDFLARE_API_TOKEN."; exit 1; }
           ACCOUNT_ID="$CF_ACCOUNT_ID_INPUT"
           if [ -z "$ACCOUNT_ID" ]; then
-            # First try Account Read. If unavailable, fall back to Zone Read and
-            # derive the account ID from zones visible to this token.
+            # Try the user memberships endpoint first. It returns account.id
+            # when the token has Memberships Read, without requiring Account ID.
+            MEMBERSHIPS=$(curl -sS -H "Authorization: Bearer $CF_API_TOKEN" "https://api.cloudflare.com/client/v4/memberships?per_page=50")
+            MEMBERSHIP_ACCOUNT_IDS=$(printf '%s' "$MEMBERSHIPS" | jq -r 'if .success == true then [.result[].account.id // empty] | unique | .[] else empty end')
+            MEMBERSHIP_COUNT=$(printf '%s\n' "$MEMBERSHIP_ACCOUNT_IDS" | sed '/^$/d' | wc -l | tr -d ' ')
+            if [ "$MEMBERSHIP_COUNT" = "1" ]; then
+              ACCOUNT_ID="$MEMBERSHIP_ACCOUNT_IDS"
+              echo "Cloudflare account ID derived from the token's accessible membership metadata."
+            elif [ "$MEMBERSHIP_COUNT" -gt 1 ]; then
+              echo "Membership endpoint returned multiple accounts; continuing with narrower Account/Zone checks."
+            fi
+          fi
+          if [ -z "$ACCOUNT_ID" ]; then
+            # Fallback to Account Read.
             RESPONSE=$(curl -sS -H "Authorization: Bearer $CF_API_TOKEN" "https://api.cloudflare.com/client/v4/accounts?per_page=50")
             ACCOUNT_ID=$(printf '%s' "$RESPONSE" | jq -r 'if .success == true then .result[0].id // empty else empty end')
-            if [ -z "$ACCOUNT_ID" ]; then
-              ZONES=$(curl -sS -H "Authorization: Bearer $CF_API_TOKEN" "https://api.cloudflare.com/client/v4/zones?per_page=50")
-              ZONE_ACCOUNT_IDS=$(printf '%s' "$ZONES" | jq -r 'if .success == true then [.result[].account.id // empty] | unique | .[] else empty end')
-              ACCOUNT_COUNT=$(printf '%s\n' "$ZONE_ACCOUNT_IDS" | sed '/^$/d' | wc -l | tr -d ' ')
-              if [ "$ACCOUNT_COUNT" = "1" ]; then
-                ACCOUNT_ID="$ZONE_ACCOUNT_IDS"
-                echo "Cloudflare account ID derived from the token's accessible Zone metadata."
-              elif [ "$ACCOUNT_COUNT" -gt 1 ]; then
-                echo "::error::Token can see zones in multiple Cloudflare accounts; cannot safely choose one automatically."
-                exit 1
-              else
-                echo "::error::Could not derive the Cloudflare Account ID. Token needs Account Read or Zone Read on at least one zone in the target account."
-                exit 1
-              fi
+          fi
+          if [ -z "$ACCOUNT_ID" ]; then
+            # Final fallback: derive the account ID from visible zone metadata.
+            ZONES=$(curl -sS -H "Authorization: Bearer $CF_API_TOKEN" "https://api.cloudflare.com/client/v4/zones?per_page=50")
+            ZONE_ACCOUNT_IDS=$(printf '%s' "$ZONES" | jq -r 'if .success == true then [.result[].account.id // empty] | unique | .[] else empty end')
+            ACCOUNT_COUNT=$(printf '%s\n' "$ZONE_ACCOUNT_IDS" | sed '/^$/d' | wc -l | tr -d ' ')
+            if [ "$ACCOUNT_COUNT" = "1" ]; then
+              ACCOUNT_ID="$ZONE_ACCOUNT_IDS"
+              echo "Cloudflare account ID derived from the token's accessible Zone metadata."
+            elif [ "$ACCOUNT_COUNT" -gt 1 ]; then
+              echo "::error::Token can see zones in multiple Cloudflare accounts; cannot safely choose one automatically."
+              exit 1
+            else
+              echo "::error::Could not derive the Cloudflare Account ID. Token needs Memberships Read, Account Read, or Zone Read on the target account."
+              exit 1
             fi
           fi
           if ! [[ "$ACCOUNT_ID" =~ ^[a-fA-F0-9]{32}$ ]]; then
