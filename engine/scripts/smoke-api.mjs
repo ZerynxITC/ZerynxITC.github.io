@@ -160,6 +160,7 @@ try {
   assert.equal(invalidVipResponse.status, 400);
   assert.equal(invalidVip.error, "INVALID_VIP_CODE");
 
+  const publicCreateStartedAt = performance.now();
   const publicResponse = await workerFetch(base + "/api/v1/configs/create", {
     method: "POST",
     headers: {
@@ -170,6 +171,9 @@ try {
     body: JSON.stringify(publicPlan.server_code === "TR" ? { plan_code: "15GB" } : { plan_code: "50GB" }),
     signal: AbortSignal.timeout(10000)
   });
+  const publicCreateMs = Math.round(performance.now() - publicCreateStartedAt);
+  console.log(JSON.stringify({ test: "public config issuance latency", elapsed_ms: publicCreateMs }));
+  assert.ok(publicCreateMs < 10000, "Public config creation must complete within the 10-second client timeout; elapsed=" + publicCreateMs + "ms");
   const publicText = await publicResponse.text();
   let publicCreated;
   try { publicCreated = JSON.parse(publicText); }
