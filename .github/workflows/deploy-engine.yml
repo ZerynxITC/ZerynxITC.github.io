@@ -171,13 +171,12 @@ jobs:
           const healthResponse = await fetch(base + '/api/v1/health', { headers, signal: AbortSignal.timeout(15000) });
           const health = await healthResponse.json();
           assert.ok(healthResponse.ok && health.ok === true, 'Worker health failed: ' + JSON.stringify(health));
-          assert.equal(health.database, 'connected');
-          assert.equal(health.schema, 'ready');
+          assert.equal(health.status, 'ready');
           const capacityResponse = await fetch(base + '/api/v1/capacity', { headers, signal: AbortSignal.timeout(15000) });
           const capacity = await capacityResponse.json();
           assert.ok(capacityResponse.ok && capacity.ok === true, 'Capacity failed: ' + JSON.stringify(capacity));
           assert.deepEqual(capacity.plans.map(p => p.server_code), ['DE', 'GB', 'US', 'TR']);
-          console.log(JSON.stringify({ boot: 'ok', health: 'ok', database: health.database, schema: health.schema, plans: capacity.plans.length }));
+          console.log(JSON.stringify({ boot: 'ok', health: 'ok', plans: capacity.plans.length }));
           NODE
 
       - name: Verify real subscription creation and eight-profile feed
