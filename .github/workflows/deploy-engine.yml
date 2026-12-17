@@ -165,16 +165,22 @@ jobs:
           node --input-type=module <<'NODE'
           import assert from 'node:assert/strict';
           const base = process.env.WORKER_BASE_URL;
-          const healthResponse = await fetch(base + '/api/v1/health', { headers: { 'cache-control': 'no-store' }, signal: AbortSignal.timeout(15000) });
-          const health = await healthResponse.json();
-          assert.equal(healthResponse.status, 200);
-          assert.equal(health.ok, true, JSON.stringify(health));
+          let healthResponse, health, lastBody = '';
+          for (let attempt = 1; attempt <= 10; attempt++) {
+            healthResponse = await fetch(base + '/api/v1/health?release_check=' + attempt, { headers: { 'cache-control': 'no-store' }, redirect: 'error', signal: AbortSignal.timeout(15000) });
+            lastBody = await healthResponse.text();
+            try { health = JSON.parse(lastBody); } catch { health = null; }
+            if (healthResponse.ok && health?.ok === true) break;
+            console.log(JSON.stringify({ attempt, status: healthResponse.status, content_type: healthResponse.headers.get('content-type'), response_preview: lastBody.slice(0, 180) }));
+            if (attempt < 10) await new Promise(resolve => setTimeout(resolve, 3000));
+          }
+          assert.ok(healthResponse?.ok && health?.ok === true, 'Worker health endpoint did not become ready: ' + JSON.stringify({ status: healthResponse?.status, body: lastBody.slice(0, 300) }));
           assert.equal(health.database, 'connected');
           assert.equal(health.schema, 'ready');
-          const capacityResponse = await fetch(base + '/api/v1/capacity', { headers: { 'cache-control': 'no-store' } });
-          const capacity = await capacityResponse.json();
-          assert.equal(capacityResponse.status, 200);
-          assert.equal(capacity.ok, true);
+          const capacityResponse = await fetch(base + '/api/v1/capacity', { headers: { 'cache-control': 'no-store' }, redirect: 'error', signal: AbortSignal.timeout(15000) });
+          const capacityBody = await capacityResponse.text();
+          let capacity; try { capacity = JSON.parse(capacityBody); } catch { capacity = null; }
+          assert.ok(capacityResponse.ok && capacity?.ok === true, 'Capacity endpoint failed: ' + capacityBody.slice(0, 300));
           assert.deepEqual(capacity.plans.map(p => p.server_code), ['DE', 'GB', 'US', 'TR']);
           console.log(JSON.stringify({ health: health.status, database: health.database, schema: health.schema, plans: capacity.plans.length }));
           NODE
