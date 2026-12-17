@@ -78,7 +78,7 @@ function render(){
   const stateClass=ready?"ready":isLoading?"":"down";
   const active=Math.max(0,Number(p.active_accounts||0)),capacity=Math.max(1,Number(p.capacity||1)),percent=Math.min(100,Math.round(active/capacity*100));
   const live=ready?'<span class="live-indicator"><i class="live-pulse"></i> LIVE</span>':'<span class="live-indicator off"><i class="live-pulse"></i> '+((isLoading||isRadarRefreshing)?'CHECKING':'OFFLINE')+'</span>';
-  const stateMarkup=(isLoading||isRadarRefreshing)?'<span class="spinner-border spinner-border-sm" role="status" aria-hidden="true"></span> در حال بررسی…':label;
+  const stateMarkup=isLoading?'<span class="spinner-border spinner-border-sm" role="status" aria-hidden="true"></span> در حال بررسی…':label;
   return '<div class="server-col"><article class="server-card">'+
    '<div class="country-head">'+live+'<span class="flag" aria-label="'+country.name+'">'+country.flag+'</span></div>'+
    '<h3 class="country-name">'+country.name+'</h3>'+
@@ -136,8 +136,10 @@ async function refreshRadar(){
  if(document.visibilityState==="hidden"){scheduleRadarRefresh(60000);return;}
  radarBusy=true;isRadarRefreshing=true;
  try{
-  const [capacity,ping]=await Promise.all([loadCapacityFresh(),measureEdgePing()]);
-  plans=capacity.plans||plans;applyPing(ping);radarCheckedAt=new Date();
+  const [capacity,ping]=await Promise.all([loadCapacityFresh().catch(()=>null),measureEdgePing().catch(()=>null)]);
+  if(capacity)plans=capacity.plans||plans;
+  if(ping)applyPing(ping);
+  if(capacity||ping)radarCheckedAt=new Date();
  }catch{}
  finally{
   radarBusy=false;isRadarRefreshing=false;render();scheduleRadarRefresh(20000);
@@ -162,6 +164,7 @@ async function load(){
   plans=fallback.map(p=>({...p,availability:"unavailable",issuance_enabled:false}));
   pingMs=null;pingJitterMs=null;pingMinMs=null;status(false,"سرویس موقتاً در دسترس نیست");isLoading=false;isRadarRefreshing=false;render();
   showError("دریافت وضعیت سرورها انجام نشد. چند لحظه دیگر دوباره تلاش کن.");
+  scheduleRadarRefresh(10000);
  }finally{$("reload").disabled=false;}
 }
 async function validateVip(){
@@ -196,6 +199,7 @@ $("validateVip").addEventListener("click",validateVip);
 $("vipCode").addEventListener("input",()=>{vipType="";vipCheckedCode="";$("quota").disabled=true;$("vipHint").textContent="برای فعال‌سازی کد، آن را بررسی کن.";render();});
 $("quota").addEventListener("change",render);
 $("reload").addEventListener("click",load);
+document.addEventListener("visibilitychange",()=>{if(!document.hidden){scheduleRadarRefresh(250);}});
 $("copyFeed").addEventListener("click",async()=>{try{await navigator.clipboard.writeText($("feedUrl").textContent);$("copyFeed").innerHTML='<i class="bi bi-check2"></i> کپی شد';}catch{$("copyFeed").textContent="لینک را دستی کپی کن";}});
 load();
 })();
