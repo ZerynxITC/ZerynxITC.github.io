@@ -1,5 +1,5 @@
 name = "zerynx-config-engine-v2"
-main = "src/entry.ts"
+main = "src/sanity.ts"
 compatibility_date = "2026-12-08"
 workers_dev = true
 minify = true
