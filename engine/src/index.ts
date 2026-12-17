@@ -645,7 +645,7 @@ async function subscription(request: Request, env: Env, token: string): Promise<
     const activeSessionCount = await env.DB!.prepare(
       "SELECT COUNT(*) AS active_connections FROM active_sessions WHERE subscription_id = ? AND last_seen_at >= ?"
     ).bind(row.id, activeSessionCutoff).first<{ active_connections: number }>();
-    const unlimitedConnections = Number(row.unlimited_expiry || 0) === 1;
+    const unlimitedConnections = row.quota_bytes === null && Number(row.unlimited_expiry || 0) === 1;
     return json({
       ok: true,
       subscription: {
