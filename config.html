@@ -87,9 +87,9 @@ function render(){
     '<div class="detail"><span>اعتبار</span><strong>'+expiryText(p)+'</strong></div>'+
     '<div class="detail"><span>پینگ لبه</span><strong>'+(pingMs===null?'—':pingMs+' ms')+'</strong></div>'+
    '</div>'+
-   '<div class="account-block"><div class="account-meta"><span>ظرفیت اکانت</span><strong>'+active.toLocaleString("fa-IR")+' از '+capacity.toLocaleString("fa-IR")+'</strong></div><div class="account-track" role="progressbar" aria-valuenow="'+active+'" aria-valuemin="0" aria-valuemax="'+capacity+'"><span style="width:'+percent+'%"></span></div></div>'+
+   '<div class="account-block"><div class="account-meta"><span>اکانت‌های فعال</span><strong>'+active.toLocaleString("fa-IR")+' از '+capacity.toLocaleString("fa-IR")+'</strong></div><div class="account-track" role="progressbar" aria-valuenow="'+active+'" aria-valuemin="0" aria-valuemax="'+capacity+'"><span style="width:'+percent+'%"></span></div></div>'+
    '<div class="availability '+stateClass+'">'+stateMarkup+'</div>'+
-   '<button class="build-btn" type="button" data-build="'+code+'" '+(!ready?"disabled":"")+'><i class="bi bi-lightning-charge-fill"></i> ساخت کانفیگ رایگان</button>'+
+   '<button class="build-btn" type="button" data-build="'+code+'" '+(!ready?"disabled":"")+'><i class="bi bi-lightning-charge-fill"></i> دریافت کانفیگ</button>'+
   '</article></div>';
  }).join("");
  $("servers").querySelectorAll("[data-build]").forEach(b=>b.addEventListener("click",()=>generate(b.dataset.build,b)));
