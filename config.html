@@ -73,7 +73,7 @@ function render(){
  $("servers").setAttribute("aria-busy",String(isLoading));
  $("servers").innerHTML=plans.map(p=>{
   const code=p.server_code,country=countryInfo[code]||{name:p.name||"سرور",flag:"🌐"},ready=apiOnline&&p.availability==="available"&&p.issuance_enabled===true;
-  const label=p.availability==="unconfigured"?"زیرساخت ثبت نشده":p.availability==="unavailable"?"در دسترس نیست":p.availability==="capacity_reached"?"ظرفیت تکمیل است":ready?"آماده اتصال":"وضعیت نامشخص";
+  const label=p.availability==="unconfigured"?"در حال آماده‌سازی":p.availability==="unavailable"?"فعلاً در دسترس نیست":p.availability==="capacity_reached"?"ظرفیت تکمیل است":ready?"آماده اتصال":"در حال بررسی";
   const stateClass=ready?"ready":isLoading?"":"down";
   const active=Math.max(0,Number(p.active_accounts||0)),capacity=Math.max(1,Number(p.capacity||1)),percent=Math.min(100,Math.round(active/capacity*100));
   const live=ready?'<span class="live-indicator"><i class="live-pulse"></i> LIVE</span>':'<span class="live-indicator off"><i class="live-pulse"></i> '+(isLoading?'CHECKING':'OFFLINE')+'</span>';
@@ -85,7 +85,7 @@ function render(){
     '<div class="detail"><span>پروتکل فعال</span><strong>'+(p.protocol||"VLESS")+'</strong></div>'+
     '<div class="detail"><span>حجم طرح</span><strong>'+quotaText(p)+'</strong></div>'+
     '<div class="detail"><span>اعتبار</span><strong>'+expiryText(p)+'</strong></div>'+
-    '<div class="detail"><span>پینگ لبه</span><strong>'+(pingMs===null?'—':pingMs+' ms')+'</strong></div>'+
+    '<div class="detail"><span>پینگ</span><strong>'+(pingMs===null?'در حال سنجش':pingMs+' ms')+'</strong></div>'+
    '</div>'+
    '<div class="account-block"><div class="account-meta"><span>اکانت‌های فعال</span><strong>'+active.toLocaleString("fa-IR")+' از '+capacity.toLocaleString("fa-IR")+'</strong></div><div class="account-track" role="progressbar" aria-valuenow="'+active+'" aria-valuemin="0" aria-valuemax="'+capacity+'"><span style="width:'+percent+'%"></span></div></div>'+
    '<div class="availability '+stateClass+'">'+stateMarkup+'</div>'+
@@ -98,43 +98,41 @@ function render(){
   '<span class="radar-chip"><i class="bi bi-hdd-network"></i>'+online+' از '+plans.length+' سرور آماده</span>'+
   '<span class="radar-chip"><i class="bi bi-speedometer2"></i>پینگ لبه: <strong>'+(pingMs===null?'—':pingMs+' ms')+'</strong></span>'+
   '<span class="radar-chip"><i class="bi bi-clock-history"></i>'+new Date().toLocaleTimeString("fa-IR")+'</span>'+
-  '<div class="radar-note">پینگ، زمان رفت‌وبرگشت مرورگر تا نزدیک‌ترین نقطهٔ Cloudflare است؛ خروجی جغرافیایی مستقل هر کشور را اندازه‌گیری نمی‌کند.</div>';
+  '';
 }
 async function loadCapacityFresh(){
  const expected=[["DE",5],["GB",5],["US",10],["TR",20]];
- for(let attempt=0;attempt<8;attempt++){
-  const response=await fetch(API+"/api/v1/capacity?fresh="+attempt,{cache:"no-store",signal:AbortSignal.timeout(10000)});
-  const data=await response.json();
-  if(response.ok&&data.ok&&JSON.stringify(data.plans?.map(p=>[p.server_code,p.capacity]))===JSON.stringify(expected))return data;
-  await new Promise(resolve=>setTimeout(resolve,900));
- }
- throw new Error("CAPACITY_ROLLOUT_NOT_READY");
+ const response=await fetch(API+"/api/v1/capacity",{cache:"no-store",signal:AbortSignal.timeout(5000)});
+ const data=await response.json();
+ if(!response.ok||!data.ok)throw new Error("CAPACITY_UNAVAILABLE");
+ const actual=data.plans?.map(p=>[p.server_code,p.capacity]);
+ if(JSON.stringify(actual)!==JSON.stringify(expected))throw new Error("CAPACITY_CONFIG_MISMATCH");
+ return data;
 }
 async function measureEdgePing(){
- const samples=[];
- for(let i=0;i<3;i++){
-  const started=performance.now();
-  const response=await fetch(API+"/__ping?ts="+Date.now()+"-"+i,{cache:"no-store",signal:AbortSignal.timeout(6000)});
-  if(!response.ok)throw new Error("EDGE_PING_FAILED");
-  await response.json();
-  samples.push(Math.round(performance.now()-started));
- }
- samples.sort((a,b)=>a-b);
- return samples[1];
+ const started=performance.now();
+ const response=await fetch(API+"/__ping?ts="+Date.now(),{cache:"no-store",signal:AbortSignal.timeout(2500)});
+ if(!response.ok)throw new Error("PING_UNAVAILABLE");
+ await response.json();
+ return Math.round(performance.now()-started);
 }
 async function load(){
  isLoading=true;clearError();render();$("reload").disabled=true;
  try{
-  const [hr,c,measuredPing]=await Promise.all([
-   fetch(API+"/api/v1/health",{cache:"no-store",signal:AbortSignal.timeout(8000)}),
-   loadCapacityFresh(),
-   measureEdgePing()
+  const [hr,c]=await Promise.all([
+   fetch(API+"/api/v1/health",{cache:"no-store",signal:AbortSignal.timeout(5000)}),
+   loadCapacityFresh()
   ]);
-  if(!hr.ok)throw new Error("ENGINE_UNAVAILABLE");
-  const h=await hr.json();if(!h.ok||!c.ok)throw new Error("ENGINE_UNAVAILABLE");
-  plans=c.plans||fallback;pingMs=measuredPing;status(true,"موتور متصل است؛ رادار زنده فعال است");isLoading=false;render();
- }catch(e){plans=fallback.map(p=>({...p,availability:"unavailable",issuance_enabled:false}));pingMs=null;status(false,"موتور یا رادار در دسترس نیست");isLoading=false;render();showError("ارتباط با موتور برقرار نشد؛ همهٔ سرورها تا دریافت پاسخ واقعی غیرفعال هستند.");}
- finally{$("reload").disabled=false;}
+  if(!hr.ok)throw new Error("SERVICE_UNAVAILABLE");
+  const h=await hr.json();if(!h.ok||!c.ok)throw new Error("SERVICE_UNAVAILABLE");
+  plans=c.plans||fallback;status(true,"سرویس آماده است");isLoading=false;render();
+  // Ping is optional and never blocks the server cards or config action.
+  measureEdgePing().then(value=>{pingMs=value;render();}).catch(()=>{pingMs=null;});
+ }catch(e){
+  plans=fallback.map(p=>({...p,availability:"unavailable",issuance_enabled:false}));
+  pingMs=null;status(false,"سرویس موقتاً در دسترس نیست");isLoading=false;render();
+  showError("دریافت وضعیت سرورها انجام نشد. چند لحظه دیگر دوباره تلاش کن.");
+ }finally{$("reload").disabled=false;}
 }
 async function validateVip(){
  clearError();const code=$("vipCode").value.trim();
