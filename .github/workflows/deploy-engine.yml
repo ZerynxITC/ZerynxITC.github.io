@@ -111,7 +111,7 @@ jobs:
           export CLOUDFLARE_API_TOKEN="$CF_API_TOKEN"
           export CLOUDFLARE_ACCOUNT_ID="$CF_ACCOUNT_ID"
           npx wrangler deploy --config wrangler.toml
-          echo "WORKER_BASE_URL=https://zerynx-config-engine.zerynxitc.workers.dev" >> "$GITHUB_ENV"
+          echo "WORKER_BASE_URL=https://zerynx-config-engine.zerynxitc-edge-20261217.workers.dev" >> "$GITHUB_ENV"
 
       - name: Capture Worker runtime exceptions
         continue-on-error: true
