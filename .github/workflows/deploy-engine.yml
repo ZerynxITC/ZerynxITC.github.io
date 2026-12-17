@@ -183,6 +183,12 @@ jobs:
           WORKER_BASE_URL: ${{ env.WORKER_BASE_URL }}
         run: node scripts/smoke-vless.mjs
 
+      - name: Verify Trojan WebSocket to TCP data path
+        working-directory: engine
+        env:
+          WORKER_BASE_URL: ${{ env.WORKER_BASE_URL }}
+        run: node scripts/smoke-trojan.mjs
+
       - name: Deployment summary
         if: always()
         run: |
@@ -190,6 +196,6 @@ jobs:
             echo "## ZERYNX Config Engine"
             echo "- Source is vendored in this repository under engine/."
             echo "- D1 and KV are provisioned in the Cloudflare account selected by this repository."
-            echo "- Release is gated by schema, API issuance, eight-profile feed and VLESS TCP tests."
+            echo "- Release is gated by schema, API issuance, eight-profile mixed VLESS/Trojan feed and both TCP data-path tests."
             echo "- Secret values are never printed."
           } >> "$GITHUB_STEP_SUMMARY"
