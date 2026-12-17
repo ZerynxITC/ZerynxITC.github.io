@@ -1,6 +1,7 @@
 import { connect } from "cloudflare:sockets";
 import { isAllowedVlessDestination, parseVlessRequest } from "./vless-protocol";
 import { getTransportProfile } from "./transport-profiles";
+import { parseTrojanRequest } from "./trojan-protocol";
 
 interface VlessEnv { DB?: D1Database; CONNECT_TIMEOUT_MS?: string; HANDSHAKE_TIMEOUT_MS?: string; MAX_FRAME_BYTES?: string; ACCESS_RECHECK_MS?: string; }
 type UsageState = { subscriptionId: string; quotaBytes: number | null; expiresAt: string };
@@ -46,7 +47,7 @@ async function eventBytes(data: unknown): Promise<Uint8Array> {
   throw new Error("VLESS_BINARY_FRAMES_REQUIRED");
 }
 
-export async function handleVlessWebSocket(request: Request, env: VlessEnv): Promise<Response> {
+export async function handleVlessWebSocket(request: Request, env: VlessEnv, protocol: "vless" | "trojan" = "vless"): Promise<Response> {
   if (!env.DB) return new Response("Service unavailable", { status: 503 });
   if (request.headers.get("Upgrade")?.toLowerCase() !== "websocket") {
     return new Response("WebSocket upgrade required", { status: 426, headers: { Upgrade: "websocket" } });
@@ -247,7 +248,7 @@ export async function handleVlessWebSocket(request: Request, env: VlessEnv): Pro
         if ((uploaded - committedUpload) + (downloaded - committedDownload) >= RESERVATION_CHUNK_BYTES) await flushUsage(false);
       }
     } catch (error) {
-      if (!closed) console.error("ZERYNX_VLESS_DOWNLOAD_FAILURE", error instanceof Error ? error.message : "unknown");
+      if (!closed) console.error("ZERYNX_PROXY_DOWNLOAD_FAILURE", error instanceof Error ? error.message : "unknown");
     } finally {
       try { reader?.releaseLock(); } catch {}
       try { await flushUsage(true); } catch {}
@@ -259,18 +260,21 @@ export async function handleVlessWebSocket(request: Request, env: VlessEnv): Pro
     writeQueue = writeQueue.then(async () => {
       if (closed) return;
       const bytes = await eventBytes(event.data);
-      if (bytes.byteLength > maxFrameBytes) throw new Error("VLESS_FRAME_TOO_LARGE");
+      if (bytes.byteLength > maxFrameBytes) throw new Error("PROXY_FRAME_TOO_LARGE");
 
       if (!initialized) {
         stage = "parse_vless_header";
-        const parsed = parseVlessRequest(bytes);
-        if (!isAllowedVlessDestination(parsed.hostname, parsed.port)) throw new Error("VLESS_DESTINATION_BLOCKED");
+        const parsed = protocol === "vless" ? parseVlessRequest(bytes) : parseTrojanRequest(bytes);
+        if (!isAllowedVlessDestination(parsed.hostname, parsed.port)) throw new Error(protocol.toUpperCase() + "_DESTINATION_BLOCKED");
 
         stage = "authenticate_subscription";
-        const uuidHash = await sha256(parsed.uuid.toLowerCase());
+        const credentialHash = protocol === "vless"
+          ? await sha256((parsed as ReturnType<typeof parseVlessRequest>).uuid.toLowerCase())
+          : (parsed as ReturnType<typeof parseTrojanRequest>).passwordHash;
+        const credentialColumn = protocol === "vless" ? "uuid_hash" : "trojan_hash";
         const row = await env.DB!.prepare(
-          "SELECT c.subscription_id, s.quota_bytes, s.expires_at FROM client_credentials c JOIN subscriptions s ON s.id = c.subscription_id WHERE c.uuid_hash = ? AND s.status = 'active' AND s.expires_at > ? AND (s.quota_bytes IS NULL OR s.used_bytes < s.quota_bytes) LIMIT 1"
-        ).bind(uuidHash, new Date().toISOString()).first<Record<string, unknown>>();
+          "SELECT c.subscription_id, s.quota_bytes, s.expires_at FROM client_credentials c JOIN subscriptions s ON s.id = c.subscription_id WHERE c." + credentialColumn + " = ? AND s.status = 'active' AND s.expires_at > ? AND (s.quota_bytes IS NULL OR s.used_bytes < s.quota_bytes) LIMIT 1"
+        ).bind(credentialHash, new Date().toISOString()).first<Record<string, unknown>>();
         if (!row) throw new Error("VLESS_AUTH_OR_SUBSCRIPTION_INVALID");
 
         usage = {
@@ -300,7 +304,7 @@ export async function handleVlessWebSocket(request: Request, env: VlessEnv): Pro
         }
         stage = "prepare_tcp_writer";
         writer = upstream.writable.getWriter();
-        server.send(new Uint8Array([parsed.version, 0]));
+        if (protocol === "vless") server.send(new Uint8Array([parsed.version, 0]));
         initialized = true;
         if (handshakeTimer) { clearTimeout(handshakeTimer); handshakeTimer = undefined; }
 
@@ -338,7 +342,7 @@ export async function handleVlessWebSocket(request: Request, env: VlessEnv): Pro
         if ((uploaded - committedUpload) + (downloaded - committedDownload) >= RESERVATION_CHUNK_BYTES) await flushUsage(false);
       }
     }).catch(async (error) => {
-      console.error("ZERYNX_VLESS_SESSION_FAILURE", JSON.stringify({
+      console.error("ZERYNX_PROXY_SESSION_FAILURE", JSON.stringify({
         stage,
         message: error instanceof Error ? error.message : String(error),
         stack: error instanceof Error ? error.stack : undefined
@@ -356,4 +360,8 @@ export async function handleVlessWebSocket(request: Request, env: VlessEnv): Pro
   });
 
   return new Response(null, { status: 101, webSocket: client });
+}
+
+export async function handleTrojanWebSocket(request: Request, env: VlessEnv): Promise<Response> {
+  return handleVlessWebSocket(request, env, "trojan");
 }
