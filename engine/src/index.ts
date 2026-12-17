@@ -486,7 +486,9 @@ async function createSubscription(request: Request, env: Env, publicRequest = fa
   const requestedPlan=String(body.server_code??body.plan_code??"").trim().toUpperCase();
   const serverCode=({DE:"DE",GERMANY:"DE",GB:"GB",UK:"GB",US:"US",USA:"US","UNITED STATES":"US",TR:"TR",TURKEY:"TR",TURKIYE:"TR","TÜRKIYE":"TR","100GB":"DE","50GB":"GB","30GB":"US","15GB":"TR"} as Record<string,string>)[requestedPlan]||"";
   if(!serverCode)return json({ok:false,error:"INVALID_SERVER",allowed:["DE","GB","US","TR"]},400);
-  await probeNodes(env);
+  // Reuse the per-isolate radar refresh window instead of probing and writing every node on every issuance.
+  // This reduces D1 write pressure while preserving a fresh status window.
+  await ensureRadarFresh(env);
   const routeNode=await env.DB!.prepare("SELECT id, enabled, status, last_check_at FROM nodes WHERE id=? LIMIT 1").bind(serverCode).first<Record<string,unknown>>();
   if(!routeNode||Number(routeNode.enabled)!==1||routeNode.status!=="online") {
     return json({ok:false,error:"SERVER_UNAVAILABLE",server_code:serverCode,last_check_at:routeNode?.last_check_at||null},503);
@@ -768,6 +770,8 @@ async function handle(request: Request, env: Env): Promise<Response> {
   if (path === "/api/v1/vip/validate" && request.method === "POST") return validateVip(request,env);
   if (path === "/api/v1/vip/delete-all" && request.method === "POST") return deleteAllForIp(request,env);
   if (path === "/api/v1/configs/create" && request.method === "POST") {
+    const limited = await enforceRateLimit(request, env, "public-config-create", 5, 600);
+    if (limited) return limited;
     return createSubscription(request, env, true);
   }
   const feedMatch = path.match(/^\/api\/v1\/subscriptions\/([A-Za-z0-9_-]+)\/feed$/);
