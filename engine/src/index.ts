@@ -95,7 +95,7 @@ function dbUnavailable(env: Env): Response | null {
 async function health(env: Env): Promise<Response> {
   if (!env.DB) return json({ ok: false, status: "temporarily_unavailable" }, 503);
   try {
-    await env.DB.prepare("SELECT 1 AS ok").first();
+    await env.DB!.prepare("SELECT 1 AS ok").first();
     return json({ ok: true, status: "ready", timestamp: new Date().toISOString() });
   } catch (error) {
     console.error("ZERYNX_HEALTH_CHECK_FAILURE", error instanceof Error ? error.message : "unknown");
@@ -628,7 +628,7 @@ async function subscription(request: Request, env: Env, token: string): Promise<
   try {
     const tokenHash = await sha256(token);
     const row = await env.DB!.prepare(
-      "SELECT s.id, s.status, s.expires_at, s.quota_bytes, s.used_bytes, s.upload_bytes, s.download_bytes, s.last_usage_at, s.country_code, s.server_code, s.unlimited_expiry, n.name AS node_name, n.region AS node_region FROM subscriptions s LEFT JOIN nodes n ON n.id = s.node_id WHERE s.token_hash = ? LIMIT 1"
+      "SELECT s.id, s.status, s.expires_at, s.quota_bytes, s.used_bytes, s.upload_bytes, s.download_bytes, s.last_usage_at, s.country_code, s.server_code, s.unlimited_expiry FROM subscriptions s WHERE s.token_hash = ? LIMIT 1"
     ).bind(tokenHash).first<Record<string, unknown>>();
     if (!row) return json({ ok: false, error: "NOT_FOUND" }, 404);
     const expiryMs = Date.parse(String(row.expires_at));
