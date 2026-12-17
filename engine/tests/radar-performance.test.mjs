@@ -32,3 +32,7 @@ test("shared edge node endpoints follow the configured public gateway", () => {
   assert.match(source, /UPDATE nodes SET endpoint = \?, updated_at = \? WHERE id = \?/);
   assert.match(source, /group\.local[\s\S]*?local-edge-fast-path/);
 });
+
+test("local shared-edge checks never publish synthetic zero-millisecond latency", () => {
+  assert.match(source, /latency = group\.local \? null : Date\.now\(\) - started/);
+});
