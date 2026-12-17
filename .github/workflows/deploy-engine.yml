@@ -113,27 +113,36 @@ jobs:
           export CLOUDFLARE_ACCOUNT_ID="$CF_ACCOUNT_ID"
           npx wrangler d1 migrations apply DB --remote --config wrangler.toml
 
-      - name: Delete the broken legacy Worker before replacement deployment
+      - name: Preserve the existing Worker; repair in place only
         run: |
-          node --input-type=module <<'NODE'
-          const oldWorker = 'zerynx-config-engine-prod';
-          const response = await fetch('https://api.cloudflare.com/client/v4/accounts/' + process.env.CF_ACCOUNT_ID + '/workers/scripts/' + oldWorker, {
-            method: 'DELETE',
-            headers: { authorization: 'Bearer ' + process.env.CF_API_TOKEN }
-          });
-          const payload = await response.json().catch(() => ({}));
-          const notFound = response.status === 404 || (payload.errors || []).some(error => Number(error.code) === 10007);
-          console.log(JSON.stringify({ retired_worker: oldWorker, status: response.status, success: payload.success ?? notFound, errors: payload.errors || [] }));
-          if (!response.ok && !notFound) throw new Error('Could not retire the old Worker after replacement validation');
-          NODE
+          echo "No Worker deletion or recreation is permitted in the normal deployment path."
+          echo "The existing zerynx-config-engine-v2 script and its D1/KV bindings are retained."
 
-      - name: Deploy Config Engine Worker
+      - name: Deploy Config Engine Worker in place with bounded retries
         working-directory: engine
+        shell: bash
         run: |
+          set -euo pipefail
           export CLOUDFLARE_API_TOKEN="$CF_API_TOKEN"
           export CLOUDFLARE_ACCOUNT_ID="$CF_ACCOUNT_ID"
           echo "Wrangler entrypoint: $(grep '^main' wrangler.toml)"
-          npx wrangler deploy --config wrangler.toml
+          deployed=0
+          for attempt in 1 2 3; do
+            echo "In-place Worker repair/deploy attempt $attempt/3"
+            if npx wrangler deploy --config wrangler.toml; then
+              deployed=1
+              break
+            fi
+            if [ "$attempt" -lt 3 ]; then
+              wait_seconds=$((attempt * 15))
+              echo "Transient deployment failure; preserving current Worker and retrying in ${wait_seconds}s."
+              sleep "$wait_seconds"
+            fi
+          done
+          if [ "$deployed" -ne 1 ]; then
+            echo "::error::In-place repair failed after three attempts. Existing Worker was NOT deleted or recreated."
+            exit 1
+          fi
 
       - name: Enable production Worker workers.dev route
         run: |
