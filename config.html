@@ -18,11 +18,11 @@
 .engine-state{display:inline-flex;align-items:center;gap:9px;color:var(--muted);font-size:.86rem}.dot{width:9px;height:9px;border-radius:50%;background:var(--green);box-shadow:0 0 13px var(--green)}.dot.off{background:var(--red);box-shadow:0 0 13px var(--red)}
 .section-shell{border:1px solid var(--line);border-radius:22px;background:linear-gradient(145deg,#14213aee,#0c1425f2);padding:24px;margin-bottom:20px;box-shadow:0 18px 55px #0002}
 .section-title{font-size:1.45rem;font-weight:900;margin:0 0 5px}.section-sub{color:var(--muted);margin:0}
-.server-row{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px;padding:5px 0 14px;margin:18px 0 0}
+.server-row{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px;padding:5px 0 10px;margin:22px auto 0;max-width:1380px}
 .server-col{min-width:0;width:auto}
-.server-card{height:100%;min-height:330px;border:1px solid var(--line);border-radius:20px;padding:18px;background:linear-gradient(160deg,#192740,#10192b);display:flex;flex-direction:column;transition:border-color .2s,transform .2s,box-shadow .2s}
-.server-card:hover{border-color:#6de0ed88;transform:translateY(-3px);box-shadow:0 15px 34px #0003}.country-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px}.flag{font-size:2.2rem;line-height:1}.server-icon{width:44px;height:44px;border-radius:14px;display:grid;place-items:center;background:#6de0ed16;color:var(--cyan);font-size:1.35rem}
-.country-name{font-size:1.3rem;font-weight:900;margin:0 0 13px}.details{display:grid;gap:10px;margin-bottom:18px}.detail{display:flex;justify-content:space-between;align-items:center;gap:8px;border-bottom:1px solid #ffffff10;padding-bottom:7px;font-size:.88rem}.detail span{color:var(--muted)}.detail strong{font-weight:800;text-align:left}.availability{font-size:.78rem;color:var(--muted);margin-top:auto;margin-bottom:12px}.availability.ready{color:var(--green)}.availability.down{color:var(--red)}
+.server-card{position:relative;overflow:hidden;height:100%;min-height:350px;border:1px solid #354c70;border-radius:22px;padding:19px;background:radial-gradient(ellipse at 50% -10%,#4c75c52b,transparent 58%),linear-gradient(160deg,#192740,#10192b);display:flex;flex-direction:column;transition:border-color .2s,transform .2s,box-shadow .2s;box-shadow:0 12px 35px #0003}.server-card:before{content:'';position:absolute;inset:0 18% auto;height:1px;background:linear-gradient(90deg,transparent,var(--cyan),var(--violet),transparent);opacity:.8}
+.server-card:hover{border-color:#6de0ed88;transform:translateY(-3px);box-shadow:0 15px 34px #0003}.country-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:13px}.live-indicator{display:inline-flex;align-items:center;gap:7px;border:1px solid #62e2b644;background:#62e2b610;color:var(--green);padding:5px 10px;border-radius:99px;font-size:.7rem;font-weight:900;letter-spacing:1px}.live-indicator.off{border-color:#ff819955;background:#ff819910;color:var(--red)}.live-pulse{width:7px;height:7px;border-radius:50%;background:currentColor;box-shadow:0 0 0 0 currentColor;animation:livePulse 1.7s infinite}@keyframes livePulse{0%{box-shadow:0 0 0 0 #62e2b677}70%{box-shadow:0 0 0 7px #62e2b600}100%{box-shadow:0 0 0 0 #62e2b600}}.flag{font-size:2.2rem;line-height:1}.server-icon{width:44px;height:44px;border-radius:14px;display:grid;place-items:center;background:#6de0ed16;color:var(--cyan);font-size:1.35rem}
+.country-name{font-size:1.3rem;font-weight:900;margin:0 0 13px}.details{display:grid;gap:10px;margin-bottom:18px}.detail{display:flex;justify-content:space-between;align-items:center;gap:8px;border-bottom:1px solid #ffffff10;padding-bottom:7px;font-size:.88rem}.detail span{color:var(--muted)}.detail strong{font-weight:800;text-align:left}.availability{font-size:.78rem;color:var(--muted);margin-top:auto;margin-bottom:12px;display:flex;align-items:center;gap:7px}.account-block{margin:2px 0 15px;padding:11px 12px;border:1px solid #ffffff12;background:#07101f77;border-radius:13px}.account-meta{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:.78rem}.account-meta span{color:var(--muted)}.account-meta strong{font-variant-numeric:tabular-nums}.account-track{height:7px;border-radius:20px;background:#ffffff14;overflow:hidden;margin-top:9px}.account-track span{display:block;height:100%;border-radius:20px;background:linear-gradient(90deg,var(--cyan),var(--violet));box-shadow:0 0 12px #6de0ed66;transition:width .35s}.radar-status{max-width:1380px;margin:2px auto 22px;padding:13px 18px;border:1px solid #4b6a95;border-radius:15px;background:linear-gradient(100deg,#152b47,#102038);display:flex;justify-content:center;align-items:center;gap:22px;flex-wrap:wrap;text-align:center;box-shadow:0 10px 28px #0002}.radar-chip{display:inline-flex;align-items:center;gap:8px;color:#dceaff;font-size:.83rem}.radar-chip strong{color:var(--cyan);font-variant-numeric:tabular-nums}.radar-chip .bi{color:var(--cyan)}.radar-note{color:var(--muted);font-size:.72rem;width:100%;margin-top:-7px}.availability.ready{color:var(--green)}.availability.down{color:var(--red)}
 .build-btn{width:100%;min-height:50px;border:0;border-radius:12px;background:linear-gradient(105deg,#67ddea,#8d91ff 55%,#a17aff);color:#071020;font:inherit;font-weight:900;font-size:1rem;display:flex;align-items:center;justify-content:center;gap:9px;cursor:pointer}.build-btn:disabled{opacity:.42;cursor:not-allowed}
 .controls{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:18px}.field label{display:block;font-weight:800;margin-bottom:7px}.field input,.field select{width:100%;border:1px solid var(--line);border-radius:12px;background:#080f1e;color:var(--text);padding:12px 14px;font:inherit;min-height:50px}.vip-input{direction:ltr;text-align:left}.field-help{color:var(--muted);font-size:.78rem;margin-top:5px}.validate-btn{margin-top:8px;border:1px solid var(--line);background:#ffffff08;color:var(--text);border-radius:10px;padding:8px 14px;font:inherit;font-weight:800}
 .alert-box{display:none;margin-top:14px;border:1px solid #ff819955;background:#ff819914;color:#ffdce3;border-radius:12px;padding:12px}.alert-box.show{display:block}.result{display:none;margin-top:18px;border:1px solid #62e2b655;background:#0e2b2b88;border-radius:16px;padding:18px}.result.show{display:block}.suburl{direction:ltr;text-align:left;overflow-wrap:anywhere;background:#080f1e;border:1px solid var(--line);border-radius:11px;padding:12px;margin:8px 0;color:#d4efff}.copy-btn{border:0;border-radius:11px;background:linear-gradient(105deg,#67ddea,#a17aff);padding:10px 18px;color:#071020;font:inherit;font-weight:900}.footer{text-align:center;color:var(--muted);padding:25px 0;font-size:.82rem}
@@ -47,7 +47,7 @@
 <div><h2 class="section-title">انتخاب کشور</h2><p class="section-sub">کشور موردنظرت را انتخاب کن و کانفیگ رایگان بساز.</p></div>
 <button class="back" id="reload" type="button"><i class="bi bi-arrow-clockwise"></i> تازه‌سازی</button>
 </div>
-<div class="server-row" id="servers" aria-label="سرورها"></div>
+<div class="server-row" id="servers" aria-label="سرورها"></div>\n<div class="radar-status" id="radarStatus" role="status"><span class="radar-chip"><i class="bi bi-radar"></i><strong>رادار زنده</strong> در حال بررسی…</span></div>
 <div class="controls">
 <div class="field"><label for="vipCode">کد VIP (اختیاری)</label><input class="vip-input" id="vipCode" type="text" autocomplete="off" placeholder="کد VIP را وارد کن"><button class="validate-btn" id="validateVip" type="button">بررسی کد</button><div class="field-help" id="vipHint">برای فعال‌سازی مزایای کد، آن را بررسی کن.</div></div>
 <div class="field"><label for="quota">حجم اشتراک</label><select id="quota" disabled><option value="100">۱۰۰ گیگابایت</option><option value="15">۱۵ گیگابایت</option><option value="30">۳۰ گیگابایت</option><option value="50">۵۰ گیگابایت</option><option value="500">۵۰۰ گیگابایت</option></select><div class="field-help" id="quotaHint">حجم و انقضا مطابق طرح سرور انتخابی است.</div></div>
@@ -61,9 +61,9 @@
 (function(){
 "use strict";
 const API="https://zerynx-config-engine-v2.zerynxitc-edge-20261217.workers.dev", $=id=>document.getElementById(id);
-const countryInfo={DE:{name:"آلمان",flag:"🇩🇪"},GB:{name:"انگلستان",flag:"🇬🇧"},US:{name:"آمریکا",flag:"🇺🇸"},TR:{name:"ترکیه",flag:"🇹🇷"}};
+const countryInfo={DE:{name:"سرور آلمان",flag:"🇩🇪"},GB:{name:"سرور انگلیس",flag:"🇬🇧"},US:{name:"سرور آمریکا",flag:"🇺🇸"},TR:{name:"سرور ترکیه",flag:"🇹🇷"}};
 const fallback=[{server_code:"DE",name:"مسیر ۰۱",route_id:"route-de",route_path_prefix:"de",quota_gb:500,validity_days:7,protocol:"VLESS",availability:"unconfigured",issuance_enabled:false},{server_code:"GB",name:"مسیر ۰۲",route_id:"route-gb",route_path_prefix:"gb",quota_gb:50,validity_days:7,protocol:"VLESS",availability:"unconfigured",issuance_enabled:false},{server_code:"US",name:"مسیر ۰۳",route_id:"route-us",route_path_prefix:"us",quota_gb:30,validity_days:7,protocol:"VLESS",availability:"unconfigured",issuance_enabled:false},{server_code:"TR",name:"مسیر ۰۴",route_id:"route-tr",route_path_prefix:"tr",quota_gb:15,validity_days:7,protocol:"VLESS",availability:"unconfigured",issuance_enabled:false}];
-let plans=fallback,apiOnline=false,isLoading=true,vipType="",vipCheckedCode="";
+let plans=fallback,apiOnline=false,isLoading=true,vipType="",vipCheckedCode="",pingMs=null;
 function status(ok,message){apiOnline=ok;$("healthDot").className=ok?"dot":"dot off";$("healthText").textContent=message;}
 function showError(message){$("errorBox").textContent=message;$("errorBox").classList.add("show");}
 function clearError(){$("errorBox").textContent="";$("errorBox").classList.remove("show");}
@@ -72,33 +72,58 @@ function quotaText(p){if(vipType==="unlimited")return "نامحدود";if(vipTyp
 function render(){
  $("servers").setAttribute("aria-busy",String(isLoading));
  $("servers").innerHTML=plans.map(p=>{
-  const code=p.server_code,country=countryInfo[code]||{name:p.name||"کشور",flag:"🌐"},ready=apiOnline&&p.availability==="available"&&p.issuance_enabled===true;
-  const label=p.availability==="unconfigured"?"زیرساخت این مسیر ثبت نشده":p.availability==="unavailable"?"در دسترس نیست":p.availability==="capacity_reached"?"ظرفیت تکمیل است":ready?"مسیر آماده است":"وضعیت نامشخص";
+  const code=p.server_code,country=countryInfo[code]||{name:p.name||"سرور",flag:"🌐"},ready=apiOnline&&p.availability==="available"&&p.issuance_enabled===true;
+  const label=p.availability==="unconfigured"?"زیرساخت ثبت نشده":p.availability==="unavailable"?"در دسترس نیست":p.availability==="capacity_reached"?"ظرفیت تکمیل است":ready?"آماده اتصال":"وضعیت نامشخص";
   const stateClass=ready?"ready":isLoading?"":"down";
-  const stateMarkup=isLoading?'<span class="spinner-border spinner-border-sm ms-1" role="status" aria-hidden="true"></span> در حال بررسی وضعیت مسیر…':label;
+  const active=Math.max(0,Number(p.active_accounts||0)),capacity=Math.max(1,Number(p.capacity||1)),percent=Math.min(100,Math.round(active/capacity*100));
+  const live=ready?'<span class="live-indicator"><i class="live-pulse"></i> LIVE</span>':'<span class="live-indicator off"><i class="live-pulse"></i> '+(isLoading?'CHECKING':'OFFLINE')+'</span>';
+  const stateMarkup=isLoading?'<span class="spinner-border spinner-border-sm" role="status" aria-hidden="true"></span> در حال بررسی وضعیت…':label;
   return '<div class="server-col"><article class="server-card">'+
-   '<div class="country-head"><span class="flag" aria-label="'+country.name+'">'+country.flag+'</span><span class="server-icon"><i class="bi bi-signpost-split"></i></span></div>'+
+   '<div class="country-head">'+live+'<span class="flag" aria-label="'+country.name+'">'+country.flag+'</span></div>'+
    '<h3 class="country-name">'+country.name+'</h3>'+
    '<div class="details">'+
-    '<div class="detail"><span>پروتکل</span><strong>'+(p.protocol||"VLESS")+'</strong></div>'+
+    '<div class="detail"><span>پروتکل فعال</span><strong>'+(p.protocol||"VLESS")+'</strong></div>'+
     '<div class="detail"><span>حجم طرح</span><strong>'+quotaText(p)+'</strong></div>'+
     '<div class="detail"><span>اعتبار</span><strong>'+expiryText(p)+'</strong></div>'+
-    (p.latency_ms!==null&&p.latency_ms!==undefined?'<div class="detail"><span>زمان پاسخ</span><strong>'+Number(p.latency_ms)+' ms</strong></div>':'')+
+    '<div class="detail"><span>پینگ لبه</span><strong>'+(pingMs===null?'—':pingMs+' ms')+'</strong></div>'+
    '</div>'+
+   '<div class="account-block"><div class="account-meta"><span>ظرفیت اکانت</span><strong>'+active.toLocaleString("fa-IR")+' از '+capacity.toLocaleString("fa-IR")+'</strong></div><div class="account-track" role="progressbar" aria-valuenow="'+active+'" aria-valuemin="0" aria-valuemax="'+capacity+'"><span style="width:'+percent+'%"></span></div></div>'+
    '<div class="availability '+stateClass+'">'+stateMarkup+'</div>'+
    '<button class="build-btn" type="button" data-build="'+code+'" '+(!ready?"disabled":"")+'><i class="bi bi-lightning-charge-fill"></i> ساخت کانفیگ رایگان</button>'+
   '</article></div>';
  }).join("");
  $("servers").querySelectorAll("[data-build]").forEach(b=>b.addEventListener("click",()=>generate(b.dataset.build,b)));
+ const online=plans.filter(p=>p.availability==="available"&&p.issuance_enabled===true).length;
+ $("radarStatus").innerHTML='<span class="radar-chip"><i class="bi bi-broadcast-pin"></i><strong>'+(apiOnline?'موتور آنلاین':'موتور قطع')+'</strong></span>'+
+  '<span class="radar-chip"><i class="bi bi-hdd-network"></i>'+online+' از '+plans.length+' سرور آماده</span>'+
+  '<span class="radar-chip"><i class="bi bi-speedometer2"></i>پینگ لبه: <strong>'+(pingMs===null?'—':pingMs+' ms')+'</strong></span>'+
+  '<span class="radar-chip"><i class="bi bi-clock-history"></i>'+new Date().toLocaleTimeString("fa-IR")+'</span>'+
+  '<div class="radar-note">پینگ، زمان رفت‌وبرگشت مرورگر تا نزدیک‌ترین نقطهٔ Cloudflare است؛ خروجی جغرافیایی مستقل هر کشور را اندازه‌گیری نمی‌کند.</div>';
+}
+async function measureEdgePing(){
+ const samples=[];
+ for(let i=0;i<3;i++){
+  const started=performance.now();
+  const response=await fetch(API+"/__ping?ts="+Date.now()+"-"+i,{cache:"no-store",signal:AbortSignal.timeout(6000)});
+  if(!response.ok)throw new Error("EDGE_PING_FAILED");
+  await response.json();
+  samples.push(Math.round(performance.now()-started));
+ }
+ samples.sort((a,b)=>a-b);
+ return samples[1];
 }
 async function load(){
  isLoading=true;clearError();render();$("reload").disabled=true;
  try{
-  const [hr,cr]=await Promise.all([fetch(API+"/api/v1/health",{cache:"no-store"}),fetch(API+"/api/v1/capacity",{cache:"no-store"})]);
+  const [hr,cr,measuredPing]=await Promise.all([
+   fetch(API+"/api/v1/health",{cache:"no-store",signal:AbortSignal.timeout(8000)}),
+   fetch(API+"/api/v1/capacity",{cache:"no-store",signal:AbortSignal.timeout(10000)}),
+   measureEdgePing()
+  ]);
   if(!hr.ok||!cr.ok)throw new Error("ENGINE_UNAVAILABLE");
   const h=await hr.json(),c=await cr.json();if(!h.ok||!c.ok)throw new Error("ENGINE_UNAVAILABLE");
-  plans=c.plans||fallback;status(true,"موتور متصل است؛ وضعیت مسیرها از API بررسی شد");isLoading=false;render();
- }catch(e){plans=fallback.map(p=>({...p,availability:"unavailable",issuance_enabled:false}));status(false,"موتور یا API بررسی مسیرها در دسترس نیست");isLoading=false;render();showError("ارتباط با موتور برقرار نشد؛ همهٔ مسیرها تا دریافت پاسخ واقعی غیرفعال هستند.");}
+  plans=c.plans||fallback;pingMs=measuredPing;status(true,"موتور متصل است؛ رادار زنده فعال است");isLoading=false;render();
+ }catch(e){plans=fallback.map(p=>({...p,availability:"unavailable",issuance_enabled:false}));pingMs=null;status(false,"موتور یا رادار در دسترس نیست");isLoading=false;render();showError("ارتباط با موتور برقرار نشد؛ همهٔ سرورها تا دریافت پاسخ واقعی غیرفعال هستند.");}
  finally{$("reload").disabled=false;}
 }
 async function validateVip(){
@@ -111,7 +136,7 @@ async function validateVip(){
   vipType=d.type;vipCheckedCode=code;
   if(vipType==="unlimited"){$("quota").disabled=true;$("vipHint").textContent="کد تأیید شد؛ حجم و انقضا نامحدود است.";$("quotaHint").textContent="اشتراک بدون محدودیت حجم و زمان.";}
   else if(vipType==="expiry_only"){$("quota").disabled=false;$("quota").value="100";$("vipHint").textContent="کد تأیید شد؛ انقضا نامحدود است. حجم را انتخاب کن.";$("quotaHint").textContent="حجم انتخابی با انقضای نامحدود اعمال می‌شود.";}
-  else throw new Error("نوع کد پشتیبانی نمی‌شود.");
+  else if(vipType==="delete_all"){vipCheckedCode=code;$("quota").disabled=true;$("vipHint").textContent="این عبارت کد ساخت اشتراک نیست؛ عملیات حذف اشتراک جداگانه و مخرب است.";throw new Error("عبارت DELETE ALL برای ساخت کانفیگ قابل استفاده نیست.");}\n  else throw new Error("نوع کد VIP پشتیبانی نمی‌شود.");
   render();return true;
  }catch(e){vipType="";vipCheckedCode="";$("quota").disabled=true;$("vipHint").textContent="کد تأیید نشد.";render();showError(e.message||"خطا در بررسی کد.");return false;}
  finally{$("validateVip").disabled=false;}
