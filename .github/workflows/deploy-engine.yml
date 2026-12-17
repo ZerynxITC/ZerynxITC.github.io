@@ -160,6 +160,27 @@ jobs:
             printf '%s' "$WORKER_USAGE_INGEST_TOKEN" | npx wrangler secret put USAGE_INGEST_TOKEN --config wrangler.toml
           fi
 
+      - name: Capture Worker runtime exception details
+        continue-on-error: true
+        run: |
+          export CLOUDFLARE_API_TOKEN="$CF_API_TOKEN"
+          export CLOUDFLARE_ACCOUNT_ID="$CF_ACCOUNT_ID"
+          (timeout 18s npx wrangler tail zerynx-config-engine --config wrangler.toml --format pretty > /tmp/zerynx-worker-tail.log 2>&1) &
+          TAIL_PID=$!
+          sleep 3
+          curl -sS -A 'ZERYNX-Deployment-Smoke/1.0 (+https://github.com/ZerynxITC/ZerynxITC.github.io)' "$WORKER_BASE_URL/__boot?tail_probe=1" >/tmp/zerynx-boot-response.txt || true
+          curl -sS -A 'ZERYNX-Deployment-Smoke/1.0 (+https://github.com/ZerynxITC/ZerynxITC.github.io)' "$WORKER_BASE_URL/api/v1/health?tail_probe=1" >/tmp/zerynx-health-response.txt || true
+          sleep 3
+          kill "$TAIL_PID" 2>/dev/null || true
+          echo '--- Worker tail ---'
+          cat /tmp/zerynx-worker-tail.log 2>/dev/null || true
+          echo '--- Boot response ---'
+          head -c 1200 /tmp/zerynx-boot-response.txt 2>/dev/null || true
+          echo
+          echo '--- Health response ---'
+          head -c 1200 /tmp/zerynx-health-response.txt 2>/dev/null || true
+          echo
+
       - name: Verify Worker health and capacity
         run: |
           node --input-type=module <<'NODE'
