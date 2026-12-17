@@ -99,6 +99,7 @@ jobs:
         run: node scripts/provision-cloudflare.mjs
 
       - name: Apply fresh D1 migrations
+        if: false
         working-directory: engine
         run: |
           export CLOUDFLARE_API_TOKEN="$CF_API_TOKEN"
