@@ -5,7 +5,7 @@ import { readFile } from "node:fs/promises";
 const source = await readFile(new URL("../src/index.ts", import.meta.url), "utf8");
 
 test("Radar caches liveness refreshes to avoid probing on every capacity request", () => {
-  assert.match(source, /const RADAR_CACHE_MS = 15_000/);
+  assert.match(source, /const RADAR_CACHE_MS = 30_000/);
   assert.match(source, /async function ensureRadarFresh\(env: Env\)/);
   const capacityStart = source.indexOf("async function capacity(env: Env)");
   const capacityEnd = source.indexOf("async function adminOverview", capacityStart);
