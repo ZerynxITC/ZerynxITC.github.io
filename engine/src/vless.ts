@@ -304,7 +304,7 @@ export async function handleVlessWebSocket(request: Request, env: VlessEnv, prot
         }
         stage = "prepare_tcp_writer";
         writer = upstream.writable.getWriter();
-        if (protocol === "vless") if (protocol === "vless") server.send(new Uint8Array([(parsed as ReturnType<typeof parseVlessRequest>).version, 0]));
+        if (protocol === "vless") server.send(new Uint8Array([(parsed as ReturnType<typeof parseVlessRequest>).version, 0]));
         initialized = true;
         if (handshakeTimer) { clearTimeout(handshakeTimer); handshakeTimer = undefined; }
 
