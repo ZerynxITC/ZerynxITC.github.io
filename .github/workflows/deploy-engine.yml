@@ -250,6 +250,8 @@ jobs:
         continue-on-error: true
         working-directory: engine
         run: |
+          export CLOUDFLARE_API_TOKEN="$CF_API_TOKEN"
+          export CLOUDFLARE_ACCOUNT_ID="$CF_ACCOUNT_ID"
           (timeout -k 2 18s npx wrangler tail zerynx-config-engine --format json --status error > /tmp/zerynx-worker-tail.json 2>&1) &
           TAIL_PID=$!
           sleep 6
