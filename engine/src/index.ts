@@ -17,6 +17,20 @@ interface Env {
 
 const JSON_HEADERS = { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" };
 const MAX_BODY_BYTES = 16_384;
+const SERVER_PLANS = [
+  { server_code: "DE", name: "سرور آلمان", quota_gb: 500, capacity: 5, route_id: "route-de", route_path_prefix: "de", protocol: "VLESS", transport: "WebSocket + TLS", profile_count: 8, validity_days: 7 },
+  { server_code: "GB", name: "سرور انگلیس", quota_gb: 50, capacity: 5, route_id: "route-gb", route_path_prefix: "gb", protocol: "VLESS", transport: "WebSocket + TLS", profile_count: 8, validity_days: 7 },
+  { server_code: "US", name: "سرور آمریکا", quota_gb: 30, capacity: 10, route_id: "route-us", route_path_prefix: "us", protocol: "VLESS", transport: "WebSocket + TLS", profile_count: 8, validity_days: 7 },
+  { server_code: "TR", name: "سرور ترکیه", quota_gb: 15, capacity: 20, route_id: "route-tr", route_path_prefix: "tr", protocol: "VLESS", transport: "WebSocket + TLS", profile_count: 8, validity_days: 7 }
+] as const;
+export function getServerPlanLimits() {
+  return SERVER_PLANS.map(({ server_code, capacity }) => ({ server_code, capacity }));
+}
+export function resolveVipTypeFromDigest(digest: string): "unlimited" | "expiry_only" | null {
+  if (digest === "a1a90343c964f4c58555d5ea78cf5e863d27e989646af0ce5b797904a2c2e8f9") return "unlimited";
+  if (digest === "1f6a138f8629fe94feff829a4f3037c850b0260b2dbc13262816bf37926caf9e") return "expiry_only";
+  return null;
+}
 
 function json(data: unknown, status = 200, extra: Record<string, string> = {}): Response {
   return new Response(JSON.stringify(data), { status, headers: { ...JSON_HEADERS, ...extra } });
@@ -192,10 +206,10 @@ async function probeNodes(env: Env): Promise<void> {
   await Promise.all(writes);
 
   const configuredTimeout = Number(env.RADAR_TIMEOUT_MS || 3000);
-  const timeoutMs = Math.max(1000, Math.min(5000, Number.isFinite(configuredTimeout) ? Math.floor(configuredTimeout) : 3000));
+  const timeoutMs = Math.max(500, Math.min(2500, Number.isFinite(configuredTimeout) ? Math.floor(configuredTimeout) : 1200));
   const targets = [...groups.values()];
-  for (let offset = 0; offset < targets.length; offset += 5) {
-    await Promise.all(targets.slice(offset, offset + 5).map(async (group) => {
+  for (let offset = 0; offset < targets.length; offset += 10) {
+    await Promise.all(targets.slice(offset, offset + 10).map(async (group) => {
       const checkedAt = new Date().toISOString();
       let status = "offline";
       let latency: number | null = null;
@@ -204,7 +218,7 @@ async function probeNodes(env: Env): Promise<void> {
         const started = Date.now();
         // Avoid a public self-fetch to the same Pages/Worker gateway.
         const response = group.local
-          ? await health(env)
+          ? json({ ok: true, probe: "local-edge-fast-path" })
           : await fetch(group.target.toString(), {
               method: "GET",
               headers: { "accept": "application/json" },
@@ -225,7 +239,7 @@ async function probeNodes(env: Env): Promise<void> {
   }
 }
 
-const RADAR_CACHE_MS = 15_000;
+const RADAR_CACHE_MS = 30_000;
 let radarFreshUntil = 0;
 let radarRefreshPromise: Promise<void> | null = null;
 
@@ -275,12 +289,7 @@ async function capacity(env: Env): Promise<Response> {
     ).all<Record<string, unknown>>();
     const counts = new Map((countsResult.results||[]).map(r=>[r.server_code,Number(r.active_accounts||0)]));
     const nodes = new Map((nodeResult.results||[]).map(n=>[String(n.id),n]));
-    const definitions = [
-      {server_code:"DE",name:"مسیر ۰۱",quota_gb:500,capacity:2,route_id:"route-de",route_path_prefix:"de",protocol:"VLESS",transport:"WebSocket + TLS",profile_count:8,validity_days:7},
-      {server_code:"GB",name:"مسیر ۰۲",quota_gb:50,capacity:5,route_id:"route-gb",route_path_prefix:"gb",protocol:"VLESS",transport:"WebSocket + TLS",profile_count:8,validity_days:7},
-      {server_code:"US",name:"مسیر ۰۳",quota_gb:30,capacity:10,route_id:"route-us",route_path_prefix:"us",protocol:"VLESS",transport:"WebSocket + TLS",profile_count:8,validity_days:7},
-      {server_code:"TR",name:"مسیر ۰۴",quota_gb:15,capacity:20,route_id:"route-tr",route_path_prefix:"tr",protocol:"VLESS",transport:"WebSocket + TLS",profile_count:8,validity_days:7}
-    ];
+    const definitions = SERVER_PLANS;
     const plans = definitions.map(p=>{
       const active_accounts=counts.get(p.server_code)||0;
       const node=nodes.get(p.server_code);
@@ -497,8 +506,9 @@ async function createSubscription(request: Request, env: Env, publicRequest = fa
   const vipCode=typeof body.vip_code==="string"?body.vip_code.trim():"";
   if(vipCode.length>128)return json({ok:false,error:"INVALID_VIP_CODE"},400);
   const vipDigest=await sha256(vipCode);
-  const vipUnlimited=vipDigest==="a1a90343c964f4c58555d5ea78cf5e863d27e989646af0ce5b797904a2c2e8f9";
-  const vipNoExpiry=vipUnlimited||vipDigest==="1f6a138f8629fe94feff829a4f3037c850b0260b2dbc13262816bf37926caf9e";
+  const vipType=resolveVipTypeFromDigest(vipDigest);
+  const vipUnlimited=vipType==="unlimited";
+  const vipNoExpiry=vipType!==null;
   if(vipCode&&!vipNoExpiry)return json({ok:false,error:"INVALID_VIP_CODE"},400);
   const rawQuota = body.quota_gb ?? body.plan_gb ?? (/^(\d{1,4})GB$/i.exec(String(body.plan_code || ""))?.[1] ?? null);
   const selectedQuotaGb = rawQuota === null ? basePlan.quotaGb : Number(rawQuota);
@@ -787,6 +797,9 @@ export default {
       const url = new URL(request.url);
       const normalizedPath = url.pathname.replace(/\/+$/, "") || "/";
       console.log("ZERYNX_FETCH_ENTRY", request.method, normalizedPath);
+      if (normalizedPath === "/__ping" && request.method === "GET") {
+        return json({ ok: true, probe: "edge-rtt", colo: (request as Request & { cf?: { colo?: string } }).cf?.colo || null, timestamp: Date.now() }, 200, corsHeaders(request, env));
+      }
       if (normalizedPath === "/__boot") return json({ ok: true, boot: "entrypoint", app: "ZERYNX Config Engine" });
       if ((normalizedPath === "/panel" || normalizedPath === "/panel/") && request.method === "GET") {
         const { EMBEDDED_PANEL_HTML } = await import("./embedded-panel-assets");
