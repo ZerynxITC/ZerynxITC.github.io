@@ -124,7 +124,7 @@ jobs:
       - name: Enable production Worker workers.dev route
         run: |
           node --input-type=module <<'NODE'
-          const worker = 'zerynx-runtime-sanity';
+          const worker = 'zerynx-config-engine-prod';
           const response = await fetch('https://api.cloudflare.com/client/v4/accounts/' + process.env.CF_ACCOUNT_ID + '/workers/scripts/' + worker + '/subdomain', {
             method: 'POST',
             headers: { authorization: 'Bearer ' + process.env.CF_API_TOKEN, 'content-type': 'application/json' },
@@ -134,7 +134,7 @@ jobs:
           console.log(JSON.stringify({ worker, status: response.status, success: payload.success ?? false, result: payload.result, errors: payload.errors || [] }));
           if (!response.ok || !payload.success || payload.result?.enabled !== true) throw new Error('Could not enable the production workers.dev route');
           NODE
-          echo "WORKER_BASE_URL=https://zerynx-runtime-sanity.${CF_WORKERS_SUBDOMAIN}.workers.dev" >> "$GITHUB_ENV"
+          echo "WORKER_BASE_URL=https://zerynx-config-engine-prod.${CF_WORKERS_SUBDOMAIN}.workers.dev" >> "$GITHUB_ENV"
 
       - name: Capture Worker runtime exceptions
         continue-on-error: true
@@ -146,7 +146,7 @@ jobs:
         run: |
           set +e
           LOG_FILE="$RUNNER_TEMP/zerynx-worker-tail.log"
-          timeout 15s npx wrangler tail zerynx-runtime-sanity --format json --sampling-rate 0.99 > "$LOG_FILE" 2>&1 &
+          timeout 15s npx wrangler tail zerynx-config-engine-prod --format json --sampling-rate 0.99 > "$LOG_FILE" 2>&1 &
           TAIL_PID=$!
           sleep 4
           curl -sS --max-time 7 "$WORKER_BASE_URL/__boot?tail_probe=$(date +%s)" -o "$RUNNER_TEMP/zerynx-boot-probe.txt"
@@ -176,7 +176,7 @@ jobs:
                 datasets: [],
                 filterCombination: 'and',
                 filters: [
-                  { key: '$metadata.service', operation: 'eq', type: 'string', value: 'zerynx-runtime-sanity' }
+                  { key: '$metadata.service', operation: 'eq', type: 'string', value: 'zerynx-config-engine-prod' }
                 ]
               }
             })
