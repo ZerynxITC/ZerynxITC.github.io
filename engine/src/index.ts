@@ -187,10 +187,11 @@ async function radar(env: Env): Promise<Response> {
   const db = dbUnavailable(env);
   if (db) return db;
   try {
+    await probeNodes(env);
     const result = await env.DB!.prepare(
-      "SELECT id, name, region, enabled, status, last_check_at, last_latency_ms FROM nodes ORDER BY name LIMIT 40"
+      "SELECT id, name, region, enabled, status, last_check_at, last_latency_ms, last_error FROM nodes ORDER BY name LIMIT 40"
     ).all<Record<string, unknown>>();
-    return json({ ok: true, checked_at: new Date().toISOString(), total: result.results?.length || 0, probe_mode: "stored_status_only", automatic_probe: false, nodes: result.results || [] });
+    return json({ ok: true, checked_at: new Date().toISOString(), total: result.results?.length || 0, probe_mode: "live_http_health_check", automatic_probe: true, nodes: result.results || [] });
   } catch {
     return json({ ok: false, error: "RADAR_QUERY_FAILED" }, 503);
   }
@@ -199,16 +200,36 @@ async function radar(env: Env): Promise<Response> {
 async function capacity(env: Env): Promise<Response> {
   const db = dbUnavailable(env); if (db) return db;
   try {
+    await probeNodes(env);
     const now = new Date().toISOString();
-    const result = await env.DB!.prepare("SELECT server_code, COUNT(*) AS active_accounts FROM subscriptions WHERE status = 'active' AND expires_at > ? AND (quota_bytes IS NULL OR used_bytes < quota_bytes) GROUP BY server_code").bind(now).all<{server_code:string;active_accounts:number}>();
-    const counts = new Map((result.results||[]).map(r=>[r.server_code,Number(r.active_accounts||0)]));
-    const plans = [
-      {server_code:"DE",country_code:"DE",name:"Germany profile",quota_gb:500,capacity:2,protocol:"VLESS",transport:"WebSocket + TLS",profile_count:8,validity_days:7,egress:"Cloudflare shared edge"},
-      {server_code:"GB",country_code:"GB",name:"United Kingdom profile",quota_gb:50,capacity:5,protocol:"VLESS",transport:"WebSocket + TLS",profile_count:8,validity_days:7,egress:"Cloudflare shared edge"},
-      {server_code:"US",country_code:"US",name:"United States profile",quota_gb:30,capacity:10,protocol:"VLESS",transport:"WebSocket + TLS",profile_count:8,validity_days:7,egress:"Cloudflare shared edge"},
-      {server_code:"TR",country_code:"TR",name:"Türkiye profile",quota_gb:15,capacity:20,protocol:"VLESS",transport:"WebSocket + TLS",profile_count:8,validity_days:7,egress:"Cloudflare shared edge"}
-    ].map(p=>{const active_accounts=counts.get(p.server_code)||0;return {...p,active_accounts,display_accounts:active_accounts,issuance_enabled:active_accounts<p.capacity,availability:active_accounts<p.capacity?"available":"capacity_reached"};});
-    return json({ok:true,checked_at:now,quota_options_gb:[15,30,50,100,500],routing:{mode:"shared_worker_edge",country_specific_nodes:false},plans});
+    const countsResult = await env.DB!.prepare(
+      "SELECT server_code, COUNT(*) AS active_accounts FROM subscriptions WHERE status = 'active' AND expires_at > ? AND (quota_bytes IS NULL OR used_bytes < quota_bytes) GROUP BY server_code"
+    ).bind(now).all<{server_code:string;active_accounts:number}>();
+    const nodeResult = await env.DB!.prepare(
+      "SELECT id, enabled, status, last_check_at, last_latency_ms, last_error FROM nodes WHERE id IN ('DE','GB','US','TR')"
+    ).all<Record<string, unknown>>();
+    const counts = new Map((countsResult.results||[]).map(r=>[r.server_code,Number(r.active_accounts||0)]));
+    const nodes = new Map((nodeResult.results||[]).map(n=>[String(n.id),n]));
+    const definitions = [
+      {server_code:"DE",name:"مسیر ۰۱",quota_gb:500,capacity:2,route_id:"route-de",route_path_prefix:"de",protocol:"VLESS",transport:"WebSocket + TLS",profile_count:8,validity_days:7},
+      {server_code:"GB",name:"مسیر ۰۲",quota_gb:50,capacity:5,route_id:"route-gb",route_path_prefix:"gb",protocol:"VLESS",transport:"WebSocket + TLS",profile_count:8,validity_days:7},
+      {server_code:"US",name:"مسیر ۰۳",quota_gb:30,capacity:10,route_id:"route-us",route_path_prefix:"us",protocol:"VLESS",transport:"WebSocket + TLS",profile_count:8,validity_days:7},
+      {server_code:"TR",name:"مسیر ۰۴",quota_gb:15,capacity:20,route_id:"route-tr",route_path_prefix:"tr",protocol:"VLESS",transport:"WebSocket + TLS",profile_count:8,validity_days:7}
+    ];
+    const plans = definitions.map(p=>{
+      const active_accounts=counts.get(p.server_code)||0;
+      const node=nodes.get(p.server_code);
+      const configured=Boolean(node && Number(node.enabled)===1);
+      const online=configured && node?.status==="online";
+      const capacityAvailable=active_accounts<p.capacity;
+      const availability=online&&capacityAvailable?"available":!configured?"unconfigured":!online?"unavailable":"capacity_reached";
+      return {...p,active_accounts,display_accounts:active_accounts,node_configured:configured,node_status:node?.status||"unconfigured",
+        last_check_at:node?.last_check_at||null,latency_ms:node?.last_latency_ms===null||node?.last_latency_ms===undefined?null:Number(node.last_latency_ms),
+        last_error:node?.last_error||null,issuance_enabled:online&&capacityAvailable,availability};
+    });
+    return json({ok:true,checked_at:now,probe_mode:"live_http_health_check",quota_options_gb:[15,30,50,100,500],
+      routing:{mode:"distinct_path_ids_shared_cloudflare_worker_edge",country_specific_egress:false,physical_server_locations_verified:false},
+      plans});
   } catch { return json({ok:false,error:"CAPACITY_QUERY_FAILED"},503); }
 }
 
@@ -400,6 +421,11 @@ async function createSubscription(request: Request, env: Env, publicRequest = fa
   const requestedPlan=String(body.server_code??body.plan_code??"").trim().toUpperCase();
   const serverCode=({DE:"DE",GERMANY:"DE",GB:"GB",UK:"GB",US:"US",USA:"US","UNITED STATES":"US",TR:"TR",TURKEY:"TR",TURKIYE:"TR","TÜRKIYE":"TR","100GB":"DE","50GB":"GB","30GB":"US","15GB":"TR"} as Record<string,string>)[requestedPlan]||"";
   if(!serverCode)return json({ok:false,error:"INVALID_SERVER",allowed:["DE","GB","US","TR"]},400);
+  await probeNodes(env);
+  const routeNode=await env.DB!.prepare("SELECT id, enabled, status, last_check_at FROM nodes WHERE id=? LIMIT 1").bind(serverCode).first<Record<string,unknown>>();
+  if(!routeNode||Number(routeNode.enabled)!==1||routeNode.status!=="online") {
+    return json({ok:false,error:"SERVER_UNAVAILABLE",server_code:serverCode,last_check_at:routeNode?.last_check_at||null},503);
+  }
   const basePlan=({DE:{name:"Germany",quota:500*1024**3,quotaGb:500},GB:{name:"United Kingdom",quota:50*1024**3,quotaGb:50},US:{name:"United States",quota:30*1024**3,quotaGb:30},TR:{name:"Türkiye",quota:15*1024**3,quotaGb:15}} as const)[serverCode as "DE"|"GB"|"US"|"TR"];
   const vipCode=typeof body.vip_code==="string"?body.vip_code.trim():"";
   if(vipCode.length>128)return json({ok:false,error:"INVALID_VIP_CODE"},400);
@@ -444,7 +470,7 @@ async function createSubscription(request: Request, env: Env, publicRequest = fa
   const host=new URL(request.url).hostname,tag=({DE:"Germany",GB:"UK",US:"USA",TR:"Türkiye"} as const)[serverCode as "DE"|"GB"|"US"|"TR"];
   const { TRANSPORT_PROFILES } = await import("./transport-profiles");
   const { buildTransportConfigs } = await import("./config-generator");
-  const generatedConfigs=buildTransportConfigs(clientUuid,host,TRANSPORT_PROFILES,443);
+  const generatedConfigs=buildTransportConfigs(clientUuid,host,TRANSPORT_PROFILES,443,serverCode.toLowerCase());
   const configUris=generatedConfigs.map((item)=>item.uri);
   // country_code is a legacy column constrained by the original schema to DE/GB.
   // server_code is the authoritative field for all four current plans.

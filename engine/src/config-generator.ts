@@ -27,12 +27,15 @@ export function buildTransportConfigs(
   clientUuid: string,
   workerHost: string,
   profiles: readonly TransportProfile[],
-  port = 443
+  port = 443,
+  routeCode = "global"
 ): GeneratedConfig[] {
   const uuid = String(clientUuid || "").toLowerCase();
   if (!UUID_RE.test(uuid)) throw new TypeError("INVALID_CLIENT_UUID");
   const host = normalizeWorkerHost(workerHost);
   if (!Number.isInteger(port) || port < 1 || port > 65535) throw new TypeError("INVALID_CONFIG_PORT");
+  const normalizedRoute = String(routeCode || "global").trim().toLowerCase();
+  if (!/^(de|gb|us|tr|global)$/.test(normalizedRoute)) throw new TypeError("INVALID_ROUTE_CODE");
   if (!Array.isArray(profiles) || profiles.length < 1 || profiles.length > 8) throw new TypeError("INVALID_PROFILE_SET");
   const ids = new Set<string>();
   const output = profiles.map((profile) => {
@@ -42,7 +45,8 @@ export function buildTransportConfigs(
       throw new TypeError("INVALID_OR_DUPLICATE_PROFILE");
     }
     ids.add(id);
-    const innerPath = new URL("/api/v1/connect/" + id, "https://" + host);
+    const routeProfileId = normalizedRoute + "-" + id;
+    const innerPath = new URL("/api/v1/connect/" + routeProfileId, "https://" + host);
     const params = new URLSearchParams({
       encryption: "none",
       security: "tls",
@@ -55,8 +59,8 @@ export function buildTransportConfigs(
     });
     const name = label.replace(/[^A-Za-z0-9]+/g, "-").replace(/^-|-$/g, "");
     const uri = "vless://" + uuid + "@" + host + ":" + port + "?" + params.toString() + "#ZERYNX-" + name;
-    validateTransportConfig(uri, uuid, host, id, port);
-    return { profile_id: id, display_name: "ZERYNX · " + label, uri };
+    validateTransportConfig(uri, uuid, host, routeProfileId, port);
+    return { profile_id: routeProfileId, display_name: "ZERYNX · " + label, uri };
   });
   if (new Set(output.map((item) => item.uri)).size !== output.length) {
     throw new Error("DUPLICATE_GENERATED_CONFIG");

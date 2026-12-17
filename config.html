@@ -38,13 +38,13 @@
 <main class="container-fluid px-3 px-xl-4" style="max-width:1600px">
 <section class="page-head text-center">
 <div class="eyebrow">ZERYNX CONFIG CENTER</div>
-<h1>ساخت <span class="gradient">کانفیگ اختصاصی</span></h1>
-<p class="section-sub mb-3">سرور را انتخاب کن و کانفیگ اختصاصی‌ات را بساز.</p>
+<h1>ساخت <span class="gradient">کانفیگ رایگان</span></h1>
+<p class="section-sub mb-3">مسیر اتصال را انتخاب کن؛ وضعیت هر مسیر پیش از ساخت از API بررسی می‌شود.</p>
 <div class="engine-state justify-content-center"><span class="dot off" id="healthDot"></span><span id="healthText">در حال اتصال به موتور…</span></div>
 </section>
 <section class="section-shell">
 <div class="d-flex flex-wrap justify-content-between align-items-end gap-2">
-<div><h2 class="section-title">انتخاب سرور</h2><p class="section-sub">چهار موقعیت اتصال برای انتخاب تو</p></div>
+<div><h2 class="section-title">انتخاب مسیر اتصال</h2><p class="section-sub">چهار مسیر مستقل با شناسه و آدرس ارتباطی جداگانه</p></div>
 <button class="back" id="reload" type="button"><i class="bi bi-arrow-clockwise"></i> تازه‌سازی</button>
 </div>
 <div class="row g-3 flex-nowrap server-row" id="servers" aria-label="سرورها"></div>
@@ -61,40 +61,47 @@
 (function(){
 "use strict";
 const API="https://zerynx-config-engine.zerynxitc.workers.dev", $=id=>document.getElementById(id);
-const flags={DE:"🇩🇪",GB:"🇬🇧",US:"🇺🇸",TR:"🇹🇷"},names={DE:"آلمان",GB:"بریتانیا",US:"آمریکا",TR:"ترکیه"};
-const fallback=[{server_code:"DE",quota_gb:500,validity_days:7,protocol:"VLESS",availability:"unknown"},{server_code:"GB",quota_gb:50,validity_days:7,protocol:"VLESS",availability:"unknown"},{server_code:"US",quota_gb:30,validity_days:7,protocol:"VLESS",availability:"unknown"},{server_code:"TR",quota_gb:15,validity_days:7,protocol:"VLESS",availability:"unknown"}];
-let plans=fallback,apiOnline=false,vipType="",vipCheckedCode="";
+const routeNames={DE:"مسیر ۰۱",GB:"مسیر ۰۲",US:"مسیر ۰۳",TR:"مسیر ۰۴"},routeNumbers={DE:"01",GB:"02",US:"03",TR:"04"};
+const fallback=[{server_code:"DE",name:"مسیر ۰۱",route_id:"route-de",route_path_prefix:"de",quota_gb:500,validity_days:7,protocol:"VLESS",availability:"unconfigured",issuance_enabled:false},{server_code:"GB",name:"مسیر ۰۲",route_id:"route-gb",route_path_prefix:"gb",quota_gb:50,validity_days:7,protocol:"VLESS",availability:"unconfigured",issuance_enabled:false},{server_code:"US",name:"مسیر ۰۳",route_id:"route-us",route_path_prefix:"us",quota_gb:30,validity_days:7,protocol:"VLESS",availability:"unconfigured",issuance_enabled:false},{server_code:"TR",name:"مسیر ۰۴",route_id:"route-tr",route_path_prefix:"tr",quota_gb:15,validity_days:7,protocol:"VLESS",availability:"unconfigured",issuance_enabled:false}];
+let plans=fallback,apiOnline=false,isLoading=true,vipType="",vipCheckedCode="";
 function status(ok,message){apiOnline=ok;$("healthDot").className=ok?"dot":"dot off";$("healthText").textContent=message;}
 function showError(message){$("errorBox").textContent=message;$("errorBox").classList.add("show");}
 function clearError(){$("errorBox").textContent="";$("errorBox").classList.remove("show");}
 function expiryText(p){return vipType==="unlimited"||vipType==="expiry_only"?"نامحدود":(Number(p.validity_days||7)+" روز");}
 function quotaText(p){if(vipType==="unlimited")return "نامحدود";if(vipType==="expiry_only")return $("quota").value+" گیگابایت";return Number(p.quota_gb||0)+" گیگابایت";}
 function render(){
+ $("servers").setAttribute("aria-busy",String(isLoading));
  $("servers").innerHTML=plans.map(p=>{
-  const code=p.server_code,ready=apiOnline&&p.availability==="available";
+  const code=p.server_code,ready=apiOnline&&p.availability==="available"&&p.issuance_enabled===true;
+  const label=p.availability==="unconfigured"?"زیرساخت این مسیر ثبت نشده":p.availability==="unavailable"?"در دسترس نیست":p.availability==="capacity_reached"?"ظرفیت تکمیل است":ready?"مسیر آماده است":"وضعیت نامشخص";
+  const stateClass=ready?"ready":isLoading?"":"down";
+  const stateMarkup=isLoading?'<span class="spinner-border spinner-border-sm ms-1" role="status" aria-hidden="true"></span> در حال بررسی وضعیت مسیر…':label;
+  const routePath="/api/v1/connect/"+(p.route_path_prefix||String(code).toLowerCase())+"-…";
   return '<div class="col-3 server-col"><article class="server-card">'+
-   '<div class="country-head"><span class="flag">'+(flags[code]||"🌐")+'</span><span class="server-icon"><i class="bi bi-globe2"></i></span></div>'+
-   '<h3 class="country-name">'+(names[code]||p.name||code)+'</h3>'+
+   '<div class="country-head"><span class="flag" style="font-size:1.15rem;font-weight:900;color:var(--cyan);letter-spacing:1px">ZR-'+(routeNumbers[code]||"00")+'</span><span class="server-icon"><i class="bi bi-signpost-split"></i></span></div>'+
+   '<h3 class="country-name">'+(routeNames[code]||p.name||"مسیر اتصال")+'</h3>'+
    '<div class="details">'+
-    '<div class="detail"><span>سرور</span><strong>'+(names[code]||code)+'</strong></div>'+
+    '<div class="detail"><span>شناسه مسیر</span><strong>'+(p.route_id||"route-"+String(code).toLowerCase())+'</strong></div>'+
     '<div class="detail"><span>پروتکل</span><strong>'+(p.protocol||"VLESS")+'</strong></div>'+
-    '<div class="detail"><span>حجم</span><strong>'+quotaText(p)+'</strong></div>'+
-    '<div class="detail"><span>انقضا</span><strong>'+expiryText(p)+'</strong></div>'+
+    '<div class="detail"><span>مسیر ارتباطی</span><strong dir="ltr">'+routePath+'</strong></div>'+
+    '<div class="detail"><span>حجم طرح</span><strong>'+quotaText(p)+'</strong></div>'+
+    '<div class="detail"><span>اعتبار</span><strong>'+expiryText(p)+'</strong></div>'+
+    (p.latency_ms!==null&&p.latency_ms!==undefined?'<div class="detail"><span>زمان پاسخ</span><strong>'+Number(p.latency_ms)+' ms</strong></div>':'')+
    '</div>'+
-   '<div class="availability '+(ready?"ready":"down")+'">'+(ready?"● آمادهٔ ساخت کانفیگ":apiOnline?"● ظرفیت تکمیل است":"● موتور در دسترس نیست")+'</div>'+
-   '<button class="build-btn" type="button" data-build="'+code+'" '+(!ready?"disabled":"")+'><i class="bi bi-lightning-charge-fill"></i> ساخت کانفیگ</button>'+
+   '<div class="availability '+stateClass+'">'+stateMarkup+'</div>'+
+   '<button class="build-btn" type="button" data-build="'+code+'" '+(!ready?"disabled":"")+'><i class="bi bi-lightning-charge-fill"></i> ساخت کانفیگ رایگان</button>'+
   '</article></div>';
  }).join("");
  $("servers").querySelectorAll("[data-build]").forEach(b=>b.addEventListener("click",()=>generate(b.dataset.build,b)));
 }
 async function load(){
- $("reload").disabled=true;
+ isLoading=true;clearError();render();$("reload").disabled=true;
  try{
   const [hr,cr]=await Promise.all([fetch(API+"/api/v1/health",{cache:"no-store"}),fetch(API+"/api/v1/capacity",{cache:"no-store"})]);
   if(!hr.ok||!cr.ok)throw new Error("ENGINE_UNAVAILABLE");
   const h=await hr.json(),c=await cr.json();if(!h.ok||!c.ok)throw new Error("ENGINE_UNAVAILABLE");
-  plans=c.plans||fallback;status(true,"موتور متصل است");render();
- }catch(e){plans=fallback;status(false,"موتور موقتاً در دسترس نیست");render();showError("موتور تولید هنوز پاسخ سالم نمی‌دهد؛ تا اتصال واقعی، دکمه‌های ساخت غیرفعال می‌مانند.");}
+  plans=c.plans||fallback;status(true,"موتور متصل است؛ وضعیت مسیرها از API بررسی شد");isLoading=false;render();
+ }catch(e){plans=fallback.map(p=>({...p,availability:"unavailable",issuance_enabled:false}));status(false,"موتور یا API بررسی مسیرها در دسترس نیست");isLoading=false;render();showError("ارتباط با موتور برقرار نشد؛ همهٔ مسیرها تا دریافت پاسخ واقعی غیرفعال هستند.");}
  finally{$("reload").disabled=false;}
 }
 async function validateVip(){
@@ -122,7 +129,7 @@ async function generate(serverCode,button){
   if(!r.ok||!d.ok){const errors={ACTIVE_SUBSCRIPTION_EXISTS:"برای این IP اشتراک فعالی وجود دارد؛ از لینک قبلی استفاده کن.",SERVER_CAPACITY_REACHED:"ظرفیت این سرور تکمیل شده است.",RATE_LIMITED:"درخواست‌های ساخت بیش از حد مجاز است.",INVALID_VIP_CODE:"کد VIP معتبر نیست.",DATABASE_NOT_CONFIGURED:"دیتابیس موتور متصل نیست."};throw new Error(errors[d.error]||"ساخت کانفیگ ناموفق بود: "+(d.error||r.status));}
   $("feedUrl").textContent=d.subscription_feed_url;$("dashboardLink").href=d.dashboard_url||"/subscription.html";$("result").classList.add("show");$("result").scrollIntoView({behavior:"smooth",block:"center"});
  }catch(e){showError(e.message||"خطا در ساخت کانفیگ.");}
- finally{button.disabled=!(apiOnline&&plans.some(p=>p.server_code===serverCode&&p.availability==="available"));button.innerHTML=original;}
+ finally{button.disabled=!(apiOnline&&plans.some(p=>p.server_code===serverCode&&p.availability==="available"&&p.issuance_enabled===true));button.innerHTML=original;}
 }
 $("validateVip").addEventListener("click",validateVip);
 $("vipCode").addEventListener("input",()=>{vipType="";vipCheckedCode="";$("quota").disabled=true;$("vipHint").textContent="برای فعال‌سازی کد، آن را بررسی کن.";render();});
