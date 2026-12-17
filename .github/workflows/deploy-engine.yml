@@ -14,7 +14,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: zerynx-config-engine-production
+  group: zerynx-config-engine-production-v2
   cancel-in-progress: false
 
 jobs:
@@ -170,8 +170,8 @@ jobs:
           (timeout 22s npx wrangler tail zerynx-config-engine --config wrangler.toml --format json > /tmp/zerynx-worker-tail.log 2>&1) &
           TAIL_PID=$!
           sleep 8
-          curl -sS -A 'ZERYNX-Deployment-Smoke/1.0 (+https://github.com/ZerynxITC/ZerynxITC.github.io)' "$WORKER_BASE_URL/__boot?tail_probe=1" >/tmp/zerynx-boot-response.txt || true
-          curl -sS -A 'ZERYNX-Deployment-Smoke/1.0 (+https://github.com/ZerynxITC/ZerynxITC.github.io)' "$WORKER_BASE_URL/api/v1/health?tail_probe=1" >/tmp/zerynx-health-response.txt || true
+          curl --max-time 5 -sS -A 'ZERYNX-Deployment-Smoke/1.0 (+https://github.com/ZerynxITC/ZerynxITC.github.io)' "$WORKER_BASE_URL/__boot?tail_probe=1" >/tmp/zerynx-boot-response.txt || true
+          curl --max-time 5 -sS -A 'ZERYNX-Deployment-Smoke/1.0 (+https://github.com/ZerynxITC/ZerynxITC.github.io)' "$WORKER_BASE_URL/api/v1/health?tail_probe=1" >/tmp/zerynx-health-response.txt || true
           sleep 5
           wait "$TAIL_PID" || true
           echo '--- Worker tail ---'
