@@ -552,9 +552,15 @@ async function createSubscription(request: Request, env: Env, publicRequest = fa
     const diagnosticId=request.headers.get("cf-ray")||crypto.randomUUID();
     if(message.includes("SERVER_CAPACITY_REACHED")||message.includes("COUNTRY_CAPACITY_REACHED"))
       return json({ok:false,error:"SERVER_CAPACITY_REACHED",diagnostic_id:diagnosticId},409);
-    const errorCode=message.includes("CHECK constraint failed")?"SUBSCRIPTION_DATA_CONSTRAINT_FAILED"
+    const errorCode=message.includes("SERVER_PLAN_QUOTA_MISMATCH")?"SUBSCRIPTION_PLAN_CONSTRAINT_FAILED"
+      :message.includes("MAX_EIGHT_CONFIG_PROFILES")?"SUBSCRIPTION_PROFILE_LIMIT_FAILED"
+      :message.includes("SERVER_CAPACITY_REACHED")||message.includes("COUNTRY_CAPACITY_REACHED")?"SERVER_CAPACITY_REACHED"
+      :message.includes("CHECK constraint failed")?"SUBSCRIPTION_DATA_CONSTRAINT_FAILED"
+      :message.includes("no such column")?"SUBSCRIPTION_SCHEMA_COLUMN_MISSING"
       :message.includes("no such table")?"SUBSCRIPTION_SCHEMA_MISSING"
       :message.includes("FOREIGN KEY constraint failed")?"SUBSCRIPTION_RELATION_FAILED"
+      :message.includes("UNIQUE constraint failed")?"SUBSCRIPTION_DUPLICATE_DATA"
+      :message.includes("NOT NULL constraint failed")?"SUBSCRIPTION_REQUIRED_DATA_MISSING"
       :"SUBSCRIPTION_CREATE_FAILED";
     console.error("ZERYNX_SUBSCRIPTION_CREATE_FAILURE",JSON.stringify({
       diagnostic_id:diagnosticId,stage:"subscription_batch",server_code:serverCode,
