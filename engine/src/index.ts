@@ -10,6 +10,7 @@ interface Env {
   BOT_STATE?: KVNamespace;
   NODE_HOST_ALLOWLIST?: string;
   WORKER_BASE_URL?: string;
+  EDGE_WORKER_HOSTS?: string;
   MAX_REQUEST_BODY_BYTES?: string;
   RADAR_MAX_NODES?: string;
   RADAR_TIMEOUT_MS?: string;
@@ -457,6 +458,31 @@ async function revokeAdminSubscription(request: Request, env: Env, id: string): 
   }
 }
 
+function getEdgeWorkerHosts(request: Request, env: Env): string[] {
+  const requestHost = new URL(request.url).hostname.toLowerCase();
+  const configured = String(env.EDGE_WORKER_HOSTS || "").split(",").map((value) => value.trim().toLowerCase()).filter(Boolean);
+  const candidates = [...configured, requestHost];
+  const hosts = [...new Set(candidates)].filter((host) =>
+    host.length <= 253 && /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)*\.workers\.dev$/.test(host)
+  );
+  return hosts.length ? hosts : [requestHost];
+}
+
+async function generateEdgeTransportProfiles(clientUuid: string, hosts: string[], route: string) {
+  const { TRANSPORT_PROFILES } = await import("./transport-profiles");
+  const { buildTransportConfigs, buildTrojanConfigs } = await import("./config-generator");
+  const vless = TRANSPORT_PROFILES.slice(0, 4);
+  const trojan = TRANSPORT_PROFILES.slice(4, 8);
+  const generated = [];
+  for (let index = 0; index < vless.length; index++) {
+    generated.push(...buildTransportConfigs(clientUuid, hosts[index % hosts.length], [vless[index]], 443, route, index));
+  }
+  for (let index = 0; index < trojan.length; index++) {
+    generated.push(...buildTrojanConfigs(clientUuid, hosts[(index + 1) % hosts.length], [trojan[index]], 443, route, index));
+  }
+  return generated;
+}
+
 async function createSubscription(request: Request, env: Env, publicRequest = false, ctx?: ExecutionContext): Promise<Response> {
   const db=dbUnavailable(env);if(db)return db;
   const body=await readJson(request,env);if(!body)return json({ok:false,error:"INVALID_JSON_OR_BODY_TOO_LARGE"},400);
@@ -514,14 +540,10 @@ async function createSubscription(request: Request, env: Env, publicRequest = fa
   }
   const token=crypto.randomUUID().replaceAll("-","")+crypto.randomUUID().replaceAll("-","");
   const clientUuid=crypto.randomUUID(),tokenHash=await sha256(token),uuidHash=await sha256(clientUuid.toLowerCase());
-  const host=new URL(request.url).hostname,tag=({DE:"Germany",GB:"UK",US:"USA",TR:"Türkiye"} as const)[serverCode as "DE"|"GB"|"US"|"TR"];
+  const hosts=getEdgeWorkerHosts(request,env),tag=({DE:"Germany",GB:"UK",US:"USA",TR:"Türkiye"} as const)[serverCode as "DE"|"GB"|"US"|"TR"];
+  const baseConfigs=await generateEdgeTransportProfiles(clientUuid,hosts,serverCode.toLowerCase());
   const { TRANSPORT_PROFILES } = await import("./transport-profiles");
-  const { buildTransportConfigs, buildTrojanConfigs } = await import("./config-generator");
   const { sha224Hex } = await import("./sha224");
-  const baseConfigs=[
-    ...buildTransportConfigs(clientUuid,host,TRANSPORT_PROFILES.slice(0,4),443,serverCode.toLowerCase()),
-    ...buildTrojanConfigs(clientUuid,host,TRANSPORT_PROFILES.slice(4,8),443,serverCode.toLowerCase())
-  ];
   const freeProfile = { ...baseConfigs[0], profile_id: serverCode.toLowerCase() + "-free", display_name: "کانفیگ رایگان زرینیکس غیر قابل فروش" };
   const freeUri = new URL(freeProfile.uri);
   freeUri.searchParams.set("path", "/api/v1/connect/" + freeProfile.profile_id);
@@ -600,14 +622,9 @@ async function latestSubscriptionProfiles(
   } catch {}
   if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(clientUuid)) return fallback;
   try {
-    const host = new URL(request.url).hostname;
     const route = String(serverCode || "global").toLowerCase();
-    const { TRANSPORT_PROFILES } = await import("./transport-profiles");
-    const { buildTransportConfigs, buildTrojanConfigs } = await import("./config-generator");
-    const baseGenerated = [
-      ...buildTransportConfigs(clientUuid, host, TRANSPORT_PROFILES.slice(0, 4), 443, route),
-      ...buildTrojanConfigs(clientUuid, host, TRANSPORT_PROFILES.slice(4, 8), 443, route)
-    ];
+    const hosts = getEdgeWorkerHosts(request, env);
+    const baseGenerated = await generateEdgeTransportProfiles(clientUuid, hosts, route);
     const freeProfile = { ...baseGenerated[0], profile_id: route + "-free", display_name: "کانفیگ رایگان زرینیکس غیر قابل فروش" };
     const freeUri = new URL(freeProfile.uri);
     freeUri.searchParams.set("path", "/api/v1/connect/" + freeProfile.profile_id);
