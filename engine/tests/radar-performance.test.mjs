@@ -25,5 +25,5 @@ test("shared edge node endpoints follow the configured public gateway", () => {
   assert.match(source, /WORKER_BASE_URL\?: string/);
   assert.match(source, /shared-cloudflare-edge/);
   assert.match(source, /UPDATE nodes SET endpoint = \?, updated_at = \? WHERE id = \?/);
-  assert.match(source, /group\.local[\s\S]*?health\(env\)/);
+  assert.match(source, /group\.local[\s\S]*?local-edge-fast-path/);
 });
