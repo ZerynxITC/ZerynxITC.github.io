@@ -9,9 +9,9 @@ const host = "zerynx-vless-prod.example.workers.dev";
 test("builds four unique VLESS WebSocket TLS profiles with validated worker routes", () => {
   const configs = buildTransportConfigs(uuid, host, TRANSPORT_PROFILES.slice(0, 4), 443, "de");
   assert.equal(configs.length, 4);
-  assert.equal(new Set(configs.map((item) => item.uri)).size, 8);
+  assert.equal(new Set(configs.map((item) => item.uri)).size, 4);
   const paths = configs.map((item) => new URL(new URL(item.uri).searchParams.get("path") || "", "https://" + host).pathname);
-  assert.equal(new Set(paths).size, 8, "all VLESS profiles must have different URL paths");
+  assert.equal(new Set(paths).size, 4, "all VLESS profiles must have different URL paths");
   for (const item of configs) {
     assert.match(item.profile_id, /^de-/);
     assert.equal(validateTransportConfig(item.uri, uuid, host, item.profile_id), true);
