@@ -92,7 +92,15 @@ jobs:
             exit 1
           fi
           echo "CF_ACCOUNT_ID=$ACCOUNT_ID" >> "$GITHUB_ENV"
-          echo "Cloudflare account ID resolved."
+          WORKERS_SUBDOMAIN_RESPONSE=$(curl -sS -H "Authorization: Bearer $CF_API_TOKEN" "https://api.cloudflare.com/client/v4/accounts/$ACCOUNT_ID/workers/subdomain")
+          WORKERS_SUBDOMAIN=$(printf '%s' "$WORKERS_SUBDOMAIN_RESPONSE" | jq -r 'if .success == true then .result.subdomain // empty else empty end')
+          if [ -z "$WORKERS_SUBDOMAIN" ] || ! [[ "$WORKERS_SUBDOMAIN" =~ ^[a-zA-Z0-9-]+$ ]]; then
+            echo "::error::Could not resolve the account's authoritative workers.dev subdomain."
+            printf '%s' "$WORKERS_SUBDOMAIN_RESPONSE" | jq '{success, errors}'
+            exit 1
+          fi
+          echo "CF_WORKERS_SUBDOMAIN=$WORKERS_SUBDOMAIN" >> "$GITHUB_ENV"
+          echo "Cloudflare account ID and workers.dev subdomain resolved: $WORKERS_SUBDOMAIN"
 
       - name: Provision fresh D1 and KV resources
         working-directory: engine
@@ -112,7 +120,7 @@ jobs:
           export CLOUDFLARE_ACCOUNT_ID="$CF_ACCOUNT_ID"
           echo "Wrangler entrypoint: $(grep '^main' wrangler.toml)"
           npx wrangler deploy --config wrangler.toml
-          echo "WORKER_BASE_URL=https://zerynx-config-engine.zerynxitc-edge-20261217.workers.dev" >> "$GITHUB_ENV"
+          echo "WORKER_BASE_URL=https://zerynx-config-engine.${CF_WORKERS_SUBDOMAIN}.workers.dev" >> "$GITHUB_ENV"
 
       - name: Enable production Worker workers.dev route
         run: |
@@ -147,7 +155,7 @@ jobs:
           NODE
           node --input-type=module <<'NODE'
           import assert from 'node:assert/strict';
-          const url = 'https://zerynx-runtime-sanity.zerynxitc-edge-20261217.workers.dev/';
+          const url = 'https://zerynx-runtime-sanity.' + process.env.CF_WORKERS_SUBDOMAIN + '.workers.dev/';
           let response, body = '';
           for (let attempt = 1; attempt <= 8; attempt++) {
             response = await fetch(url, { signal: AbortSignal.timeout(10000), cache: 'no-store' });

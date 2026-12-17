@@ -2,8 +2,9 @@ import { readFile, writeFile } from "node:fs/promises";
 
 const accountId = process.env.CF_ACCOUNT_ID;
 const apiToken = process.env.CF_API_TOKEN;
-if (!accountId || !apiToken) {
-  throw new Error("Missing CF_ACCOUNT_ID variable or CF_API_TOKEN secret. Add both to GitHub Actions before deployment.");
+const workersSubdomain = process.env.CF_WORKERS_SUBDOMAIN;
+if (!accountId || !apiToken || !workersSubdomain || !/^[a-zA-Z0-9-]+$/.test(workersSubdomain)) {
+  throw new Error("Missing CF_ACCOUNT_ID, CF_API_TOKEN, or valid CF_WORKERS_SUBDOMAIN from Cloudflare account metadata.");
 }
 
 const base = "https://api.cloudflare.com/client/v4";
@@ -87,9 +88,10 @@ const template = await readFile("wrangler.template.toml", "utf8");
 const config = template
   .replaceAll("__D1_DATABASE_ID__", d1Id)
   .replaceAll("__RATE_LIMIT_KV_ID__", rateLimitId)
-  .replaceAll("__BOT_STATE_KV_ID__", botStateId);
+  .replaceAll("__BOT_STATE_KV_ID__", botStateId)
+  .replaceAll("__WORKERS_SUBDOMAIN__", workersSubdomain);
 
-if (config.includes("__D1_DATABASE_ID__") || config.includes("__RATE_LIMIT_KV_ID__") || config.includes("__BOT_STATE_KV_ID__")) {
+if (config.includes("__D1_DATABASE_ID__") || config.includes("__RATE_LIMIT_KV_ID__") || config.includes("__BOT_STATE_KV_ID__") || config.includes("__WORKERS_SUBDOMAIN__")) {
   throw new Error("Cloudflare resource placeholders were not fully resolved.");
 }
 await writeFile("wrangler.toml", config, { mode: 0o600 });
