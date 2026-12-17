@@ -260,7 +260,7 @@ export async function handleVlessWebSocket(request: Request, env: VlessEnv, prot
     writeQueue = writeQueue.then(async () => {
       if (closed) return;
       const bytes = await eventBytes(event.data);
-      if (bytes.byteLength > maxFrameBytes) throw new Error("PROXY_FRAME_TOO_LARGE");
+      if (bytes.byteLength > maxFrameBytes) throw new Error(protocol === "vless" ? "VLESS_FRAME_TOO_LARGE" : "TROJAN_FRAME_TOO_LARGE");
 
       if (!initialized) {
         stage = "parse_" + protocol + "_header";
