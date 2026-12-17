@@ -128,7 +128,7 @@ async function testVlessTunnel(uri: string, targetHost: string, timeoutMs = 4000
   try {
     response = await fetch(endpoint.toString(), {
       method: "GET",
-      headers: { Upgrade: "websocket" },
+      headers: { Upgrade: "websocket", "User-Agent": "ZERYNX-Radar-Probe/1.0 (+https://github.com/ZerynxITC/ZerynxITC.github.io)" },
       redirect: "error",
       signal: handshakeAbort.signal
     });
@@ -185,7 +185,7 @@ async function testVlessTunnel(uri: string, targetHost: string, timeoutMs = 4000
 async function safeFetch(url: URL, timeoutMs = 5000): Promise<Response> {
   return fetch(url.toString(), {
     method: "GET",
-    headers: { accept: "application/json,text/plain", "cache-control": "no-cache" },
+    headers: { accept: "application/json,text/plain", "cache-control": "no-cache", "user-agent": "ZERYNX-Radar-Probe/1.0 (+https://github.com/ZerynxITC/ZerynxITC.github.io)" },
     redirect: "error",
     signal: AbortSignal.timeout(timeoutMs)
   });

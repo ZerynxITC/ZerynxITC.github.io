@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
 import { createHash, randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
+import WebSocket from "ws";
+
+const workerFetch = (url, init = {}) => fetch(url, { ...init, headers: { "user-agent": "ZERYNX-Smoke/1.0 (+https://github.com/ZerynxITC/ZerynxITC.github.io)", ...(init.headers || {}) } });
 
 const accountId = process.env.CF_ACCOUNT_ID;
 const apiToken = process.env.CF_API_TOKEN;
@@ -84,7 +87,7 @@ try {
   let routeProbeError = "";
   for (let attempt = 0; attempt < 20; attempt++) {
     try {
-      routeProbe = await fetch(workerBase.replace(/\/+$/, "") + "/api/v1/connect/balanced?probe=" + Date.now() + "-" + attempt, {
+      routeProbe = await workerFetch(workerBase.replace(/\/+$/, "") + "/api/v1/connect/balanced?probe=" + Date.now() + "-" + attempt, {
         headers: { "cache-control": "no-cache", "pragma": "no-cache" },
         signal: AbortSignal.timeout(10000)
       });
@@ -105,7 +108,7 @@ try {
   for (let attempt = 0; attempt < 3 && !response; attempt++) {
     try {
       response = await new Promise((resolve, reject) => {
-    const ws = new WebSocket(socketUrl);
+    const ws = new WebSocket(socketUrl, { headers: { 'User-Agent': 'ZERYNX-Smoke/1.0 (+https://github.com/ZerynxITC/ZerynxITC.github.io)' } });
     ws.binaryType = "arraybuffer";
     let receivedProtocolHeader = false;
     let received = Buffer.alloc(0);
@@ -193,7 +196,7 @@ try {
   const quotaPayload = Buffer.from("Q".repeat(511) + "\n", "utf8");
   const quotaFrame = Buffer.concat([quotaHeader, quotaPayload]);
   const quotaEcho = await new Promise((resolve, reject) => {
-    const ws = new WebSocket(socketUrl);
+    const ws = new WebSocket(socketUrl, { headers: { 'User-Agent': 'ZERYNX-Smoke/1.0 (+https://github.com/ZerynxITC/ZerynxITC.github.io)' } });
     ws.binaryType = "arraybuffer";
     let receivedProtocolHeader = false;
     let received = Buffer.alloc(0);
@@ -253,7 +256,7 @@ try {
   const expiredUuidBytes = Buffer.from(expiredTestUuid.replaceAll("-", ""), "hex");
   const expiredHeader = Buffer.from([0, ...expiredUuidBytes, 0, 1, 16, 146, 2, hostBytes.length, ...hostBytes]);
   const expiredCloseCode = await new Promise((resolve, reject) => {
-    const ws = new WebSocket(socketUrl);
+    const ws = new WebSocket(socketUrl, { headers: { 'User-Agent': 'ZERYNX-Smoke/1.0 (+https://github.com/ZerynxITC/ZerynxITC.github.io)' } });
     const timer = setTimeout(() => {
       try { ws.close(); } catch {}
       reject(new Error("Expired-subscription rejection timed out"));

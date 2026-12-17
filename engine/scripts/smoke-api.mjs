@@ -7,6 +7,7 @@ const adminToken = process.env.WORKER_ADMIN_API_TOKEN;
 const accountId = process.env.CF_ACCOUNT_ID;
 const apiToken = process.env.CF_API_TOKEN;
 const workerHost = base ? new URL(base).hostname : "";
+const workerFetch = (url, init = {}) => fetch(url, { ...init, headers: { "user-agent": "ZERYNX-Smoke/1.0 (+https://github.com/ZerynxITC/ZerynxITC.github.io)", ...(init.headers || {}) } });
 if (!base || !accountId || !apiToken) throw new Error("Missing API smoke-test environment");
 
 const wrangler = await readFile("wrangler.toml", "utf8");
@@ -30,17 +31,17 @@ let subscriptionId = "";
 let publicSubscriptionId = "";
 const additionalSubscriptionIds = [];
 try {
-  const capacityResponse = await fetch(base + "/api/v1/capacity");
+  const capacityResponse = await workerFetch(base + "/api/v1/capacity");
   const capacity = await capacityResponse.json();
   assert.equal(capacityResponse.status, 200);
   const availablePlan = capacity.plans.find((plan) => plan.server_code === "DE" && plan.availability === "available") || capacity.plans.find((plan) => plan.availability === "available");
   if (!availablePlan) throw new Error("No server slot is available for subscription smoke test");
   const expectedQuota = availablePlan.quota_gb * 1024 ** 3;
   assert.deepEqual(capacity.plans.map(p => [p.server_code,p.quota_gb,p.capacity]), [["DE",500,2],["GB",50,5],["US",30,10],["TR",15,20]]);
-  const corsResponse = await fetch(base + "/api/v1/health", { headers: { Origin: "https://zerynxitc.github.io" } });
+  const corsResponse = await workerFetch(base + "/api/v1/health", { headers: { Origin: "https://zerynxitc.github.io" } });
   assert.equal(corsResponse.status, 200);
   assert.equal(corsResponse.headers.get("access-control-allow-origin"), "https://zerynxitc.github.io");
-  const preflight = await fetch(base + "/api/v1/configs/create", {
+  const preflight = await workerFetch(base + "/api/v1/configs/create", {
     method: "OPTIONS",
     headers: {
       Origin: "https://zerynxitc.github.io",
@@ -59,7 +60,7 @@ try {
   let created;
   let lastResponse = "no response";
   for (let attempt = 0; attempt < 12; attempt++) {
-    response = await fetch(base + "/api/v1/admin/subscriptions?attempt=" + attempt, {
+    response = await workerFetch(base + "/api/v1/admin/subscriptions?attempt=" + attempt, {
       method: "POST",
       headers: {
         authorization: "Bearer " + adminToken,
@@ -101,7 +102,7 @@ try {
 
   const token = new URL(created.subscription_url).searchParams.get("token");
   assert.equal(token, created.token);
-  const feedResponse = await fetch(created.subscription_feed_url, { cache: "no-store" });
+  const feedResponse = await workerFetch(created.subscription_feed_url, { cache: "no-store" });
   assert.equal(feedResponse.status, 200, "client subscription feed must be available");
   const initialUserinfo = feedResponse.headers.get("subscription-userinfo") || "";
   assert.match(initialUserinfo, /upload=0/);
@@ -113,7 +114,7 @@ try {
   const profilePaths = feedText.map(uri => new URL(uri).searchParams.get("path"));
   assert.equal(new Set(profilePaths).size, 8, "all eight profiles must have unique route paths");
   assert.equal(new Set(feedText).size, 8, "all eight client profiles must have unique transport paths");
-  const detailsResponse = await fetch(base + "/api/v1/subscriptions/" + token);
+  const detailsResponse = await workerFetch(base + "/api/v1/subscriptions/" + token);
   const details = await detailsResponse.json();
   assert.equal(detailsResponse.status, 200);
   assert.equal(details.ok, true);
@@ -130,7 +131,7 @@ try {
     || capacity.plans.find((plan) => plan.server_code === "GB" && plan.availability === "available");
   if (!publicPlan) throw new Error("No public plan is available for smoke test");
   if (publicPlan.server_code !== "TR") console.log("Türkiye public issuance smoke test skipped because TR capacity is full; testing GB fallback.");
-  const invalidVipResponse = await fetch(base + "/api/v1/configs/create", {
+  const invalidVipResponse = await workerFetch(base + "/api/v1/configs/create", {
     method: "POST",
     headers: { "content-type": "application/json", Origin: "https://zerynxitc.github.io" },
     body: JSON.stringify({ server_code: "GB", vip_code: "invalid-test-code" })
@@ -139,7 +140,7 @@ try {
   assert.equal(invalidVipResponse.status, 400);
   assert.equal(invalidVip.error, "INVALID_VIP_CODE");
 
-  const publicResponse = await fetch(base + "/api/v1/configs/create", {
+  const publicResponse = await workerFetch(base + "/api/v1/configs/create", {
     method: "POST",
     headers: {
       "content-type": "application/json",
@@ -164,7 +165,7 @@ try {
   assert.equal(publicCreated.subscription.server_code, publicPlan.server_code);
   assert.equal(publicCreated.subscription.quota_bytes, publicPlan.quota_gb * 1024 ** 3);
   assert.equal(publicCreated.config_count, 8);
-  const publicFeed = await fetch(publicCreated.subscription_feed_url, { cache: "no-store" });
+  const publicFeed = await workerFetch(publicCreated.subscription_feed_url, { cache: "no-store" });
   assert.equal(publicFeed.status, 200);
   assert.equal(Buffer.from(await publicFeed.text(), "base64").toString("utf8").trim().split(/\r?\n/).length, 8);
   assert.equal(publicCreated.subscription.validity_days, 7);
@@ -176,7 +177,7 @@ try {
   assert.equal(publicRows.length, 1);
   publicSubscriptionId = String(publicRows[0].id);
   const publicToken = new URL(publicCreated.subscription_url).searchParams.get("token");
-  const publicDetailsResponse = await fetch(base + "/api/v1/subscriptions/" + publicToken);
+  const publicDetailsResponse = await workerFetch(base + "/api/v1/subscriptions/" + publicToken);
   const publicDetails = await publicDetailsResponse.json();
   assert.equal(publicDetailsResponse.status, 200);
   assert.equal(publicDetails.subscription.server_code, publicPlan.server_code);
@@ -194,7 +195,7 @@ try {
       console.log("Skipping " + serverCode + " issuance smoke test: capacity is currently full.");
       continue;
     }
-    const planResponse = await fetch(base + "/api/v1/admin/subscriptions", {
+    const planResponse = await workerFetch(base + "/api/v1/admin/subscriptions", {
       method: "POST",
       headers: { authorization: "Bearer " + adminToken, "content-type": "application/json", "cache-control": "no-cache" },
       body: JSON.stringify({ server_code: serverCode }),

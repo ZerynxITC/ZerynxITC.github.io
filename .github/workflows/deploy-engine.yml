@@ -167,7 +167,7 @@ jobs:
           const base = process.env.WORKER_BASE_URL;
           let healthResponse, health, lastBody = '';
           for (let attempt = 1; attempt <= 10; attempt++) {
-            healthResponse = await fetch(base + '/api/v1/health?release_check=' + attempt, { headers: { 'cache-control': 'no-store' }, redirect: 'error', signal: AbortSignal.timeout(15000) });
+            healthResponse = await fetch(base + '/api/v1/health?release_check=' + attempt, { headers: { 'cache-control': 'no-store', 'user-agent': 'ZERYNX-Deployment-Smoke/1.0 (+https://github.com/ZerynxITC/ZerynxITC.github.io)' }, redirect: 'error', signal: AbortSignal.timeout(15000) });
             lastBody = await healthResponse.text();
             try { health = JSON.parse(lastBody); } catch { health = null; }
             if (healthResponse.ok && health?.ok === true) break;
@@ -177,7 +177,7 @@ jobs:
           assert.ok(healthResponse?.ok && health?.ok === true, 'Worker health endpoint did not become ready: ' + JSON.stringify({ status: healthResponse?.status, body: lastBody.slice(0, 300) }));
           assert.equal(health.database, 'connected');
           assert.equal(health.schema, 'ready');
-          const capacityResponse = await fetch(base + '/api/v1/capacity', { headers: { 'cache-control': 'no-store' }, redirect: 'error', signal: AbortSignal.timeout(15000) });
+          const capacityResponse = await fetch(base + '/api/v1/capacity', { headers: { 'cache-control': 'no-store', 'user-agent': 'ZERYNX-Deployment-Smoke/1.0 (+https://github.com/ZerynxITC/ZerynxITC.github.io)' }, redirect: 'error', signal: AbortSignal.timeout(15000) });
           const capacityBody = await capacityResponse.text();
           let capacity; try { capacity = JSON.parse(capacityBody); } catch { capacity = null; }
           assert.ok(capacityResponse.ok && capacity?.ok === true, 'Capacity endpoint failed: ' + capacityBody.slice(0, 300));
