@@ -47,7 +47,8 @@
 <div><h2 class="section-title">انتخاب کشور</h2><p class="section-sub">سرور موردنظرت را انتخاب کن و کانفیگ رایگان بساز.</p></div>
 <button class="back" id="reload" type="button"><i class="bi bi-arrow-clockwise"></i> تازه‌سازی</button>
 </div>
-<div class="server-row" id="servers" aria-label="سرورها"></div>\n<div class="radar-status" id="radarStatus" role="status"><span class="radar-chip"><i class="bi bi-radar"></i><strong>رادار زنده</strong> در حال بررسی…</span></div>
+<div class="server-row" id="servers" aria-label="سرورها"></div>
+<div class="radar-status" id="radarStatus" role="status"><span class="radar-chip"><i class="bi bi-radar"></i><strong>رادار زنده</strong> در حال بررسی…</span></div>
 <div class="controls">
 <div class="field"><label for="vipCode">کد VIP (اختیاری)</label><input class="vip-input" id="vipCode" type="text" autocomplete="off" placeholder="کد VIP را وارد کن"><button class="validate-btn" id="validateVip" type="button">بررسی کد</button><div class="field-help" id="vipHint">برای فعال‌سازی مزایای کد، آن را بررسی کن.</div></div>
 <div class="field"><label for="quota">حجم اشتراک</label><select id="quota" disabled><option value="100">۱۰۰ گیگابایت</option><option value="15">۱۵ گیگابایت</option><option value="30">۳۰ گیگابایت</option><option value="50">۵۰ گیگابایت</option><option value="500">۵۰۰ گیگابایت</option></select><div class="field-help" id="quotaHint">حجم و انقضا مطابق طرح سرور انتخابی است.</div></div>
@@ -159,7 +160,8 @@ async function validateVip(){
   vipType=d.type;vipCheckedCode=code;
   if(vipType==="unlimited"){$("quota").disabled=true;$("vipHint").textContent="کد تأیید شد؛ حجم و انقضا نامحدود است.";$("quotaHint").textContent="اشتراک بدون محدودیت حجم و زمان.";}
   else if(vipType==="expiry_only"){$("quota").disabled=false;$("quota").value="100";$("vipHint").textContent="کد تأیید شد؛ انقضا نامحدود است. حجم را انتخاب کن.";$("quotaHint").textContent="حجم انتخابی با انقضای نامحدود اعمال می‌شود.";}
-  else if(vipType==="delete_all"){vipCheckedCode=code;$("quota").disabled=true;$("vipHint").textContent="این عبارت کد ساخت اشتراک نیست؛ عملیات حذف اشتراک جداگانه و مخرب است.";throw new Error("عبارت DELETE ALL برای ساخت کانفیگ قابل استفاده نیست.");}\n  else throw new Error("نوع کد VIP پشتیبانی نمی‌شود.");
+  else if(vipType==="delete_all"){vipCheckedCode=code;$("quota").disabled=true;$("vipHint").textContent="این عبارت کد ساخت اشتراک نیست؛ عملیات حذف اشتراک جداگانه و مخرب است.";throw new Error("عبارت DELETE ALL برای ساخت کانفیگ قابل استفاده نیست.");}
+  else throw new Error("نوع کد VIP پشتیبانی نمی‌شود.");
   render();return true;
  }catch(e){vipType="";vipCheckedCode="";$("quota").disabled=true;$("vipHint").textContent="کد تأیید نشد.";render();showError(e.message||"خطا در بررسی کد.");return false;}
  finally{$("validateVip").disabled=false;}
