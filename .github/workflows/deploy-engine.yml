@@ -161,6 +161,41 @@ jobs:
           wait "$TAIL_PID" 2>/dev/null || true
           echo "Worker live tail:"
           cat "$LOG_FILE"
+          echo "Cloudflare stored runtime exception telemetry:"
+          node --input-type=module <<'NODE'
+          const now = Date.now();
+          const response = await fetch('https://api.cloudflare.com/client/v4/accounts/' + process.env.CF_ACCOUNT_ID + '/workers/observability/telemetry/query', {
+            method: 'POST',
+            headers: { authorization: 'Bearer ' + process.env.CF_API_TOKEN, 'content-type': 'application/json' },
+            body: JSON.stringify({
+              queryId: 'zerynx-runtime-errors-' + now,
+              timeframe: { from: now - 600000, to: now },
+              view: 'events',
+              limit: 100,
+              parameters: {
+                datasets: [],
+                filterCombination: 'and',
+                filters: [
+                  { key: '$metadata.service', operation: 'eq', type: 'string', value: 'zerynx-runtime-sanity' }
+                ]
+              }
+            })
+          });
+          const payload = await response.json().catch(() => ({}));
+          const events = payload.result?.events?.events || [];
+          console.log(JSON.stringify({
+            http_status: response.status,
+            success: payload.success ?? false,
+            errors: payload.errors || [],
+            event_count: events.length,
+            events: events.map(event => ({
+              timestamp: event.timestamp,
+              metadata: event.$metadata,
+              workers: event.$workers,
+              dataset: event.dataset
+            }))
+          }));
+          NODE
       - name: Verify Worker health and capacity
         run: |
           node --input-type=module <<'NODE'
