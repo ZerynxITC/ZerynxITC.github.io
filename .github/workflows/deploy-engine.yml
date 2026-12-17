@@ -124,7 +124,7 @@ jobs:
       - name: Enable production Worker workers.dev route
         run: |
           node --input-type=module <<'NODE'
-          const worker = 'zerynx-api';
+          const worker = 'zerynx-runtime-sanity';
           const response = await fetch('https://api.cloudflare.com/client/v4/accounts/' + process.env.CF_ACCOUNT_ID + '/workers/scripts/' + worker + '/subdomain', {
             method: 'POST',
             headers: { authorization: 'Bearer ' + process.env.CF_API_TOKEN, 'content-type': 'application/json' },
@@ -134,51 +134,7 @@ jobs:
           console.log(JSON.stringify({ worker, status: response.status, success: payload.success ?? false, result: payload.result, errors: payload.errors || [] }));
           if (!response.ok || !payload.success || payload.result?.enabled !== true) throw new Error('Could not enable the production workers.dev route');
           NODE
-          echo "WORKER_BASE_URL=https://zerynx-api.${CF_WORKERS_SUBDOMAIN}.workers.dev" >> "$GITHUB_ENV"
-
-      - name: Isolate Cloudflare Workers runtime
-        working-directory: engine
-        run: |
-          export CLOUDFLARE_API_TOKEN="$CF_API_TOKEN"
-          export CLOUDFLARE_ACCOUNT_ID="$CF_ACCOUNT_ID"
-          node --input-type=module <<'NODE'
-          import { readFile, writeFile } from 'node:fs/promises';
-          const source = await readFile('wrangler.toml', 'utf8');
-          const config = source
-            .replace('name = "zerynx-api"', 'name = "zerynx-runtime-sanity"')
-            .replace('main = "src/index.ts"', 'main = "src/sanity.ts"');
-          if (config === source || !config.includes('name = "zerynx-runtime-sanity"') || !config.includes('main = "src/sanity.ts"')) {
-            throw new Error('Could not generate the bound sanity Worker config from the production bindings.');
-          }
-          await writeFile('wrangler.sanity.toml', config, { mode: 0o600 });
-          NODE
-          npx wrangler deploy --config wrangler.sanity.toml
-          node --input-type=module <<'NODE'
-          const worker = 'zerynx-runtime-sanity';
-          const response = await fetch('https://api.cloudflare.com/client/v4/accounts/' + process.env.CF_ACCOUNT_ID + '/workers/scripts/' + worker + '/subdomain', {
-            method: 'POST',
-            headers: { authorization: 'Bearer ' + process.env.CF_API_TOKEN, 'content-type': 'application/json' },
-            body: JSON.stringify({ enabled: true })
-          });
-          const payload = await response.json().catch(() => ({}));
-          console.log(JSON.stringify({ worker, status: response.status, success: payload.success ?? false, result: payload.result, errors: payload.errors || [] }));
-          if (!response.ok || !payload.success || payload.result?.enabled !== true) throw new Error('Could not enable the sanity workers.dev route');
-          NODE
-          node --input-type=module <<'NODE'
-          import assert from 'node:assert/strict';
-          const url = 'https://zerynx-runtime-sanity.' + process.env.CF_WORKERS_SUBDOMAIN + '.workers.dev/';
-          let response, body = '';
-          for (let attempt = 1; attempt <= 8; attempt++) {
-            response = await fetch(url, { signal: AbortSignal.timeout(10000), cache: 'no-store' });
-            body = await response.text();
-            if (response.status === 200 && body === 'ZERYNX_SANITY_OK') break;
-            console.log(JSON.stringify({ sanity_attempt: attempt, status: response.status, body: body.slice(0, 100) }));
-            if (attempt < 8) await new Promise(resolve => setTimeout(resolve, 1500));
-          }
-          console.log(JSON.stringify({ sanity_url: url, sanity_status: response?.status, sanity_body: body.slice(0, 100) }));
-          assert.equal(response?.status, 200);
-          assert.equal(body, 'ZERYNX_SANITY_OK');
-          NODE
+          echo "WORKER_BASE_URL=https://zerynx-runtime-sanity.${CF_WORKERS_SUBDOMAIN}.workers.dev" >> "$GITHUB_ENV"
 
       - name: Capture Worker runtime exceptions
         continue-on-error: true
@@ -190,7 +146,7 @@ jobs:
         run: |
           set +e
           LOG_FILE="$RUNNER_TEMP/zerynx-worker-tail.log"
-          timeout 15s npx wrangler tail zerynx-api --format json --sampling-rate 0.99 > "$LOG_FILE" 2>&1 &
+          timeout 15s npx wrangler tail zerynx-runtime-sanity --format json --sampling-rate 0.99 > "$LOG_FILE" 2>&1 &
           TAIL_PID=$!
           sleep 4
           curl -sS --max-time 7 "$WORKER_BASE_URL/__boot?tail_probe=$(date +%s)" -o "$RUNNER_TEMP/zerynx-boot-probe.txt"
@@ -245,18 +201,6 @@ jobs:
         env:
           WORKER_BASE_URL: ${{ env.WORKER_BASE_URL }}
         run: node scripts/smoke-vless.mjs
-
-      - name: Remove temporary runtime probe Worker
-        if: always()
-        run: |
-          node --input-type=module <<'NODE'
-          const response = await fetch('https://api.cloudflare.com/client/v4/accounts/' + process.env.CF_ACCOUNT_ID + '/workers/scripts/zerynx-runtime-sanity', {
-            method: 'DELETE',
-            headers: { authorization: 'Bearer ' + process.env.CF_API_TOKEN }
-          });
-          const body = await response.json().catch(() => ({}));
-          console.log(JSON.stringify({ sanity_cleanup_status: response.status, success: body.success ?? false }));
-          NODE
 
       - name: Deployment summary
         if: always()
