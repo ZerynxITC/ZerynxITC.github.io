@@ -1,15 +1,19 @@
 export default {
-  async fetch(request: Request, env: Record<string, unknown>, ctx: ExecutionContext): Promise<Response> {
-    try {
-      const app = await import("./index");
-      return await app.default.fetch(request, env as Parameters<typeof app.default.fetch>[1], ctx);
-    } catch (error) {
-      const detail = error instanceof Error ? { name: error.name, message: error.message, stack: error.stack } : { message: String(error) };
-      console.error("ZERYNX_MODULE_IMPORT_FAILURE", JSON.stringify(detail));
-      return new Response(JSON.stringify({ ok: false, diagnostic: "module_import_failure", ...detail }), {
-        status: 500,
-        headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" }
-      });
+  async fetch(request: Request, env: { DB?: D1Database }): Promise<Response> {
+    const url = new URL(request.url);
+    const headers = { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" };
+    if (url.pathname === "/__boot") {
+      return new Response(JSON.stringify({ ok: true, boot: "entrypoint", app: "ZERYNX Config Engine", release: "v2-isolate-check" }), { headers });
     }
+    if (url.pathname === "/api/v1/health") {
+      if (!env.DB) return new Response(JSON.stringify({ ok: false, error: "DATABASE_NOT_CONFIGURED" }), { status: 503, headers });
+      try {
+        await env.DB.prepare("SELECT 1 AS ok").first();
+        return new Response(JSON.stringify({ ok: true, database: "connected", schema: "probe" }), { headers });
+      } catch {
+        return new Response(JSON.stringify({ ok: false, database: "unavailable" }), { status: 503, headers });
+      }
+    }
+    return new Response(JSON.stringify({ ok: true, service: "ZERYNX Config Engine", status: "diagnostic-ready" }), { headers });
   }
 };
