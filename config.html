@@ -61,7 +61,7 @@
 (function(){
 "use strict";
 const API="https://zerynx-config-engine.zerynxitc.workers.dev", $=id=>document.getElementById(id);
-const routeNames={DE:"مسیر ۰۱",GB:"مسیر ۰۲",US:"مسیر ۰۳",TR:"مسیر ۰۴"},routeNumbers={DE:"01",GB:"02",US:"03",TR:"04"};
+const countryInfo={DE:{name:"آلمان",flag:"🇩🇪"},GB:{name:"انگلستان",flag:"🇬🇧"},US:{name:"آمریکا",flag:"🇺🇸"},TR:{name:"ترکیه",flag:"🇹🇷"}};
 const fallback=[{server_code:"DE",name:"مسیر ۰۱",route_id:"route-de",route_path_prefix:"de",quota_gb:500,validity_days:7,protocol:"VLESS",availability:"unconfigured",issuance_enabled:false},{server_code:"GB",name:"مسیر ۰۲",route_id:"route-gb",route_path_prefix:"gb",quota_gb:50,validity_days:7,protocol:"VLESS",availability:"unconfigured",issuance_enabled:false},{server_code:"US",name:"مسیر ۰۳",route_id:"route-us",route_path_prefix:"us",quota_gb:30,validity_days:7,protocol:"VLESS",availability:"unconfigured",issuance_enabled:false},{server_code:"TR",name:"مسیر ۰۴",route_id:"route-tr",route_path_prefix:"tr",quota_gb:15,validity_days:7,protocol:"VLESS",availability:"unconfigured",issuance_enabled:false}];
 let plans=fallback,apiOnline=false,isLoading=true,vipType="",vipCheckedCode="";
 function status(ok,message){apiOnline=ok;$("healthDot").className=ok?"dot":"dot off";$("healthText").textContent=message;}
@@ -72,18 +72,15 @@ function quotaText(p){if(vipType==="unlimited")return "نامحدود";if(vipTyp
 function render(){
  $("servers").setAttribute("aria-busy",String(isLoading));
  $("servers").innerHTML=plans.map(p=>{
-  const code=p.server_code,ready=apiOnline&&p.availability==="available"&&p.issuance_enabled===true;
+  const code=p.server_code,country=countryInfo[code]||{name:p.name||"کشور",flag:"🌐"},ready=apiOnline&&p.availability==="available"&&p.issuance_enabled===true;
   const label=p.availability==="unconfigured"?"زیرساخت این مسیر ثبت نشده":p.availability==="unavailable"?"در دسترس نیست":p.availability==="capacity_reached"?"ظرفیت تکمیل است":ready?"مسیر آماده است":"وضعیت نامشخص";
   const stateClass=ready?"ready":isLoading?"":"down";
   const stateMarkup=isLoading?'<span class="spinner-border spinner-border-sm ms-1" role="status" aria-hidden="true"></span> در حال بررسی وضعیت مسیر…':label;
-  const routePath="/api/v1/connect/"+(p.route_path_prefix||String(code).toLowerCase())+"-…";
   return '<div class="col-3 server-col"><article class="server-card">'+
-   '<div class="country-head"><span class="flag" style="font-size:1.15rem;font-weight:900;color:var(--cyan);letter-spacing:1px">ZR-'+(routeNumbers[code]||"00")+'</span><span class="server-icon"><i class="bi bi-signpost-split"></i></span></div>'+
-   '<h3 class="country-name">'+(routeNames[code]||p.name||"مسیر اتصال")+'</h3>'+
+   '<div class="country-head"><span class="flag" aria-label="'+country.name+'">'+country.flag+'</span><span class="server-icon"><i class="bi bi-signpost-split"></i></span></div>'+
+   '<h3 class="country-name">'+country.name+'</h3>'+
    '<div class="details">'+
-    '<div class="detail"><span>شناسه مسیر</span><strong>'+(p.route_id||"route-"+String(code).toLowerCase())+'</strong></div>'+
     '<div class="detail"><span>پروتکل</span><strong>'+(p.protocol||"VLESS")+'</strong></div>'+
-    '<div class="detail"><span>مسیر ارتباطی</span><strong dir="ltr">'+routePath+'</strong></div>'+
     '<div class="detail"><span>حجم طرح</span><strong>'+quotaText(p)+'</strong></div>'+
     '<div class="detail"><span>اعتبار</span><strong>'+expiryText(p)+'</strong></div>'+
     (p.latency_ms!==null&&p.latency_ms!==undefined?'<div class="detail"><span>زمان پاسخ</span><strong>'+Number(p.latency_ms)+' ms</strong></div>':'')+
