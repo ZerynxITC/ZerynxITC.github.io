@@ -14,7 +14,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: zerynx-config-engine-production-v9
+  group: zerynx-config-engine-production-v10
   cancel-in-progress: false
 
 jobs:
@@ -112,6 +112,22 @@ jobs:
           export CLOUDFLARE_API_TOKEN="$CF_API_TOKEN"
           export CLOUDFLARE_ACCOUNT_ID="$CF_ACCOUNT_ID"
           npx wrangler d1 migrations apply DB --remote --config wrangler.toml
+
+      - name: Verify account workers.dev subdomain
+        run: |
+          node --input-type=module <<'NODE'
+          const base = 'https://api.cloudflare.com/client/v4/accounts/' + process.env.CF_ACCOUNT_ID + '/workers/subdomain';
+          const headers = { authorization: 'Bearer ' + process.env.CF_API_TOKEN, 'content-type': 'application/json' };
+          const response = await fetch(base, { headers });
+          const payload = await response.json().catch(() => ({}));
+          console.log(JSON.stringify({ account_subdomain_status: response.status, success: payload.success ?? false, subdomain: payload.result?.subdomain || null, errors: payload.errors || [] }));
+          if (!response.ok || !payload.success || !payload.result?.subdomain) {
+            throw new Error('The Cloudflare account workers.dev subdomain is not configured. Configure it in Workers & Pages before deployment.');
+          }
+          if (payload.result.subdomain !== 'zerynxitc-edge-20261217') {
+            throw new Error('Unexpected account workers.dev subdomain: ' + payload.result.subdomain);
+          }
+          NODE
 
       - name: Deploy Config Engine Worker
         working-directory: engine
