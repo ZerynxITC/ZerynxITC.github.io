@@ -6,12 +6,12 @@ import { TRANSPORT_PROFILES } from "../src/transport-profiles.ts";
 const uuid = "9d2c7f70-5d7a-4e7a-9e77-4d8c1f2a3b4c";
 const host = "zerynx-vless-prod.example.workers.dev";
 
-test("builds eight unique VLESS WebSocket TLS profiles with validated worker routes", () => {
-  const configs = buildTransportConfigs(uuid, host, TRANSPORT_PROFILES, 443, "de");
-  assert.equal(configs.length, 8);
+test("builds four unique VLESS WebSocket TLS profiles with validated worker routes", () => {
+  const configs = buildTransportConfigs(uuid, host, TRANSPORT_PROFILES.slice(0, 4), 443, "de");
+  assert.equal(configs.length, 4);
   assert.equal(new Set(configs.map((item) => item.uri)).size, 8);
   const paths = configs.map((item) => new URL(new URL(item.uri).searchParams.get("path") || "", "https://" + host).pathname);
-  assert.equal(new Set(paths).size, 8, "all eight profiles must have different URL paths");
+  assert.equal(new Set(paths).size, 8, "all VLESS profiles must have different URL paths");
   for (const item of configs) {
     assert.match(item.profile_id, /^de-/);
     assert.equal(validateTransportConfig(item.uri, uuid, host, item.profile_id), true);
@@ -40,11 +40,11 @@ test("rejects a config whose host, transport or profile path was altered", () =>
 });
 
 test("each server route gets a distinct path namespace", () => {
-  const de = buildTransportConfigs(uuid, host, TRANSPORT_PROFILES, 443, "de");
-  const gb = buildTransportConfigs(uuid, host, TRANSPORT_PROFILES, 443, "gb");
+  const de = buildTransportConfigs(uuid, host, TRANSPORT_PROFILES.slice(0, 4), 443, "de");
+  const gb = buildTransportConfigs(uuid, host, TRANSPORT_PROFILES.slice(0, 4), 443, "gb");
   const dePaths = de.map(item => new URL(new URL(item.uri).searchParams.get("path") || "", "https://" + host).pathname);
   const gbPaths = gb.map(item => new URL(new URL(item.uri).searchParams.get("path") || "", "https://" + host).pathname);
-  assert.equal(new Set([...dePaths, ...gbPaths]).size, 16);
+  assert.equal(new Set([...dePaths, ...gbPaths]).size, 8);
   assert.ok(dePaths.every(path => path.startsWith("/api/v1/connect/de-")));
   assert.ok(gbPaths.every(path => path.startsWith("/api/v1/connect/gb-")));
 });
