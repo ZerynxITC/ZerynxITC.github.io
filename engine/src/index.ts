@@ -516,16 +516,16 @@ async function createSubscription(request: Request, env: Env, publicRequest = fa
   const { TRANSPORT_PROFILES } = await import("./transport-profiles");
   const { buildTransportConfigs, buildTrojanConfigs } = await import("./config-generator");
   const { sha224Hex } = await import("./sha224");
-  const generatedConfigs=[
+  const baseConfigs=[
     ...buildTransportConfigs(clientUuid,host,TRANSPORT_PROFILES.slice(0,4),443,serverCode.toLowerCase()),
     ...buildTrojanConfigs(clientUuid,host,TRANSPORT_PROFILES.slice(4,8),443,serverCode.toLowerCase())
   ];
-  const freeProfile = { ...generatedConfigs[0], profile_id: serverCode.toLowerCase() + "-free", display_name: "کانفیگ رایگان زرینیکس غیر قابل فروش" };
+  const freeProfile = { ...baseConfigs[0], profile_id: serverCode.toLowerCase() + "-free", display_name: "کانفیگ رایگان زرینیکس غیر قابل فروش" };
   const freeUri = new URL(freeProfile.uri);
   freeUri.searchParams.set("path", "/api/v1/connect/" + freeProfile.profile_id);
   freeUri.hash = encodeURIComponent(freeProfile.display_name);
   freeProfile.uri = freeUri.toString();
-  generatedConfigs.push(freeProfile);
+  const generatedConfigs = [...baseConfigs, freeProfile];
   const trojanHash=sha224Hex(clientUuid);
   const configUris=generatedConfigs.map((item)=>item.uri);
   // country_code is a legacy column constrained by the original schema to DE/GB.
@@ -595,16 +595,16 @@ async function latestSubscriptionProfiles(
     const route = String(serverCode || "global").toLowerCase();
     const { TRANSPORT_PROFILES } = await import("./transport-profiles");
     const { buildTransportConfigs, buildTrojanConfigs } = await import("./config-generator");
-    const generated = [
+    const baseGenerated = [
       ...buildTransportConfigs(clientUuid, host, TRANSPORT_PROFILES.slice(0, 4), 443, route),
       ...buildTrojanConfigs(clientUuid, host, TRANSPORT_PROFILES.slice(4, 8), 443, route)
     ];
-    const freeProfile = { ...generated[0], profile_id: route + "-free", display_name: "کانفیگ رایگان زرینیکس غیر قابل فروش" };
+    const freeProfile = { ...baseGenerated[0], profile_id: route + "-free", display_name: "کانفیگ رایگان زرینیکس غیر قابل فروش" };
     const freeUri = new URL(freeProfile.uri);
     freeUri.searchParams.set("path", "/api/v1/connect/" + freeProfile.profile_id);
     freeUri.hash = encodeURIComponent(freeProfile.display_name);
     freeProfile.uri = freeUri.toString();
-    generated.push(freeProfile);
+    const generated = [...baseGenerated, freeProfile];
     return generated.map((profile) => ({
       id: profile.profile_id,
       protocol: profile.protocol,
