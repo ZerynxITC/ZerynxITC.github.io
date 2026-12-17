@@ -34,3 +34,15 @@ test("config page displays live cards and per-server account progress", async ()
   assert.match(html, /capacity\.toLocaleString/);
   assert.match(html, /measureEdgePing/);
 });
+
+
+test("Config Center radar reports median edge RTT and jitter from three independent samples", async () => {
+  const html = await readFile(new URL("../../config.html", import.meta.url), "utf8");
+  assert.match(html, /Promise\.all\(\[0,1,2\]\.map/);
+  assert.match(html, /median:samples\[1\]/);
+  assert.match(html, /jitter:samples\[2\]-samples\[0\]/);
+  assert.match(html, /میانه ۳ تست/);
+  assert.match(html, /نوسان/);
+  assert.match(html, /پینگ مستقل خروجی کشورها/);
+  assert.match(html, /scheduleRadarRefresh\(20000\)/);
+});
