@@ -1,15 +1,10 @@
-name: ZERYNX Config Engine — Deploy Cloudflare Runtime
-# Reusable workflow is pinned to the engine main branch and receives the site's Cloudflare token.
-# The called workflow waits for GitHub Pages propagation before its end-to-end gate.
-# Public issuance smoke tests run even when no admin token is configured.
-# Runtime diagnostics are sampled at 100%; temporary guarded entrypoint exposes module-load failures.
-# Runtime boot is checked separately before API and tunnel smoke tests.
-# Vendored panel code is lazy-loaded to keep the public engine entrypoint isolated.
+name: ZERYNX Config Engine — Provision & Deploy
 
 on:
   push:
     branches: [main]
     paths:
+      - "engine/**"
       - "config.html"
       - "subscription.html"
       - ".github/workflows/deploy-engine.yml"
@@ -19,15 +14,163 @@ permissions:
   contents: read
 
 concurrency:
-  group: zerynx-config-engine-deploy
+  group: zerynx-config-engine-production
   cancel-in-progress: false
 
 jobs:
   deploy-engine:
-    uses: zerynxcloudflare-byte/zerynx-config-engine/.github/workflows/deploy.yml@main
-    with:
-      cf_account_id: ${{ vars.CF_ACCOUNT_ID }}
-    secrets:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    env:
       CF_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CF_ACCOUNT_ID_INPUT: ${{ vars.CF_ACCOUNT_ID }}
       WORKER_ADMIN_API_TOKEN: ${{ secrets.WORKER_ADMIN_API_TOKEN }}
       WORKER_USAGE_INGEST_TOKEN: ${{ secrets.WORKER_USAGE_INGEST_TOKEN }}
+    steps:
+      - name: Checkout the new ZERYNX account repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install engine dependencies
+        working-directory: engine
+        run: npm install --no-audit --no-fund
+
+      - name: Type check
+        working-directory: engine
+        run: npm run typecheck
+
+      - name: Run engine tests
+        working-directory: engine
+        run: npm test
+
+      - name: Resolve Cloudflare account
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "$CF_API_TOKEN" || { echo "::error::Missing repository secret CLOUDFLARE_API_TOKEN."; exit 1; }
+          ACCOUNT_ID="$CF_ACCOUNT_ID_INPUT"
+          if [ -z "$ACCOUNT_ID" ]; then
+            RESPONSE=$(curl -sS -H "Authorization: Bearer $CF_API_TOKEN" "https://api.cloudflare.com/client/v4/accounts?per_page=50")
+            ACCOUNT_ID=$(printf '%s' "$RESPONSE" | jq -r '.result[0].id // empty')
+            if [ -z "$ACCOUNT_ID" ]; then
+              echo "::error::Cloudflare token could not resolve an account. Add repository variable CF_ACCOUNT_ID or grant Account Read to the token. Token value was not printed."
+              exit 1
+            fi
+          fi
+          if ! [[ "$ACCOUNT_ID" =~ ^[a-fA-F0-9]{32}$ ]]; then
+            echo "::error::CF_ACCOUNT_ID is not a valid 32-character Cloudflare Account ID."
+            exit 1
+          fi
+          echo "CF_ACCOUNT_ID=$ACCOUNT_ID" >> "$GITHUB_ENV"
+          echo "Cloudflare account ID resolved."
+
+      - name: Provision fresh D1 and KV resources
+        working-directory: engine
+        run: node scripts/provision-cloudflare.mjs
+
+      - name: Apply fresh D1 migrations
+        working-directory: engine
+        run: |
+          export CLOUDFLARE_API_TOKEN="$CF_API_TOKEN"
+          export CLOUDFLARE_ACCOUNT_ID="$CF_ACCOUNT_ID"
+          npx wrangler d1 migrations apply DB --remote --config wrangler.toml
+
+      - name: Deploy Config Engine Worker
+        working-directory: engine
+        run: |
+          export CLOUDFLARE_API_TOKEN="$CF_API_TOKEN"
+          export CLOUDFLARE_ACCOUNT_ID="$CF_ACCOUNT_ID"
+          npx wrangler deploy --config wrangler.toml
+
+      - name: Enable the production workers.dev endpoint
+        id: route
+        run: |
+          node --input-type=module <<'NODE'
+          import { appendFileSync } from 'node:fs';
+          const accountId = process.env.CF_ACCOUNT_ID;
+          const token = process.env.CF_API_TOKEN;
+          const apiBase = 'https://api.cloudflare.com/client/v4/accounts/' + accountId;
+          async function api(path, method = 'GET', body) {
+            const response = await fetch(apiBase + path, {
+              method,
+              headers: { authorization: 'Bearer ' + token, 'content-type': 'application/json' },
+              ...(body ? { body: JSON.stringify(body) } : {})
+            });
+            const data = await response.json().catch(() => ({}));
+            if (!response.ok || !data.success) {
+              const codes = (data.errors || []).map(x => x.code).join(',');
+              throw new Error('Cloudflare workers.dev API failed (HTTP ' + response.status + ', codes ' + codes + ').');
+            }
+            return data.result;
+          }
+          let account = await api('/workers/subdomain');
+          if (!account.subdomain) account = await api('/workers/subdomain', 'PUT', { subdomain: 'zerynxitc' });
+          if (account.subdomain !== 'zerynxitc') {
+            throw new Error('Account workers.dev subdomain is not zerynxitc; update the site API hostname to the actual account subdomain before release.');
+          }
+          const path = '/workers/scripts/zerynx-config-engine/subdomain';
+          let script = await api(path);
+          if (!script.enabled) script = await api(path, 'POST', { enabled: true, previews_enabled: false });
+          if (!script.enabled) throw new Error('Production workers.dev route is not enabled.');
+          const base = 'https://zerynx-config-engine.zerynxitc.workers.dev';
+          appendFileSync(process.env.GITHUB_ENV, 'WORKER_BASE_URL=' + base + '\n');
+          console.log(JSON.stringify({ workers_dev: true, worker: 'zerynx-config-engine', hostname: new URL(base).hostname }));
+          NODE
+
+      - name: Configure optional Worker secrets
+        working-directory: engine
+        run: |
+          export CLOUDFLARE_API_TOKEN="$CF_API_TOKEN"
+          export CLOUDFLARE_ACCOUNT_ID="$CF_ACCOUNT_ID"
+          if [ -n "$WORKER_ADMIN_API_TOKEN" ]; then
+            printf '%s' "$WORKER_ADMIN_API_TOKEN" | npx wrangler secret put ADMIN_API_TOKEN --config wrangler.toml
+          fi
+          if [ -n "$WORKER_USAGE_INGEST_TOKEN" ]; then
+            printf '%s' "$WORKER_USAGE_INGEST_TOKEN" | npx wrangler secret put USAGE_INGEST_TOKEN --config wrangler.toml
+          fi
+
+      - name: Verify Worker health and capacity
+        run: |
+          node --input-type=module <<'NODE'
+          import assert from 'node:assert/strict';
+          const base = process.env.WORKER_BASE_URL;
+          const healthResponse = await fetch(base + '/api/v1/health', { headers: { 'cache-control': 'no-store' }, signal: AbortSignal.timeout(15000) });
+          const health = await healthResponse.json();
+          assert.equal(healthResponse.status, 200);
+          assert.equal(health.ok, true, JSON.stringify(health));
+          assert.equal(health.database, 'connected');
+          assert.equal(health.schema, 'ready');
+          const capacityResponse = await fetch(base + '/api/v1/capacity', { headers: { 'cache-control': 'no-store' } });
+          const capacity = await capacityResponse.json();
+          assert.equal(capacityResponse.status, 200);
+          assert.equal(capacity.ok, true);
+          assert.deepEqual(capacity.plans.map(p => p.server_code), ['DE', 'GB', 'US', 'TR']);
+          console.log(JSON.stringify({ health: health.status, database: health.database, schema: health.schema, plans: capacity.plans.length }));
+          NODE
+
+      - name: Verify real subscription creation and eight-profile feed
+        working-directory: engine
+        env:
+          WORKER_BASE_URL: ${{ env.WORKER_BASE_URL }}
+        run: node scripts/smoke-api.mjs
+
+      - name: Verify VLESS WebSocket to TCP data path
+        working-directory: engine
+        env:
+          WORKER_BASE_URL: ${{ env.WORKER_BASE_URL }}
+        run: node scripts/smoke-vless.mjs
+
+      - name: Deployment summary
+        if: always()
+        run: |
+          {
+            echo "## ZERYNX Config Engine"
+            echo "- Source is vendored in this repository under engine/."
+            echo "- D1 and KV are provisioned in the Cloudflare account selected by this repository."
+            echo "- Release is gated by schema, API issuance, eight-profile feed and VLESS TCP tests."
+            echo "- Secret values are never printed."
+          } >> "$GITHUB_STEP_SUMMARY"
