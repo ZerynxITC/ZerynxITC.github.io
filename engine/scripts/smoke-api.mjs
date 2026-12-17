@@ -122,6 +122,16 @@ try {
   const profilePaths = feedText.map(uri => new URL(uri).searchParams.get("path"));
   assert.equal(new Set(profilePaths).size, 8, "all eight profiles must have unique route paths");
   assert.equal(new Set(feedText).size, 8, "all eight client profiles must have unique transport paths");
+  // Existing subscription links must receive the latest generated profiles.
+  const legacyTrojan = await d1("SELECT id FROM config_profiles WHERE subscription_id=? AND protocol LIKE 'trojan%' LIMIT 1", [subscriptionId]);
+  assert.equal(legacyTrojan.length, 1, "a legacy Trojan profile must exist for the update test");
+  await d1("UPDATE config_profiles SET config_uri='trojan://legacy-profile-marker' WHERE id=?", [legacyTrojan[0].id]);
+  const refreshedFeedResponse = await workerFetch(created.subscription_feed_url, { cache: "no-store" });
+  assert.equal(refreshedFeedResponse.status, 200);
+  const refreshedFeedText = Buffer.from(await refreshedFeedResponse.text(), "base64").toString("utf8").trim();
+  assert.ok(!refreshedFeedText.includes("legacy-profile-marker"), "old subscription feeds must rebuild with the current generator");
+  assert.equal(refreshedFeedText.split(/\r?\n/).length, 8, "existing subscription feed must retain all eight current profiles");
+
   const detailsResponse = await workerFetch(base + "/api/v1/subscriptions/" + token);
   const details = await detailsResponse.json();
   assert.equal(detailsResponse.status, 200);
