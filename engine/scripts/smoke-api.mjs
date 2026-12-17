@@ -116,7 +116,7 @@ try {
   assert.ok(initialUserinfo.includes("total=" + expectedQuota), "subscription feed total must match the selected plan quota");
   const feedText = Buffer.from(await feedResponse.text(), "base64").toString("utf8").trim().split(/\r?\n/);
   assert.equal(feedText.length, 9, "client subscription must contain nine profiles");
-  const edgeHosts = (wrangler.match(/EDGE_WORKER_HOSTS\\s*=\\s*"([^"]+)"/)?.[1] || "").split(",").filter(Boolean);
+  const edgeHosts = (wrangler.match(/EDGE_WORKER_HOSTS\s*=\s*"([^"]+)"/)?.[1] || "").split(",").filter(Boolean);
   assert.ok(edgeHosts.length >= 3, "three independently deployed Worker hostnames must be configured");
   for (const edgeHost of edgeHosts) assert.ok(feedText.some(uri => new URL(uri).hostname === edgeHost), "subscription feed must include a profile on " + edgeHost);
 
