@@ -122,23 +122,7 @@ async function health(env: Env): Promise<Response> {
     const onlineNodes = Number(nodeStats?.online || 0);
     return json({
       ok: true,
-      service: "ZERYNX Config Engine",
-      status: "control_plane_operational",
-      control_plane: "operational",
-      data_plane: "vless_trojan_ws_tcp_implemented",
-      config_generation: "real_vless_ws_tls",
-      database: "connected",
-      schema: "ready",
-      node_registry: {
-        configured_nodes: configuredNodes,
-        online_nodes: onlineNodes,
-        status: configuredNodes === 0 ? "not_configured" : onlineNodes > 0 ? "has_online_nodes" : "no_online_nodes",
-        automatic_probe: false
-      },
-      routing: {
-        mode: "shared_worker_edge",
-        country_specific_nodes: false
-      },
+      status: "ready",
       timestamp: new Date().toISOString()
     });
   } catch (error) {
@@ -254,11 +238,13 @@ async function ensureRadarFresh(env: Env): Promise<void> {
   await radarRefreshPromise;
 }
 
-async function radar(env: Env): Promise<Response> {
+async function radar(env: Env, ctx?: ExecutionContext): Promise<Response> {
   const db = dbUnavailable(env);
   if (db) return db;
+  if (ctx) ctx.waitUntil(ensureRadarFresh(env).catch((error) => {
+    console.error("ZERYNX_RADAR_BACKGROUND_REFRESH_FAILURE", error instanceof Error ? error.message : "unknown");
+  }));
   try {
-    await ensureRadarFresh(env);
     const result = await env.DB!.prepare(
       "SELECT id, name, region, enabled, status, last_check_at, last_latency_ms, last_error FROM nodes ORDER BY name LIMIT 40"
     ).all<Record<string, unknown>>();
@@ -266,9 +252,6 @@ async function radar(env: Env): Promise<Response> {
       ok: true,
       checked_at: new Date().toISOString(),
       total: result.results?.length || 0,
-      probe_mode: "local_health_and_deduplicated_http",
-      cache_ttl_ms: RADAR_CACHE_MS,
-      automatic_probe: true,
       nodes: result.results || []
     });
   } catch {
@@ -276,11 +259,15 @@ async function radar(env: Env): Promise<Response> {
   }
 }
 
-async function capacity(env: Env): Promise<Response> {
+async function capacity(env: Env, ctx?: ExecutionContext): Promise<Response> {
   const db = dbUnavailable(env); if (db) return db;
+  // Never make the customer wait for active probes. Refresh statuses in the
+  // background and return the latest known status together with live capacity.
+  if (ctx) ctx.waitUntil(ensureRadarFresh(env).catch((error) => {
+    console.error("ZERYNX_RADAR_BACKGROUND_REFRESH_FAILURE", error instanceof Error ? error.message : "unknown");
+  }));
+  const now = new Date().toISOString();
   try {
-    await ensureRadarFresh(env);
-    const now = new Date().toISOString();
     const countsResult = await env.DB!.prepare(
       "SELECT server_code, COUNT(*) AS active_accounts FROM subscriptions WHERE status = 'active' AND expires_at > ? AND (quota_bytes IS NULL OR used_bytes < quota_bytes) GROUP BY server_code"
     ).bind(now).all<{server_code:string;active_accounts:number}>();
@@ -301,9 +288,7 @@ async function capacity(env: Env): Promise<Response> {
         last_check_at:node?.last_check_at||null,latency_ms:node?.last_latency_ms===null||node?.last_latency_ms===undefined?null:Number(node.last_latency_ms),
         last_error:node?.last_error||null,issuance_enabled:online&&capacityAvailable,availability};
     });
-    return json({ok:true,checked_at:now,probe_mode:"local_health_and_deduplicated_http",radar_cache_ttl_ms:RADAR_CACHE_MS,quota_options_gb:[15,30,50,100,500],
-      routing:{mode:"distinct_path_ids_shared_cloudflare_worker_edge",country_specific_egress:false,physical_server_locations_verified:false},
-      plans});
+    return json({ok:true,checked_at:now,quota_options_gb:[15,30,50,100,500],plans});
   } catch { return json({ok:false,error:"CAPACITY_QUERY_FAILED"},503); }
 }
 
@@ -778,14 +763,14 @@ async function handle(request: Request, env: Env): Promise<Response> {
     return json({ ok: true, app: "ZERYNX Config Engine", version: "0.4.0", status: "worker-online" });
   }
   if (path === "/api/v1/health" && request.method === "GET") return health(env);
-  if (path === "/api/v1/radar" && request.method === "GET") return radar(env);
+  if (path === "/api/v1/radar" && request.method === "GET") return radar(env, ctx);
   if (path === "/api/v1/admin/overview" && request.method === "GET") return adminOverview(request, env);
   if (path === "/api/v1/admin/subscriptions" && request.method === "GET") return adminSubscriptions(request, env);
   if (path === "/api/v1/admin/nodes" && request.method === "GET") return adminNodes(request, env);
   if (path === "/api/v1/admin/events" && request.method === "GET") return adminEvents(request, env);
   const revokeMatch = path.match(/^\/api\/v1\/admin\/subscriptions\/([A-Za-z0-9_-]+)\/revoke$/);
   if (revokeMatch && request.method === "POST") return revokeAdminSubscription(request, env, revokeMatch[1]);
-  if (path === "/api/v1/capacity" && request.method === "GET") return capacity(env);
+  if (path === "/api/v1/capacity" && request.method === "GET") return capacity(env, ctx);
   if (path === "/api/v1/admin/nodes" && request.method === "POST") return upsertNode(request, env);
   if (path === "/api/v1/admin/subscriptions" && request.method === "POST") {
     if (!authorized(request, env.ADMIN_API_TOKEN)) return json({ ok: false, error: "UNAUTHORIZED" }, 401);
