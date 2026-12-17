@@ -208,7 +208,7 @@ jobs:
         run: |
           set +e
           LOG_FILE="$RUNNER_TEMP/zerynx-worker-tail.log"
-          timeout 12s npx wrangler tail zerynx-config-engine --format json --sampling-rate 100 > "$LOG_FILE" 2>&1 &
+          timeout 12s npx wrangler tail zerynx-config-engine --format json --sampling-rate 1 > "$LOG_FILE" 2>&1 &
           TAIL_PID=$!
           sleep 2
           curl -sS --max-time 7 "$WORKER_BASE_URL/__boot?tail_probe=$(date +%s)" -o "$RUNNER_TEMP/zerynx-boot-probe.txt"
