@@ -639,6 +639,13 @@ async function subscription(request: Request, env: Env, token: string): Promise<
       name: String(profile.display_name),
       uri: String(profile.config_uri)
     }));
+    const activeSessionCutoff = new Date(Date.now() - 90_000).toISOString();
+    await env.DB!.prepare("DELETE FROM active_sessions WHERE subscription_id = ? AND last_seen_at < ?")
+      .bind(row.id, activeSessionCutoff).run();
+    const activeSessionCount = await env.DB!.prepare(
+      "SELECT COUNT(*) AS active_connections FROM active_sessions WHERE subscription_id = ? AND last_seen_at >= ?"
+    ).bind(row.id, activeSessionCutoff).first<{ active_connections: number }>();
+    const unlimitedConnections = Number(row.unlimited_expiry || 0) === 1;
     return json({
       ok: true,
       subscription: {
@@ -654,6 +661,9 @@ async function subscription(request: Request, env: Env, token: string): Promise<
         remaining_bytes: quota === null ? null : Math.max(0, quota - used),
         usage_percent: quota && quota > 0 ? Math.min(100, Math.round((used / quota) * 10000) / 100) : null,
         last_usage_at: row.last_usage_at,
+        active_connections: Number(activeSessionCount?.active_connections || 0),
+        connection_limit: unlimitedConnections ? null : 5,
+        unlimited_connections: unlimitedConnections,
         node: row.node_name,
         node_region: row.node_region,
         country_code: row.country_code,
