@@ -60,7 +60,7 @@
 <script>
 (function(){
 "use strict";
-const API="https://zerynx-config-engine.heyhey-its.workers.dev", $=id=>document.getElementById(id);
+const API="https://zerynx-config-engine.zerynxitc-edge-20261217.workers.dev", $=id=>document.getElementById(id);
 const countryInfo={DE:{name:"آلمان",flag:"🇩🇪"},GB:{name:"انگلستان",flag:"🇬🇧"},US:{name:"آمریکا",flag:"🇺🇸"},TR:{name:"ترکیه",flag:"🇹🇷"}};
 const fallback=[{server_code:"DE",name:"مسیر ۰۱",route_id:"route-de",route_path_prefix:"de",quota_gb:500,validity_days:7,protocol:"VLESS",availability:"unconfigured",issuance_enabled:false},{server_code:"GB",name:"مسیر ۰۲",route_id:"route-gb",route_path_prefix:"gb",quota_gb:50,validity_days:7,protocol:"VLESS",availability:"unconfigured",issuance_enabled:false},{server_code:"US",name:"مسیر ۰۳",route_id:"route-us",route_path_prefix:"us",quota_gb:30,validity_days:7,protocol:"VLESS",availability:"unconfigured",issuance_enabled:false},{server_code:"TR",name:"مسیر ۰۴",route_id:"route-tr",route_path_prefix:"tr",quota_gb:15,validity_days:7,protocol:"VLESS",availability:"unconfigured",issuance_enabled:false}];
 let plans=fallback,apiOnline=false,isLoading=true,vipType="",vipCheckedCode="";
