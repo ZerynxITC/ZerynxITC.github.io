@@ -26,11 +26,10 @@ test('admin telemetry returns aggregate counters and labels recent activity accu
 });
 
 
-test('automatic 1101 recovery redeploys in place and verifies real VLESS traffic', () => {
-  const recovery = readFileSync(new URL('../.github/workflows/recovery-worker.yml', import.meta.url), 'utf8');
-  assert.match(recovery, /wrangler deploy --config wrangler\.toml/);
-  assert.match(recovery, /scripts\/smoke-vless\.mjs/);
-  assert.match(recovery, /three consecutive failed health rounds/i);
-  assert.doesNotMatch(recovery, /method:\s*'DELETE'/);
-  assert.doesNotMatch(recovery, /workers\/scripts\/zerynx-vless-prod['"]?\s*,\s*\{\s*method:\s*'DELETE'/);
+test('production release deploys in place and verifies real VLESS traffic without deleting the Worker', () => {
+  const workflow = readFileSync(new URL('../../.github/workflows/deploy-engine.yml', import.meta.url), 'utf8');
+  assert.match(workflow, /wrangler deploy --config wrangler\.toml/);
+  assert.match(workflow, /scripts\/smoke-vless\.mjs/);
+  assert.doesNotMatch(workflow, /method:\s*'DELETE'/);
+  assert.doesNotMatch(workflow, /workers\/scripts\/zerynx-vless-prod['"]?\s*,\s*\{\s*method:\s*'DELETE'/);
 });

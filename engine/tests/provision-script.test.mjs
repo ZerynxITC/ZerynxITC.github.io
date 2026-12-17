@@ -19,7 +19,7 @@ test("generated Wrangler config must resolve every resource ID", async () => {
 });
 
 test("deploy workflow runs typecheck, migrations and deployment in order", async () => {
-  const workflow = await readFile(new URL("../.github/workflows/deploy.yml", import.meta.url), "utf8");
+  const workflow = await readFile(new URL("../../.github/workflows/deploy-engine.yml", import.meta.url), "utf8");
   const typecheck = workflow.indexOf("npm run typecheck");
   const provision = workflow.indexOf("node scripts/provision-cloudflare.mjs");
   const migrate = workflow.indexOf("wrangler d1 migrations apply DB --remote");
