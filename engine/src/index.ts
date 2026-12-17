@@ -774,7 +774,7 @@ async function deleteAllForIp(request: Request, env: Env): Promise<Response> {
   } catch { return json({ok:false,error:"DELETE_ALL_FAILED"},503); }
 }
 
-async function handle(request: Request, env: Env): Promise<Response> {
+async function handle(request: Request, env: Env, ctx?: ExecutionContext): Promise<Response> {
   const url = new URL(request.url);
   const path = url.pathname.replace(/\/+$/, "") || "/";
   if (request.method === "OPTIONS") {
@@ -847,7 +847,7 @@ export default {
         return await handleTrojanWebSocket(request, env);
       }
       if (normalizedPath === "/admin" && request.method === "GET") { const { adminDashboard } = await import("./admin-dashboard"); return adminDashboard(); }
-      const response = await handle(request, env);
+      const response = await handle(request, env, ctx);
       const headers = new Headers(response.headers);
       for (const [key, value] of Object.entries(corsHeaders(request, env))) headers.set(key, value);
       headers.set("x-content-type-options", "nosniff");
