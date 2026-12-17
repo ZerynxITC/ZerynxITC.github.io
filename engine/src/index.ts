@@ -557,17 +557,64 @@ async function createSubscription(request: Request, env: Env, publicRequest = fa
   }
 }
 
+async function latestSubscriptionProfiles(
+  request: Request,
+  env: Env,
+  subscriptionId: string,
+  serverCode: string
+): Promise<Array<{ id: string; protocol: string; name: string; uri: string }>> {
+  const stored = await env.DB!.prepare(
+    "SELECT id, protocol, display_name, config_uri FROM config_profiles WHERE subscription_id = ? AND enabled = 1 ORDER BY created_at, id LIMIT 8"
+  ).bind(subscriptionId).all<Record<string, unknown>>();
+  const rows = stored.results || [];
+  const fallback = rows.map((row) => ({
+    id: String(row.id),
+    protocol: String(row.protocol),
+    name: String(row.display_name),
+    uri: String(row.config_uri)
+  })).filter((profile) => profile.uri);
+  // Rebuild feeds with the current generator so improvements automatically
+  // reach existing subscription links without asking users to recreate them.
+  const legacyVless = rows.find((row) => String(row.protocol).startsWith("vless"));
+  if (!legacyVless) return fallback;
+  let clientUuid = "";
+  try {
+    const parsed = new URL(String(legacyVless.config_uri));
+    if (parsed.protocol === "vless:") clientUuid = decodeURIComponent(parsed.username).toLowerCase();
+  } catch {}
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(clientUuid)) return fallback;
+  try {
+    const host = new URL(request.url).hostname;
+    const route = String(serverCode || "global").toLowerCase();
+    const { TRANSPORT_PROFILES } = await import("./transport-profiles");
+    const { buildTransportConfigs, buildTrojanConfigs } = await import("./config-generator");
+    const generated = [
+      ...buildTransportConfigs(clientUuid, host, TRANSPORT_PROFILES.slice(0, 4), 443, route),
+      ...buildTrojanConfigs(clientUuid, host, TRANSPORT_PROFILES.slice(4, 8), 443, route)
+    ];
+    return generated.map((profile) => ({
+      id: profile.profile_id,
+      protocol: profile.protocol,
+      name: profile.display_name,
+      uri: profile.uri
+    }));
+  } catch (error) {
+    console.error("ZERYNX_LATEST_PROFILE_REBUILD_FAILURE", error instanceof Error ? error.message : "unknown");
+    return fallback;
+  }
+}
+
 async function subscriptionFeed(request: Request, env: Env, token: string): Promise<Response> {
   const db=dbUnavailable(env);if(db)return db;
   if(!/^[A-Za-z0-9_-]{24,160}$/.test(token))return new Response("not found",{status:404});
   try{
     const hash=await sha256(token);
-    const row=await env.DB!.prepare("SELECT id,status,expires_at,quota_bytes,used_bytes,upload_bytes,download_bytes FROM subscriptions WHERE token_hash=? LIMIT 1").bind(hash).first<Record<string,unknown>>();
+    const row=await env.DB!.prepare("SELECT id,status,expires_at,quota_bytes,used_bytes,upload_bytes,download_bytes,server_code FROM subscriptions WHERE token_hash=? LIMIT 1").bind(hash).first<Record<string,unknown>>();
     if(!row)return new Response("not found",{status:404});
     const active=row.status==="active"&&Date.parse(String(row.expires_at))>Date.now()&&(row.quota_bytes===null||Number(row.used_bytes||0)<Number(row.quota_bytes));
     if(!active)return new Response("subscription inactive",{status:410,headers:{"Cache-Control":"no-store"}});
-    const result=await env.DB!.prepare("SELECT config_uri FROM config_profiles WHERE subscription_id=? AND enabled=1 ORDER BY created_at,id LIMIT 8").bind(row.id).all<{config_uri:string}>();
-    const uris=(result.results||[]).map(x=>x.config_uri).filter(Boolean);
+    const profiles=await latestSubscriptionProfiles(request,env,String(row.id),String(row.server_code||"global"));
+    const uris=profiles.map(profile=>profile.uri).filter(Boolean);
     if(!uris.length)return new Response("no profiles",{status:404});
     return new Response(btoa(uris.join("\n")+"\n"),{status:200,headers:{"Content-Type":"text/plain; charset=utf-8","Cache-Control":"no-store, no-cache, must-revalidate","Profile-Title":"base64:WkVSWU5Y","Subscription-Userinfo":"upload="+Number(row.upload_bytes||0)+"; download="+Number(row.download_bytes||0)+"; total="+(row.quota_bytes===null?"0":Number(row.quota_bytes))+"; expire="+(String(row.expires_at).startsWith("9999")?"0":Math.floor(Date.parse(String(row.expires_at))/1000))}});
   }catch{return new Response("subscription unavailable",{status:503,headers:{"Cache-Control":"no-store"}});}
@@ -595,17 +642,9 @@ async function subscription(request: Request, env: Env, token: string): Promise<
     const quota = row.quota_bytes === null ? null : Number(row.quota_bytes);
     const quotaExhausted = quota !== null && used >= quota;
     const accessEnabled = status === "active" && !quotaExhausted;
-    const profileResult = accessEnabled
-      ? await env.DB!.prepare(
-          "SELECT id, protocol, display_name, config_uri FROM config_profiles WHERE subscription_id = ? AND enabled = 1 ORDER BY created_at, id LIMIT 8"
-        ).bind(row.id).all<Record<string, unknown>>()
-      : { results: [] as Record<string, unknown>[] };
-    const profiles = (profileResult.results || []).map((profile) => ({
-      id: String(profile.id),
-      protocol: String(profile.protocol),
-      name: String(profile.display_name),
-      uri: String(profile.config_uri)
-    }));
+    const profiles = accessEnabled
+      ? await latestSubscriptionProfiles(request, env, String(row.id), String(row.server_code || "global"))
+      : [];
     const activeSessionCutoff = new Date(Date.now() - 90_000).toISOString();
     await env.DB!.prepare("DELETE FROM active_sessions WHERE subscription_id = ? AND last_seen_at < ?")
       .bind(row.id, activeSessionCutoff).run();
