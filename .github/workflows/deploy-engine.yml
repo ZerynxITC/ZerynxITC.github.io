@@ -159,7 +159,7 @@ jobs:
             process.exit(0);
           }
           const events = [];
-          const socket = new WebSocket(apiBody.result.url);
+          const socket = new WebSocket(apiBody.result.url, 'trace-v1');
           try {
             await new Promise((resolve, reject) => {
               const timer = setTimeout(() => reject(new Error('Tail WebSocket connection timed out')), 10000);
