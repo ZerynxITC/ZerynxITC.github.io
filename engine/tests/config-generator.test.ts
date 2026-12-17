@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { buildTransportConfigs, validateTransportConfig } from "../src/config-generator.ts";
+import { buildTransportConfigs, buildTrojanConfigs, validateTransportConfig } from "../src/config-generator.ts";
 import { TRANSPORT_PROFILES } from "../src/transport-profiles.ts";
 
 const uuid = "9d2c7f70-5d7a-4e7a-9e77-4d8c1f2a3b4c";
@@ -50,4 +50,10 @@ test("each server route gets a distinct path namespace", () => {
   assert.equal(new Set([...dePaths, ...gbPaths]).size, 8);
   assert.ok(dePaths.every(path => path.startsWith("/api/v1/connect/de-")));
   assert.ok(gbPaths.every(path => path.startsWith("/api/v1/connect/gb-")));
+});
+
+test("builds Trojan names with the same country flag and continues numbering after VLESS", () => {
+  const configs = buildTrojanConfigs(uuid, host, TRANSPORT_PROFILES.slice(4, 8), 443, "de");
+  assert.deepEqual(configs.map(item => item.display_name), ["ZERYNX-🇩🇪-5", "ZERYNX-🇩🇪-6", "ZERYNX-🇩🇪-7", "ZERYNX-🇩🇪-8"]);
+  assert.ok(configs.every(item => decodeURIComponent(new URL(item.uri).hash.slice(1)) === item.display_name));
 });
