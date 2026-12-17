@@ -157,6 +157,17 @@ jobs:
         run: |
           export CLOUDFLARE_API_TOKEN="$CF_API_TOKEN"
           export CLOUDFLARE_ACCOUNT_ID="$CF_ACCOUNT_ID"
+          node --input-type=module <<'NODE'
+          import { readFile, writeFile } from 'node:fs/promises';
+          const source = await readFile('wrangler.toml', 'utf8');
+          const config = source
+            .replace(/^name = "zerynx-config-engine"$/m, 'name = "zerynx-runtime-sanity"')
+            .replace(/^main = "src\\/entry.ts"$/m, 'main = "src/sanity.ts"');
+          if (config === source || !config.includes('name = "zerynx-runtime-sanity"') || !config.includes('main = "src/sanity.ts"')) {
+            throw new Error('Could not generate the bound sanity Worker config from the production bindings.');
+          }
+          await writeFile('wrangler.sanity.toml', config, { mode: 0o600 });
+          NODE
           npx wrangler deploy --config wrangler.sanity.toml
           node --input-type=module <<'NODE'
           const worker = 'zerynx-runtime-sanity';
