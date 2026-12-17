@@ -156,7 +156,7 @@ jobs:
           const workerUrl = script?.subdomain?.url;
           if (!scriptsResponse.ok || !scriptsPayload.success || !workerUrl || script?.subdomain?.enabled !== true) throw new Error('Cloudflare did not publish the production Worker workers.dev URL');
           const { appendFile } = await import('node:fs/promises');
-          await appendFile(process.env.GITHUB_ENV, 'WORKER_BASE_URL=' + workerUrl.replace(/\/$/, '') + '\\n'); 
+          await appendFile(process.env.GITHUB_ENV, 'WORKER_BASE_URL=' + workerUrl.replace(/\/$/, '') + '\n'); 
           NODE
 
       - name: Isolate Cloudflare Workers runtime
