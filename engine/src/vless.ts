@@ -67,6 +67,8 @@ export async function handleVlessWebSocket(request: Request, env: VlessEnv, prot
   let closed = false;
   let handshakeTimer: ReturnType<typeof setTimeout> | undefined;
   let accessTimer: ReturnType<typeof setInterval> | undefined;
+  let sessionHeartbeat: ReturnType<typeof setInterval> | undefined;
+  let sessionId: string | null = null;
   const accessCheckMs = Math.max(1000, Math.min(10000, Number(env.ACCESS_RECHECK_MS) || 3000));
   const requestUrl = new URL(request.url);
   const pathProfile = requestUrl.pathname.match(protocol === "vless" ? /^\/api\/v1\/connect\/([a-z0-9-]+)$/ : /^\/api\/v1\/trojan\/([a-z0-9-]+)$/)?.[1] || null;
@@ -155,7 +157,13 @@ export async function handleVlessWebSocket(request: Request, env: VlessEnv, prot
       closed = true;
       if (handshakeTimer) { clearTimeout(handshakeTimer); handshakeTimer = undefined; }
       if (accessTimer) { clearInterval(accessTimer); accessTimer = undefined; }
+      if (sessionHeartbeat) { clearInterval(sessionHeartbeat); sessionHeartbeat = undefined; }
       await releaseUnusedReservation();
+      if (sessionId) {
+        try { await env.DB!.prepare("DELETE FROM active_sessions WHERE id = ?").bind(sessionId).run(); }
+        catch (error) { console.error("ZERYNX_ACTIVE_SESSION_CLEANUP_FAILURE", error instanceof Error ? error.message : "unknown"); }
+        sessionId = null;
+      }
       try { await upstream?.close(); } catch {}
       try {
         if (server.readyState === WebSocket.OPEN || server.readyState === WebSocket.CONNECTING || server.readyState === WebSocket.CLOSING) {
@@ -273,12 +281,32 @@ export async function handleVlessWebSocket(request: Request, env: VlessEnv, prot
           : (parsed as ReturnType<typeof parseTrojanRequest>).passwordHash;
         const credentialColumn = protocol === "vless" ? "uuid_hash" : "trojan_hash";
         const row = await env.DB!.prepare(
-          "SELECT c.subscription_id, s.quota_bytes, s.expires_at FROM client_credentials c JOIN subscriptions s ON s.id = c.subscription_id WHERE c." + credentialColumn + " = ? AND s.status = 'active' AND s.expires_at > ? AND (s.quota_bytes IS NULL OR s.used_bytes < s.quota_bytes) LIMIT 1"
+          "SELECT c.subscription_id, s.quota_bytes, s.expires_at, s.unlimited_expiry FROM client_credentials c JOIN subscriptions s ON s.id = c.subscription_id WHERE c." + credentialColumn + " = ? AND s.status = 'active' AND s.expires_at > ? AND (s.quota_bytes IS NULL OR s.used_bytes < s.quota_bytes) LIMIT 1"
         ).bind(credentialHash, new Date().toISOString()).first<Record<string, unknown>>();
         if (!row) throw new Error(protocol.toUpperCase() + "_AUTH_OR_SUBSCRIPTION_INVALID");
 
+        const activeSubscriptionId = String(row.subscription_id);
+        const sessionNow = new Date().toISOString();
+        const staleBefore = new Date(Date.now() - 90_000).toISOString();
+        await env.DB!.prepare("DELETE FROM active_sessions WHERE subscription_id = ? AND last_seen_at < ?")
+          .bind(activeSubscriptionId, staleBefore).run();
+        const candidateSessionId = crypto.randomUUID();
+        const connectionLimit = Number(row.unlimited_expiry || 0) === 1 ? 2147483647 : 5;
+        const sessionInsert = await env.DB!.prepare(
+          "INSERT INTO active_sessions (id, subscription_id, started_at, last_seen_at) " +
+          "SELECT ?, ?, ?, ? WHERE (SELECT COUNT(*) FROM active_sessions WHERE subscription_id = ? AND last_seen_at >= ?) < ?"
+        ).bind(candidateSessionId, activeSubscriptionId, sessionNow, sessionNow, activeSubscriptionId, staleBefore, connectionLimit).run();
+        if (!Number(sessionInsert.meta?.changes || 0)) throw new Error("DEVICE_LIMIT_REACHED");
+        sessionId = candidateSessionId;
+        sessionHeartbeat = setInterval(() => {
+          if (!sessionId || closed) return;
+          void env.DB!.prepare("UPDATE active_sessions SET last_seen_at = ? WHERE id = ?")
+            .bind(new Date().toISOString(), sessionId).run()
+            .catch((error) => console.error("ZERYNX_ACTIVE_SESSION_HEARTBEAT_FAILURE", error instanceof Error ? error.message : "unknown"));
+        }, 30_000);
+
         usage = {
-          subscriptionId: String(row.subscription_id),
+          subscriptionId: activeSubscriptionId,
           quotaBytes: row.quota_bytes === null ? null : Number(row.quota_bytes),
           expiresAt: String(row.expires_at)
         };
