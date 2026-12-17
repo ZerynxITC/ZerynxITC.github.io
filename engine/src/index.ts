@@ -218,16 +218,17 @@ async function radar(env: Env, ctx?: ExecutionContext): Promise<Response> {
   }));
   try {
     const result = await env.DB!.prepare(
-      "SELECT id, name, region, enabled, status, last_check_at, last_latency_ms, last_error FROM nodes ORDER BY name LIMIT 40"
-    ).all<Record<string, unknown>>();
+      "SELECT COUNT(*) AS total, SUM(CASE WHEN enabled = 1 AND status = 'online' THEN 1 ELSE 0 END) AS ready FROM nodes"
+    ).first<{ total: number; ready: number | null }>();
     return json({
       ok: true,
       checked_at: new Date().toISOString(),
-      total: result.results?.length || 0,
-      nodes: result.results || []
+      total: Number(result?.total || 0),
+      ready: Number(result?.ready || 0),
+      status: Number(result?.ready || 0) > 0 ? "ready" : "checking"
     });
   } catch {
-    return json({ ok: false, error: "RADAR_QUERY_FAILED" }, 503);
+    return json({ ok: false, status: "temporarily_unavailable" }, 503);
   }
 }
 
@@ -256,9 +257,18 @@ async function capacity(env: Env, ctx?: ExecutionContext): Promise<Response> {
       const online=configured && node?.status==="online";
       const capacityAvailable=active_accounts<p.capacity;
       const availability=online&&capacityAvailable?"available":!configured?"unconfigured":!online?"unavailable":"capacity_reached";
-      return {...p,active_accounts,display_accounts:active_accounts,node_configured:configured,node_status:node?.status||"unconfigured",
-        last_check_at:node?.last_check_at||null,latency_ms:node?.last_latency_ms===null||node?.last_latency_ms===undefined?null:Number(node.last_latency_ms),
-        last_error:node?.last_error||null,issuance_enabled:online&&capacityAvailable,availability};
+      return {
+        server_code:p.server_code,
+        name:p.name,
+        quota_gb:p.quota_gb,
+        capacity:p.capacity,
+        protocol:p.protocol,
+        profile_count:p.profile_count,
+        validity_days:p.validity_days,
+        active_accounts,
+        issuance_enabled:online&&capacityAvailable,
+        availability
+      };
     });
     return json({ok:true,checked_at:now,quota_options_gb:[15,30,50,100,500],plans});
   } catch { return json({ok:false,error:"CAPACITY_QUERY_FAILED"},503); }
