@@ -113,6 +113,20 @@ jobs:
           export CLOUDFLARE_ACCOUNT_ID="$CF_ACCOUNT_ID"
           npx wrangler d1 migrations apply DB --remote --config wrangler.toml
 
+      - name: Remove broken production Worker before clean recreation
+        run: |
+          node --input-type=module <<'NODE'
+          const worker = 'zerynx-config-engine-v2';
+          const response = await fetch('https://api.cloudflare.com/client/v4/accounts/' + process.env.CF_ACCOUNT_ID + '/workers/scripts/' + worker, {
+            method: 'DELETE',
+            headers: { authorization: 'Bearer ' + process.env.CF_API_TOKEN }
+          });
+          const payload = await response.json().catch(() => ({}));
+          const notFound = response.status === 404 || (payload.errors || []).some(error => Number(error.code) === 10007);
+          console.log(JSON.stringify({ worker, delete_status: response.status, success: payload.success ?? notFound, not_found: notFound, errors: payload.errors || [] }));
+          if (!response.ok && !notFound) throw new Error('Could not remove the broken production Worker before recreation.');
+          NODE
+
       - name: Deploy Config Engine Worker
         working-directory: engine
         run: |
@@ -146,7 +160,7 @@ jobs:
           const source = await readFile('wrangler.toml', 'utf8');
           const config = source
             .replace('name = "zerynx-config-engine-v2"', 'name = "zerynx-runtime-sanity"')
-            .replace('main = "src/entry.ts"', 'main = "src/sanity.ts"');
+            .replace('main = "src/index.ts"', 'main = "src/sanity.ts"');
           if (config === source || !config.includes('name = "zerynx-runtime-sanity"') || !config.includes('main = "src/sanity.ts"')) {
             throw new Error('Could not generate the bound sanity Worker config from the production bindings.');
           }
