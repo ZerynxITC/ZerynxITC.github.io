@@ -1,4 +1,4 @@
-name = "zerynx-config-engine-prod"
+name = "zerynx-config-engine-v2"
 main = "src/diagnostic.ts"
 compatibility_date = "2026-12-08"
 compatibility_flags = ["nodejs_compat"]
