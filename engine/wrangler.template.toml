@@ -1,4 +1,4 @@
-name = "zerynx-config-engine-v2"
+name = "zerynx-api"
 main = "src/index.ts"
 compatibility_date = "2026-12-08"
 workers_dev = true
@@ -11,8 +11,8 @@ head_sampling_rate = 1.0
 [vars]
 APP_ENV = "production"
 ALLOWED_ORIGINS = "https://zerynxitc.github.io"
-NODE_HOST_ALLOWLIST = "zerynx-config-engine-v2.__WORKERS_SUBDOMAIN__.workers.dev"
-WORKER_BASE_URL = "https://zerynx-config-engine-v2.__WORKERS_SUBDOMAIN__.workers.dev"
+NODE_HOST_ALLOWLIST = "zerynx-api.__WORKERS_SUBDOMAIN__.workers.dev"
+WORKER_BASE_URL = "https://zerynx-api.__WORKERS_SUBDOMAIN__.workers.dev"
 MAX_REQUEST_BODY_BYTES = "16384"
 RADAR_MAX_NODES = "40"
 RADAR_TIMEOUT_MS = "3000"
