@@ -180,6 +180,44 @@ try {
     d1_metered_bytes: meteredBytes
   }));
 
+  // Hold five authenticated sessions open, then prove a sixth is refused.
+  const heldSessions = [];
+  const openHeldSession = () => new Promise((resolve, reject) => {
+    const ws = new WebSocket(socketUrl, { headers: { "User-Agent": "ZERYNX-Smoke/1.0" } });
+    ws.binaryType = "arraybuffer";
+    const timer = setTimeout(() => { try { ws.close(); } catch {} reject(new Error("Active-session setup timed out")); }, 12000);
+    ws.addEventListener("open", () => ws.send(frame));
+    ws.addEventListener("message", (event) => {
+      clearTimeout(timer);
+      const data = Buffer.from(event.data);
+      try {
+        assert.ok(data.length >= 2, "Active session must receive VLESS response header");
+        assert.equal(data[0], 0);
+        assert.equal(data[1], 0);
+        resolve(ws);
+      } catch (error) { try { ws.close(); } catch {} reject(error); }
+    }, { once: true });
+    ws.addEventListener("error", () => { clearTimeout(timer); reject(new Error("Active-session WebSocket failed")); }, { once: true });
+    ws.addEventListener("close", () => { clearTimeout(timer); if (ws.readyState !== WebSocket.OPEN) reject(new Error("Active session closed before handshake")); }, { once: true });
+  });
+  for (let n = 0; n < 5; n++) heldSessions.push(await openHeldSession());
+  const liveRows = await d1("SELECT COUNT(*) AS active_count FROM active_sessions WHERE subscription_id=? AND last_seen_at>=?", [id, new Date(Date.now() - 90000).toISOString()]);
+  assert.equal(Number(liveRows[0]?.active_count || 0), 5, "Exactly five active sessions must be recorded");
+  const sixthCloseCode = await new Promise((resolve, reject) => {
+    const ws = new WebSocket(socketUrl, { headers: { "User-Agent": "ZERYNX-Smoke/1.0" } });
+    const timer = setTimeout(() => { try { ws.close(); } catch {} reject(new Error("Sixth-session rejection timed out")); }, 10000);
+    ws.addEventListener("open", () => ws.send(frame));
+    ws.addEventListener("message", () => { clearTimeout(timer); try { ws.close(); } catch {} reject(new Error("Sixth simultaneous session was unexpectedly accepted")); });
+    ws.addEventListener("error", () => { clearTimeout(timer); reject(new Error("Sixth-session transport failed before Worker policy response")); });
+    ws.addEventListener("close", (event) => { clearTimeout(timer); resolve(event.code); });
+  });
+  assert.equal(sixthCloseCode, 1008, "The sixth concurrent session must be rejected by the five-session limit");
+  for (const ws of heldSessions) { try { ws.close(); } catch {} }
+  await new Promise(resolve => setTimeout(resolve, 700));
+  const clearedRows = await d1("SELECT COUNT(*) AS active_count FROM active_sessions WHERE subscription_id=? AND last_seen_at>=?", [id, new Date(Date.now() - 90000).toISOString()]);
+  assert.equal(Number(clearedRows[0]?.active_count || 0), 0, "Closed sessions must be removed from active session tracking");
+  console.log("Five-session limit test passed: sessions 1-5 accepted, session 6 rejected, cleanup verified.");
+
   const quotaBytes = quota;
   const remainingBytes = 768;
   await d1(
