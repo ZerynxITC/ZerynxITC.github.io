@@ -238,7 +238,7 @@ jobs:
             if (!ready) throw new Error('Backup Worker health did not become ready after retries');
             const probe = await fetch(base + '/api/v1/connect/balanced', { signal: AbortSignal.timeout(10000) });
             if (probe.status !== 426) throw new Error('Backup VLESS WebSocket endpoint expected HTTP 426, got ' + probe.status + ': ' + (await probe.text()).slice(0, 200));
-            NODE
+          NODE
             WORKER_BASE_URL="$edge_url" node scripts/smoke-vless.mjs
             WORKER_BASE_URL="$edge_url" node scripts/smoke-trojan.mjs
           done
