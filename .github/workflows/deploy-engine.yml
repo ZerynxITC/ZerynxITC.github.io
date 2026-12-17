@@ -166,13 +166,13 @@ jobs:
         run: |
           export CLOUDFLARE_API_TOKEN="$CF_API_TOKEN"
           export CLOUDFLARE_ACCOUNT_ID="$CF_ACCOUNT_ID"
-          (timeout 18s npx wrangler tail zerynx-config-engine --config wrangler.toml --format pretty > /tmp/zerynx-worker-tail.log 2>&1) &
+          (timeout 22s npx wrangler tail zerynx-config-engine --config wrangler.toml --format json > /tmp/zerynx-worker-tail.log 2>&1) &
           TAIL_PID=$!
-          sleep 3
+          sleep 8
           curl -sS -A 'ZERYNX-Deployment-Smoke/1.0 (+https://github.com/ZerynxITC/ZerynxITC.github.io)' "$WORKER_BASE_URL/__boot?tail_probe=1" >/tmp/zerynx-boot-response.txt || true
           curl -sS -A 'ZERYNX-Deployment-Smoke/1.0 (+https://github.com/ZerynxITC/ZerynxITC.github.io)' "$WORKER_BASE_URL/api/v1/health?tail_probe=1" >/tmp/zerynx-health-response.txt || true
-          sleep 3
-          kill "$TAIL_PID" 2>/dev/null || true
+          sleep 5
+          wait "$TAIL_PID" || true
           echo '--- Worker tail ---'
           cat /tmp/zerynx-worker-tail.log 2>/dev/null || true
           echo '--- Boot response ---'
