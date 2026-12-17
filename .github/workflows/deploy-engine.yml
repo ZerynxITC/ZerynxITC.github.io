@@ -14,7 +14,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: zerynx-config-engine-production-v6
+  group: zerynx-config-engine-production-v7
   cancel-in-progress: false
 
 jobs:
@@ -115,20 +115,36 @@ jobs:
 
       - name: Capture Worker runtime exceptions
         continue-on-error: true
-        working-directory: engine
         run: |
-          export CLOUDFLARE_API_TOKEN="$CF_API_TOKEN"
-          export CLOUDFLARE_ACCOUNT_ID="$CF_ACCOUNT_ID"
-          (timeout -s INT -k 3 12s npx wrangler tail zerynx-config-engine --format pretty --status error > /tmp/zerynx-worker-tail.log 2>&1) &
-          TAIL_PID=$!
-          sleep 3
-          curl -sS --max-time 8 -A 'ZERYNX-Deployment-Smoke/1.0 (+https://github.com/ZerynxITC/ZerynxITC.github.io)' "$WORKER_BASE_URL/__boot?tail_probe=1" >/tmp/zerynx-worker-probe.txt || true
-          wait "$TAIL_PID" || true
-          echo '--- Worker runtime exceptions ---'
-          cat /tmp/zerynx-worker-tail.log 2>/dev/null || true
-          echo '--- Worker boot probe ---'
-          head -c 500 /tmp/zerynx-worker-probe.txt 2>/dev/null || true
-          echo
+          node --input-type=module <<'NODE'
+          const apiUrl = 'https://api.cloudflare.com/client/v4/accounts/' + process.env.CF_ACCOUNT_ID + '/workers/scripts/zerynx-config-engine/tails';
+          const response = await fetch(apiUrl, { method: 'POST', headers: { authorization: 'Bearer ' + process.env.CF_API_TOKEN, 'content-type': 'application/json' }, body: '{}' });
+          const payload = await response.json().catch(() => ({}));
+          console.log(JSON.stringify({ tail_status: response.status, success: payload.success ?? false, errors: payload.errors || [], has_url: Boolean(payload.result?.url) }));
+          if (!response.ok || !payload.success || !payload.result?.url || typeof WebSocket !== 'function') process.exit(0);
+          const events = [];
+          const socket = new WebSocket(payload.result.url, 'trace-v1');
+          socket.addEventListener('message', event => { try { events.push(JSON.parse(String(event.data))); } catch { events.push(String(event.data).slice(0, 1000)); } });
+          try {
+            await Promise.race([
+              new Promise((resolve, reject) => {
+                socket.addEventListener('open', resolve, { once: true });
+                socket.addEventListener('error', () => reject(new Error('tail websocket error')), { once: true });
+              }),
+              new Promise((_, reject) => setTimeout(() => reject(new Error('tail websocket timeout')), 7000))
+            ]);
+            const probe = await fetch(process.env.WORKER_BASE_URL + '/__boot?tail_probe=1', { signal: AbortSignal.timeout(7000) }).catch(error => ({ status: 0, text: async () => error.message }));
+            const body = await probe.text();
+            console.log(JSON.stringify({ probe_status: probe.status, probe_body: body.slice(0, 250) }));
+            await new Promise(resolve => setTimeout(resolve, 2000));
+          } catch (error) {
+            console.log('Tail stream diagnostic:', error.message);
+          } finally {
+            try { socket.close(); } catch {}
+            console.log('Worker tail events:', JSON.stringify(events.slice(0, 20)).slice(0, 12000));
+            process.exit(0);
+          }
+          NODE
           
       - name: Verify Worker health and capacity
         run: |
