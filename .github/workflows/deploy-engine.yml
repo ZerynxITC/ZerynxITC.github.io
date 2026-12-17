@@ -136,7 +136,6 @@ jobs:
           export CLOUDFLARE_ACCOUNT_ID="$CF_ACCOUNT_ID"
           echo "Wrangler entrypoint: $(grep '^main' wrangler.toml)"
           npx wrangler deploy --config wrangler.toml
-          echo "WORKER_BASE_URL=https://zerynx-config-engine.${CF_WORKERS_SUBDOMAIN}.workers.dev" >> "$GITHUB_ENV"
 
       - name: Enable production Worker workers.dev route
         run: |
@@ -150,6 +149,14 @@ jobs:
           const payload = await response.json().catch(() => ({}));
           console.log(JSON.stringify({ worker, status: response.status, success: payload.success ?? false, result: payload.result, errors: payload.errors || [] }));
           if (!response.ok || !payload.success || payload.result?.enabled !== true) throw new Error('Could not enable the production workers.dev route');
+          const scriptsResponse = await fetch('https://api.cloudflare.com/client/v4/accounts/' + process.env.CF_ACCOUNT_ID + '/workers/scripts?per_page=100', { headers: { authorization: 'Bearer ' + process.env.CF_API_TOKEN } });
+          const scriptsPayload = await scriptsResponse.json().catch(() => ({}));
+          const script = (scriptsPayload.result || []).find(item => item.id === worker);
+          console.log(JSON.stringify({ worker, script_subdomain: script?.subdomain || null }));
+          const workerUrl = script?.subdomain?.url;
+          if (!scriptsResponse.ok || !scriptsPayload.success || !workerUrl || script?.subdomain?.enabled !== true) throw new Error('Cloudflare did not publish the production Worker workers.dev URL');
+          const { appendFile } = await import('node:fs/promises');
+          await appendFile(process.env.GITHUB_ENV, 'WORKER_BASE_URL=' + workerUrl.replace(/\/$/, '') + '\\n'); 
           NODE
 
       - name: Isolate Cloudflare Workers runtime
@@ -171,7 +178,13 @@ jobs:
           NODE
           node --input-type=module <<'NODE'
           import assert from 'node:assert/strict';
-          const url = 'https://zerynx-runtime-sanity.' + process.env.CF_WORKERS_SUBDOMAIN + '.workers.dev/';
+          const base = 'https://api.cloudflare.com/client/v4/accounts/' + process.env.CF_ACCOUNT_ID + '/workers/scripts?per_page=100';
+          const metadataResponse = await fetch(base, { headers: { authorization: 'Bearer ' + process.env.CF_API_TOKEN } });
+          const metadata = await metadataResponse.json().catch(() => ({}));
+          const script = (metadata.result || []).find(item => item.id === 'zerynx-runtime-sanity');
+          const url = script?.subdomain?.url;
+          console.log(JSON.stringify({ sanity_script_subdomain: script?.subdomain || null }));
+          assert.ok(metadataResponse.ok && metadata.success && url && script?.subdomain?.enabled === true, 'Sanity Worker has no enabled workers.dev URL');
           let response, body = '';
           for (let attempt = 1; attempt <= 8; attempt++) {
             response = await fetch(url, { signal: AbortSignal.timeout(10000), cache: 'no-store' });
@@ -180,7 +193,7 @@ jobs:
             console.log(JSON.stringify({ sanity_attempt: attempt, status: response.status, body: body.slice(0, 100) }));
             if (attempt < 8) await new Promise(resolve => setTimeout(resolve, 1500));
           }
-          console.log(JSON.stringify({ sanity_status: response?.status, sanity_body: body.slice(0, 100) }));
+          console.log(JSON.stringify({ sanity_url: url, sanity_status: response?.status, sanity_body: body.slice(0, 100) }));
           assert.equal(response?.status, 200);
           assert.equal(body, 'ZERYNX_SANITY_OK');
           NODE
