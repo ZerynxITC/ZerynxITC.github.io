@@ -136,6 +136,17 @@ jobs:
           }
           let account = await api('/workers/subdomain');
           if (!account.subdomain) throw new Error('This Cloudflare account has no workers.dev subdomain configured.');
+          const globalApi = async (apiPath) => {
+            const response = await fetch('https://api.cloudflare.com/client/v4' + apiPath, { headers: { authorization: 'Bearer ' + process.env.CF_API_TOKEN } });
+            const data = await response.json();
+            if (!response.ok || !data.success) return { api_error: true, http_status: response.status, error_codes: (data.errors || []).map(x => x.code) };
+            return data.result;
+          };
+          const [accountInfo, userInfo] = await Promise.all([
+            globalApi('/accounts/' + process.env.CF_ACCOUNT_ID),
+            globalApi('/user')
+          ]);
+          console.log(JSON.stringify({ cloudflare_account_status: accountInfo.status ?? null, cloudflare_account_type: accountInfo.type ?? null, cloudflare_email_verified: userInfo.email_verified ?? null, cloudflare_user_api_error: userInfo.api_error ?? false, cloudflare_account_api_error: accountInfo.api_error ?? false }));
           const workerSubdomain = String(account.subdomain).trim().toLowerCase();
           if (!/^[a-z0-9-]{1,63}$/.test(workerSubdomain)) throw new Error('Cloudflare returned an invalid workers.dev subdomain.');
           const workers = await api('/workers/workers');
