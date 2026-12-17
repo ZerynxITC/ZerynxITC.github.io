@@ -161,6 +161,7 @@ jobs:
           fi
 
       - name: Capture Worker runtime exception details
+        working-directory: engine
         continue-on-error: true
         run: |
           export CLOUDFLARE_API_TOKEN="$CF_API_TOKEN"
