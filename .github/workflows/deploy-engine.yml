@@ -113,6 +113,20 @@ jobs:
           export CLOUDFLARE_ACCOUNT_ID="$CF_ACCOUNT_ID"
           npx wrangler d1 migrations apply DB --remote --config wrangler.toml
 
+      - name: Delete the broken legacy Worker before replacement deployment
+        run: |
+          node --input-type=module <<'NODE'
+          const oldWorker = 'zerynx-runtime-sanity';
+          const response = await fetch('https://api.cloudflare.com/client/v4/accounts/' + process.env.CF_ACCOUNT_ID + '/workers/scripts/' + oldWorker, {
+            method: 'DELETE',
+            headers: { authorization: 'Bearer ' + process.env.CF_API_TOKEN }
+          });
+          const payload = await response.json().catch(() => ({}));
+          const notFound = response.status === 404 || (payload.errors || []).some(error => Number(error.code) === 10007);
+          console.log(JSON.stringify({ retired_worker: oldWorker, status: response.status, success: payload.success ?? notFound, errors: payload.errors || [] }));
+          if (!response.ok && !notFound) throw new Error('Could not retire the old Worker after replacement validation');
+          NODE
+
       - name: Deploy Config Engine Worker
         working-directory: engine
         run: |
@@ -238,21 +252,6 @@ jobs:
         env:
           WORKER_BASE_URL: ${{ env.WORKER_BASE_URL }}
         run: node scripts/smoke-vless.mjs
-
-      - name: Retire the broken legacy Worker after replacement passes all tests
-        if: success()
-        run: |
-          node --input-type=module <<'NODE'
-          const oldWorker = 'zerynx-runtime-sanity';
-          const response = await fetch('https://api.cloudflare.com/client/v4/accounts/' + process.env.CF_ACCOUNT_ID + '/workers/scripts/' + oldWorker, {
-            method: 'DELETE',
-            headers: { authorization: 'Bearer ' + process.env.CF_API_TOKEN }
-          });
-          const payload = await response.json().catch(() => ({}));
-          const notFound = response.status === 404 || (payload.errors || []).some(error => Number(error.code) === 10007);
-          console.log(JSON.stringify({ retired_worker: oldWorker, status: response.status, success: payload.success ?? notFound, errors: payload.errors || [] }));
-          if (!response.ok && !notFound) throw new Error('Could not retire the old Worker after replacement validation');
-          NODE
 
       - name: Deployment summary
         if: always()
