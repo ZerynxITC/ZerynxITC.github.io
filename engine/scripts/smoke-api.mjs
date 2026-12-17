@@ -96,7 +96,7 @@ try {
   assert.equal(created.subscription.validity_days, 7);
   assert.ok(created.subscription_url.startsWith("https://zerynxitc.github.io/subscription.html?token="));
   assert.ok(created.config_uri.startsWith("vless://"));
-  assert.equal(created.config_count, 8);
+  assert.equal(created.config_count, 9);
   assert.ok(created.subscription_feed_url.endsWith("/feed"));
   assert.ok(created.token);
   assert.ok(created.config_uri.includes("@" + workerHost + ":443"), "VLESS URI must target the deployed Worker host");
@@ -115,8 +115,9 @@ try {
   assert.match(initialUserinfo, /download=0/);
   assert.ok(initialUserinfo.includes("total=" + expectedQuota), "subscription feed total must match the selected plan quota");
   const feedText = Buffer.from(await feedResponse.text(), "base64").toString("utf8").trim().split(/\r?\n/);
-  assert.equal(feedText.length, 8, "client subscription must contain eight VLESS profiles");
+  assert.equal(feedText.length, 9, "client subscription must contain nine profiles");
   assert.ok(feedText.every(uri => uri.startsWith("vless://") || uri.startsWith("trojan://")), "every feed line must be VLESS or Trojan");
+  assert.ok(feedText.some(uri => decodeURIComponent(new URL(uri).hash.slice(1)) === "کانفیگ رایگان زرینیکس غیر قابل فروش"), "feed must include the named non-resale free profile");
   assert.equal(feedText.filter(uri => uri.startsWith("vless://")).length, 4, "feed must contain four VLESS profiles");
   assert.equal(feedText.filter(uri => uri.startsWith("trojan://")).length, 4, "feed must contain four Trojan profiles");
   const profilePaths = feedText.map(uri => new URL(uri).searchParams.get("path"));
@@ -130,7 +131,7 @@ try {
   assert.equal(refreshedFeedResponse.status, 200);
   const refreshedFeedText = Buffer.from(await refreshedFeedResponse.text(), "base64").toString("utf8").trim();
   assert.ok(!refreshedFeedText.includes("legacy-profile-marker"), "old subscription feeds must rebuild with the current generator");
-  assert.equal(refreshedFeedText.split(/\r?\n/).length, 8, "existing subscription feed must retain all eight current profiles");
+  assert.equal(refreshedFeedText.split(/\r?\n/).length, 9, "existing subscription feed must retain all eight current profiles");
 
   const detailsResponse = await workerFetch(base + "/api/v1/subscriptions/" + token);
   const details = await detailsResponse.json();
@@ -140,9 +141,10 @@ try {
   assert.equal(details.subscription.access_enabled, true);
   assert.equal(details.subscription.quota_bytes, expectedQuota);
   assert.ok(details.subscription.seconds_remaining > 6 * 86400);
-  assert.equal(details.subscription.configs.length, 8);
+  assert.equal(details.subscription.configs.length, 9);
   assert.equal(details.subscription.configs.filter(profile => profile.protocol === "vless-ws-tls").length, 4);
   assert.equal(details.subscription.configs.filter(profile => profile.protocol === "trojan-ws-tls").length, 4);
+  assert.ok(details.subscription.configs.some(profile => profile.name === "کانفیگ رایگان زرینیکس غیر قابل فروش"));
   assert.ok(details.subscription.configs.some(profile => profile.uri === created.config_uri));
 
   }
@@ -188,10 +190,10 @@ try {
   assert.equal(publicCreated.ok, true);
   assert.equal(publicCreated.subscription.server_code, publicPlan.server_code);
   assert.equal(publicCreated.subscription.quota_bytes, publicPlan.quota_gb * 1024 ** 3);
-  assert.equal(publicCreated.config_count, 8);
+  assert.equal(publicCreated.config_count, 9);
   const publicFeed = await workerFetch(publicCreated.subscription_feed_url, { cache: "no-store" });
   assert.equal(publicFeed.status, 200);
-  assert.equal(Buffer.from(await publicFeed.text(), "base64").toString("utf8").trim().split(/\r?\n/).length, 8);
+  assert.equal(Buffer.from(await publicFeed.text(), "base64").toString("utf8").trim().split(/\r?\n/).length, 9);
   assert.equal(publicCreated.subscription.validity_days, 7);
   assert.ok(publicCreated.subscription_url.startsWith("https://zerynxitc.github.io/subscription.html?token="));
   assert.ok(publicCreated.config_uri.startsWith("vless://"));
