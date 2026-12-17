@@ -97,40 +97,12 @@ async function health(env: Env): Promise<Response> {
   if (db) return db;
   try {
     await env.DB!.prepare("SELECT 1 AS ok").first();
-    const requiredTables = ["nodes","subscriptions","config_profiles","client_credentials","audit_events","ip_issue_limits"];
-    const schemaResult = await env.DB!.prepare(
-      "SELECT name FROM sqlite_master WHERE type = 'table' AND name IN (" + requiredTables.map(() => "?").join(",") + ")"
-    ).bind(...requiredTables).all<{ name: string }>();
-    const existingTables = new Set((schemaResult.results || []).map((row) => row.name));
-    const missingTables = requiredTables.filter((name) => !existingTables.has(name));
-    if (missingTables.length) {
-      return json({
-        ok: false,
-        service: "ZERYNX Config Engine",
-        status: "database_schema_incomplete",
-        control_plane: "degraded",
-        database: "connected",
-        schema: "incomplete",
-        missing_tables: missingTables,
-        timestamp: new Date().toISOString()
-      }, 503);
-    }
-    const nodeStats = await env.DB!.prepare(
-      "SELECT COUNT(*) AS configured, SUM(CASE WHEN enabled = 1 AND status = 'online' THEN 1 ELSE 0 END) AS online FROM nodes"
-    ).first<{ configured: number; online: number | null }>();
-    const configuredNodes = Number(nodeStats?.configured || 0);
-    const onlineNodes = Number(nodeStats?.online || 0);
-    return json({
-      ok: true,
-      status: "ready",
-      timestamp: new Date().toISOString()
-    });
+    return json({ ok: true, status: "ready", timestamp: new Date().toISOString() });
   } catch (error) {
-    console.error("ZERYNX_HEALTH_CHECK_FAILURE", error instanceof Error ? error.message : String(error));
-    return json({ ok: false, service: "ZERYNX Config Engine", database: "unavailable", schema: "unknown" }, 503);
+    console.error("ZERYNX_HEALTH_CHECK_FAILURE", error instanceof Error ? error.message : "unknown");
+    return json({ ok: false, status: "temporarily_unavailable" }, 503);
   }
 }
-
 async function probeNodes(env: Env): Promise<void> {
   if (!env.DB) return;
   const allowedHosts = new Set((env.NODE_HOST_ALLOWLIST || "").split(",").map((host) => host.trim().toLowerCase()).filter(Boolean));
