@@ -98,27 +98,6 @@ jobs:
         working-directory: engine
         run: node scripts/provision-cloudflare.mjs
 
-      - name: Check and prepare Cloudflare Pages project
-        run: |
-          node --input-type=module <<'NODE'
-          const token = process.env.CF_API_TOKEN;
-          const accountId = process.env.CF_ACCOUNT_ID;
-          const base = 'https://api.cloudflare.com/client/v4/accounts/' + accountId + '/pages/projects';
-          const headers = { authorization: 'Bearer ' + token, 'content-type': 'application/json' };
-          const listResponse = await fetch(base, { headers });
-          const listBody = await listResponse.json().catch(() => ({}));
-          console.log(JSON.stringify({ pages_list_status: listResponse.status, success: listBody.success, errors: listBody.errors || [] }));
-          if (!listResponse.ok || !listBody.success) process.exit(1);
-          const projects = listBody.result || [];
-          let project = projects.find(item => item.name === 'zerynx-config-engine');
-          if (!project) {
-            const createResponse = await fetch(base, { method: 'POST', headers, body: JSON.stringify({ name: 'zerynx-config-engine', production_branch: 'main' }) });
-            const createBody = await createResponse.json().catch(() => ({}));
-            console.log(JSON.stringify({ pages_create_status: createResponse.status, success: createBody.success, errors: createBody.errors || [], project: createBody.result?.name || null }));
-          } else {
-            console.log(JSON.stringify({ pages_project_exists: true, project: project.name, subdomain: project.subdomain || null }));
-          }
-          NODE
       - name: Apply fresh D1 migrations
         working-directory: engine
         run: |
@@ -132,14 +111,7 @@ jobs:
           export CLOUDFLARE_API_TOKEN="$CF_API_TOKEN"
           export CLOUDFLARE_ACCOUNT_ID="$CF_ACCOUNT_ID"
           npx wrangler deploy --config wrangler.toml
-
-      - name: Deploy Cloudflare Pages API gateway
-        working-directory: engine
-        run: |
-          export CLOUDFLARE_API_TOKEN="$CF_API_TOKEN"
-          export CLOUDFLARE_ACCOUNT_ID="$CF_ACCOUNT_ID"
-          npx wrangler pages deploy pages --project-name zerynx-config-engine --branch main --config wrangler.pages.toml
-          echo "WORKER_BASE_URL=https://zerynx-config-engine.pages.dev" >> "$GITHUB_ENV"
+          echo "WORKER_BASE_URL=https://zerynx-config-engine.zerynxitc.workers.dev" >> "$GITHUB_ENV"
 
       - name: Capture Worker runtime exceptions
         continue-on-error: true
