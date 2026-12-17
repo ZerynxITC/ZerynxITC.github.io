@@ -110,7 +110,9 @@ try {
   assert.ok(initialUserinfo.includes("total=" + expectedQuota), "subscription feed total must match the selected plan quota");
   const feedText = Buffer.from(await feedResponse.text(), "base64").toString("utf8").trim().split(/\r?\n/);
   assert.equal(feedText.length, 8, "client subscription must contain eight VLESS profiles");
-  assert.ok(feedText.every(uri => uri.startsWith("vless://")), "every feed line must be a VLESS URI");
+  assert.ok(feedText.every(uri => uri.startsWith("vless://") || uri.startsWith("trojan://")), "every feed line must be VLESS or Trojan");
+  assert.equal(feedText.filter(uri => uri.startsWith("vless://")).length, 4, "feed must contain four VLESS profiles");
+  assert.equal(feedText.filter(uri => uri.startsWith("trojan://")).length, 4, "feed must contain four Trojan profiles");
   const profilePaths = feedText.map(uri => new URL(uri).searchParams.get("path"));
   assert.equal(new Set(profilePaths).size, 8, "all eight profiles must have unique route paths");
   assert.equal(new Set(feedText).size, 8, "all eight client profiles must have unique transport paths");
@@ -123,6 +125,8 @@ try {
   assert.equal(details.subscription.quota_bytes, expectedQuota);
   assert.ok(details.subscription.seconds_remaining > 6 * 86400);
   assert.equal(details.subscription.configs.length, 8);
+  assert.equal(details.subscription.configs.filter(profile => profile.protocol === "vless-ws-tls").length, 4);
+  assert.equal(details.subscription.configs.filter(profile => profile.protocol === "trojan-ws-tls").length, 4);
   assert.ok(details.subscription.configs.some(profile => profile.uri === created.config_uri));
 
   }
