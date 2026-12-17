@@ -166,7 +166,6 @@ jobs:
         run: |
           export CLOUDFLARE_API_TOKEN="$CF_API_TOKEN"
           export CLOUDFLARE_ACCOUNT_ID="$CF_ACCOUNT_ID"
-          cd engine
           (timeout 18s npx wrangler tail zerynx-config-engine --config wrangler.toml --format pretty > /tmp/zerynx-worker-tail.log 2>&1) &
           TAIL_PID=$!
           sleep 3
