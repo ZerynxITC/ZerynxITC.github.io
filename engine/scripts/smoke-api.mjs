@@ -31,8 +31,14 @@ let subscriptionId = "";
 let publicSubscriptionId = "";
 const additionalSubscriptionIds = [];
 try {
-  const capacityResponse = await workerFetch(base + "/api/v1/capacity");
-  const capacity = await capacityResponse.json();
+  let capacityResponse;
+  let capacity;
+  for (let attempt = 0; attempt < 12; attempt++) {
+    capacityResponse = await workerFetch(base + "/api/v1/capacity?release_probe=" + attempt, { cache: "no-store" });
+    capacity = await capacityResponse.json();
+    if (capacityResponse.ok && JSON.stringify(capacity.plans?.map(p => [p.server_code,p.capacity])) === JSON.stringify([["DE",5],["GB",5],["US",10],["TR",20]])) break;
+    await new Promise(resolve => setTimeout(resolve, 1200));
+  }
   assert.equal(capacityResponse.status, 200);
   const availablePlan = capacity.plans.find((plan) => plan.server_code === "DE" && plan.availability === "available") || capacity.plans.find((plan) => plan.availability === "available");
   if (!availablePlan) throw new Error("No server slot is available for subscription smoke test");
