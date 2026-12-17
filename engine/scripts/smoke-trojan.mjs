@@ -24,7 +24,9 @@ try{
  await d1("INSERT INTO subscriptions (id,user_id,token_hash,status,expires_at,quota_bytes,used_bytes,country_code,server_code) VALUES (?,?,?,'active',?,?,0,?,?)",[id,userId,tokenHash,expiry,quotas[code],code==="DE"?"DE":"GB",code]);
  seeded=true;
  await d1("INSERT INTO client_credentials (id,subscription_id,uuid_hash,trojan_hash) VALUES (?,?,?,?)",[randomUUID(),id,createHash("sha256").update(uuid).digest("hex"),trojanHash]);
- const domain=Buffer.from("tcpbin.com"),port=4242;\n const prefix=Buffer.from("ZERYNX-TROJAN-E2E:"+randomUUID()+":");\n const payload=Buffer.concat([prefix,Buffer.from("x".repeat(4096-prefix.length-1)+"\\n")]);
+ const domain=Buffer.from("tcpbin.com"),port=4242;
+ const prefix=Buffer.from("ZERYNX-TROJAN-E2E:"+randomUUID()+":");
+ const payload=Buffer.concat([prefix,Buffer.from("x".repeat(4096-prefix.length-1)+"\n")]);
  const head=Buffer.from([...Buffer.from(trojanHash,"ascii"),13,10,1,3,domain.length,...domain,port>>8,port&255,13,10]);
  const socketUrl=base.replace(/^https:/,"wss:").replace(/\/+$/,"")+"/api/v1/trojan/"+code.toLowerCase()+"-balanced";
  const echoed=await new Promise((resolve,reject)=>{
