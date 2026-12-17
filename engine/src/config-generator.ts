@@ -6,6 +6,7 @@ export interface GeneratedConfig {
   profile_id: string;
   display_name: string;
   uri: string;
+  protocol: "vless-ws-tls" | "trojan-ws-tls";
 }
 
 function normalizeWorkerHost(value: string): string {
@@ -60,12 +61,47 @@ export function buildTransportConfigs(
     const name = label.replace(/[^A-Za-z0-9]+/g, "-").replace(/^-|-$/g, "");
     const uri = "vless://" + uuid + "@" + host + ":" + port + "?" + params.toString() + "#ZERYNX-" + name;
     validateTransportConfig(uri, uuid, host, routeProfileId, port);
-    return { profile_id: routeProfileId, display_name: "ZERYNX · " + label, uri };
+    return { profile_id: routeProfileId, display_name: "ZERYNX · VLESS · " + label, uri, protocol: "vless-ws-tls" as const };
   });
   if (new Set(output.map((item) => item.uri)).size !== output.length) {
     throw new Error("DUPLICATE_GENERATED_CONFIG");
   }
   return output;
+}
+
+export function buildTrojanConfigs(
+  password: string,
+  workerHost: string,
+  profiles: readonly TransportProfile[],
+  port = 443,
+  routeCode = "global"
+): GeneratedConfig[] {
+  const secret = String(password || "");
+  if (!UUID_RE.test(secret)) throw new TypeError("INVALID_TROJAN_PASSWORD");
+  const host = normalizeWorkerHost(workerHost);
+  if (!Number.isInteger(port) || port < 1 || port > 65535) throw new TypeError("INVALID_CONFIG_PORT");
+  const normalizedRoute = String(routeCode || "global").trim().toLowerCase();
+  if (!/^(de|gb|us|tr|global)$/.test(normalizedRoute)) throw new TypeError("INVALID_ROUTE_CODE");
+  if (!Array.isArray(profiles) || profiles.length < 1 || profiles.length > 8) throw new TypeError("INVALID_PROFILE_SET");
+  const ids = new Set<string>();
+  return profiles.map(profile => {
+    const id = String(profile?.id || "");
+    const label = String(profile?.label || "").trim();
+    if (!/^[a-z0-9-]{2,32}$/.test(id) || !label || label.length > 48 || ids.has(id)) throw new TypeError("INVALID_OR_DUPLICATE_PROFILE");
+    ids.add(id);
+    const routeProfileId = normalizedRoute + "-" + id;
+    const path = "/api/v1/trojan/" + routeProfileId;
+    const params = new URLSearchParams({ security: "tls", sni: host, type: "ws", host, path });
+    const name = label.replace(/[^A-Za-z0-9]+/g, "-").replace(/^-|-$/g, "");
+    const uri = "trojan://" + secret + "@" + host + ":" + port + "?" + params.toString() + "#ZERYNX-Trojan-" + name;
+    const parsed = new URL(uri);
+    if (parsed.protocol !== "trojan:" || parsed.username !== secret || parsed.hostname !== host || Number(parsed.port) !== port ||
+        parsed.searchParams.get("security") !== "tls" || parsed.searchParams.get("type") !== "ws" ||
+        parsed.searchParams.get("host") !== host || parsed.searchParams.get("sni") !== host || parsed.searchParams.get("path") !== path) {
+      throw new Error("GENERATED_TROJAN_CONFIG_INVALID");
+    }
+    return { profile_id: routeProfileId, display_name: "ZERYNX · Trojan · " + label, uri, protocol: "trojan-ws-tls" as const };
+  });
 }
 
 export function validateTransportConfig(
