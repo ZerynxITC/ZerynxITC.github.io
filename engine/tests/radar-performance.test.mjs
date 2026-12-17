@@ -15,7 +15,7 @@ test("Radar caches liveness refreshes to avoid probing on every capacity request
 });
 
 test("Radar groups duplicate physical endpoints before probing logical routes", () => {
-  assert.match(source, /const groups = new Map<string, \{ target: URL; nodes: Record<string, unknown>\[\] \}>\(\)/);
+  assert.match(source, /const groups = new Map<string, \{ target: URL; nodes: Record<string, unknown>\[\]; local: boolean \}>\(\)/);
   assert.match(source, /const key = target\.toString\(\)/);
   assert.match(source, /probe_mode: "local_health_and_deduplicated_http"/);
 });
