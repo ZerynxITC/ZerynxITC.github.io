@@ -180,7 +180,9 @@ async function probeNodes(env: Env): Promise<void> {
               signal: AbortSignal.timeout(timeoutMs),
               redirect: "error"
             });
-        latency = Date.now() - started;
+        // A same-Worker fast path proves the control plane is executing,
+        // but it is not a network round trip. Never publish its synthetic 0 ms.
+        latency = group.local ? null : Date.now() - started;
         status = response.ok ? "online" : "degraded";
         lastError = response.ok ? null : "HEALTH_HTTP_" + response.status;
         try { await response.body?.cancel(); } catch {}
