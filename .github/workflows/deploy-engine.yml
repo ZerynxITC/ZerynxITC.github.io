@@ -14,7 +14,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: zerynx-config-engine-production-v7
+  group: zerynx-config-engine-production-v8
   cancel-in-progress: false
 
 jobs:
