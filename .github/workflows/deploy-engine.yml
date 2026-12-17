@@ -110,6 +110,7 @@ jobs:
         run: |
           export CLOUDFLARE_API_TOKEN="$CF_API_TOKEN"
           export CLOUDFLARE_ACCOUNT_ID="$CF_ACCOUNT_ID"
+          echo "Wrangler entrypoint: $(grep '^main' wrangler.toml)"
           npx wrangler deploy --config wrangler.toml
           echo "WORKER_BASE_URL=https://zerynx-config-engine.zerynxitc-edge-20261217.workers.dev" >> "$GITHUB_ENV"
 
@@ -131,37 +132,30 @@ jobs:
 
       - name: Capture Worker runtime exceptions
         continue-on-error: true
+        working-directory: engine
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ env.CF_ACCOUNT_ID }}
+        shell: bash
         run: |
-          node --input-type=module <<'NODE'
-          const apiUrl = 'https://api.cloudflare.com/client/v4/accounts/' + process.env.CF_ACCOUNT_ID + '/workers/scripts/zerynx-config-engine/tails';
-          const response = await fetch(apiUrl, { method: 'POST', headers: { authorization: 'Bearer ' + process.env.CF_API_TOKEN, 'content-type': 'application/json' }, body: '{}' });
-          const payload = await response.json().catch(() => ({}));
-          console.log(JSON.stringify({ tail_status: response.status, success: payload.success ?? false, errors: payload.errors || [], has_url: Boolean(payload.result?.url) }));
-          if (!response.ok || !payload.success || !payload.result?.url || typeof WebSocket !== 'function') process.exit(0);
-          const events = [];
-          const socket = new WebSocket(payload.result.url, 'trace-v1');
-          socket.addEventListener('message', event => { try { events.push(JSON.parse(String(event.data))); } catch { events.push(String(event.data).slice(0, 1000)); } });
-          try {
-            await Promise.race([
-              new Promise((resolve, reject) => {
-                socket.addEventListener('open', resolve, { once: true });
-                socket.addEventListener('error', () => reject(new Error('tail websocket error')), { once: true });
-              }),
-              new Promise((_, reject) => setTimeout(() => reject(new Error('tail websocket timeout')), 7000))
-            ]);
-            const probe = await fetch(process.env.WORKER_BASE_URL + '/__boot?tail_probe=1', { signal: AbortSignal.timeout(7000) }).catch(error => ({ status: 0, text: async () => error.message }));
-            const body = await probe.text();
-            console.log(JSON.stringify({ probe_status: probe.status, probe_body: body.slice(0, 250) }));
-            await new Promise(resolve => setTimeout(resolve, 2000));
-          } catch (error) {
-            console.log('Tail stream diagnostic:', error.message);
-          } finally {
-            try { socket.close(); } catch {}
-            console.log('Worker tail events:', JSON.stringify(events.slice(0, 20)).slice(0, 12000));
-            process.exit(0);
-          }
-          NODE
-          
+          set +e
+          LOG_FILE="$RUNNER_TEMP/zerynx-worker-tail.log"
+          timeout 12s npx wrangler tail zerynx-config-engine --format json --sampling-rate 100 > "$LOG_FILE" 2>&1 &
+          TAIL_PID=$!
+          sleep 2
+          curl -sS --max-time 7 "$WORKER_BASE_URL/__boot?tail_probe=$(date +%s)" -o "$RUNNER_TEMP/zerynx-boot-probe.txt"
+          echo "Boot probe response:"
+          head -c 500 "$RUNNER_TEMP/zerynx-boot-probe.txt"
+          echo
+          curl -sS --max-time 7 "$WORKER_BASE_URL/api/v1/health?tail_probe=$(date +%s)" -o "$RUNNER_TEMP/zerynx-health-probe.txt"
+          echo "Health probe response:"
+          head -c 1000 "$RUNNER_TEMP/zerynx-health-probe.txt"
+          echo
+          sleep 2
+          kill "$TAIL_PID" 2>/dev/null || true
+          wait "$TAIL_PID" 2>/dev/null || true
+          echo "Worker live tail:"
+          cat "$LOG_FILE"
       - name: Verify Worker health and capacity
         run: |
           node --input-type=module <<'NODE'
