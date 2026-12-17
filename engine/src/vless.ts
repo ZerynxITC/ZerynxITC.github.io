@@ -69,7 +69,7 @@ export async function handleVlessWebSocket(request: Request, env: VlessEnv, prot
   let accessTimer: ReturnType<typeof setInterval> | undefined;
   const accessCheckMs = Math.max(1000, Math.min(10000, Number(env.ACCESS_RECHECK_MS) || 3000));
   const requestUrl = new URL(request.url);
-  const pathProfile = requestUrl.pathname.match(/^\/api\/v1\/connect\/([a-z0-9-]+)$/)?.[1] || null;
+  const pathProfile = requestUrl.pathname.match(protocol === "vless" ? /^\/api\/v1\/connect\/([a-z0-9-]+)$/ : /^\/api\/v1\/trojan\/([a-z0-9-]+)$/)?.[1] || null;
   const requestedProfile = pathProfile ? pathProfile.replace(/^(?:de|gb|us|tr|global)-/, "") : requestUrl.searchParams.get("profile");
   const transportProfile = getTransportProfile(requestedProfile);
   const configuredHandshake = Number(env.HANDSHAKE_TIMEOUT_MS || transportProfile.handshakeTimeoutMs);
