@@ -95,14 +95,15 @@ export async function handleVlessWebSocket(request: Request, env: VlessEnv, prot
   // limit global across concurrent TCP sessions, not merely per WebSocket.
   const reserveQuota = async (requested: number): Promise<number> => {
     if (!usage || requested <= 0) return 0;
-    // Re-check the subscription before using even previously reserved bytes.
-    // The short shared cache limits D1 load while making revocation effective quickly.
-    if (!await subscriptionIsActive(env.DB!, usage.subscriptionId, accessCheckMs)) {
-      await shutdown(4003, "subscription expired or revoked");
-      return 0;
-    }
     if (Date.parse(usage.expiresAt) <= Date.now()) return 0;
     if (reservedRemaining < requested) {
+      // Only revalidate when another quota reservation is required. Existing
+      // reserved bytes can be consumed without a cache lookup on every frame;
+      // the independent accessTimer still enforces revocation/expiry promptly.
+      if (!await subscriptionIsActive(env.DB!, usage.subscriptionId, accessCheckMs)) {
+        await shutdown(4003, "subscription expired or revoked");
+        return 0;
+      }
       const needed = requested - reservedRemaining;
       const target = Math.max(RESERVATION_CHUNK_BYTES, needed);
       const tryReserve = async (amount: number): Promise<boolean> => {
