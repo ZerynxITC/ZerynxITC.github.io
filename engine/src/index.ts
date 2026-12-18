@@ -106,6 +106,15 @@ async function health(env: Env): Promise<Response> {
     return json({ ok: false, status: "temporarily_unavailable" }, 503);
   }
 }
+const EDGE_NODE_INDEX: Record<string, number> = { DE: 0, GB: 1, US: 2, TR: 0 };
+
+function getConfiguredEdgeHosts(env: Env): string[] {
+  return [...new Set(String(env.EDGE_WORKER_HOSTS || "")
+    .split(",").map((value) => value.trim().toLowerCase()).filter((host) =>
+      /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)*\.workers\.dev$/.test(host)
+    ))];
+}
+
 async function probeNodes(env: Env): Promise<void> {
   if (!env.DB) return;
   const allowedHosts = new Set((env.NODE_HOST_ALLOWLIST || "").split(",").map((host) => host.trim().toLowerCase()).filter(Boolean));
@@ -114,6 +123,7 @@ async function probeNodes(env: Env): Promise<void> {
     const configured = new URL(String(env.WORKER_BASE_URL || ""));
     if (configured.protocol === "https:" && allowedHosts.has(configured.hostname.toLowerCase())) canonicalOrigin = configured.origin;
   } catch {}
+  const edgeHosts = getConfiguredEdgeHosts(env);
   const configuredMax = Number(env.RADAR_MAX_NODES || 40);
   const maxNodes = Math.max(1, Math.min(40, Number.isFinite(configuredMax) ? Math.floor(configuredMax) : 40));
   const result = await env.DB.prepare(
@@ -124,8 +134,6 @@ async function probeNodes(env: Env): Promise<void> {
   const now = new Date().toISOString();
   const writes: Promise<unknown>[] = [];
 
-  // Shared-edge rows are logical profiles, not separate geographic exits.
-  // Keep their persisted endpoint aligned with the actual public gateway.
   for (const node of nodes) {
     if (node.enabled !== 1) {
       writes.push(env.DB.prepare(
@@ -135,15 +143,10 @@ async function probeNodes(env: Env): Promise<void> {
     }
     try {
       let endpoint = String(node.endpoint || "");
-      if (String(node.region || "") === "shared-cloudflare-edge" && canonicalOrigin) {
-        let existingOrigin = "";
-        try { existingOrigin = new URL(endpoint).origin; } catch {}
-        if (existingOrigin !== canonicalOrigin) {
-          endpoint = canonicalOrigin;
-          writes.push(env.DB.prepare(
-            "UPDATE nodes SET endpoint = ?, updated_at = ? WHERE id = ?"
-          ).bind(endpoint, now, node.id).run());
-        }
+      if (String(node.region || "") === "shared-cloudflare-edge") {
+        const routeIndex = EDGE_NODE_INDEX[String(node.id || "").toUpperCase()];
+        const mappedHost = routeIndex === undefined ? "" : edgeHosts[routeIndex] || edgeHosts[0] || "";
+        if (mappedHost) endpoint = "https://" + mappedHost;
       }
       const base = new URL(endpoint);
       if (base.protocol !== "https:" || !allowedHosts.has(base.hostname.toLowerCase())) {
@@ -175,17 +178,14 @@ async function probeNodes(env: Env): Promise<void> {
       let lastError: string | null = null;
       try {
         const started = Date.now();
-        // Avoid a public self-fetch to the same Pages/Worker gateway.
         const response = group.local
           ? json({ ok: true, probe: "local-edge-fast-path" })
           : await fetch(group.target.toString(), {
               method: "GET",
-              headers: { "accept": "application/json" },
+              headers: { "accept": "application/json", "cache-control": "no-store" },
               signal: AbortSignal.timeout(timeoutMs),
               redirect: "error"
             });
-        // A same-Worker fast path proves the control plane is executing,
-        // but it is not a network round trip. Never publish its synthetic 0 ms.
         latency = group.local ? null : Date.now() - started;
         status = response.ok ? "online" : "degraded";
         lastError = response.ok ? null : "HEALTH_HTTP_" + response.status;
@@ -461,14 +461,37 @@ async function revokeAdminSubscription(request: Request, env: Env, id: string): 
   }
 }
 
-function getEdgeWorkerHosts(request: Request, env: Env): string[] {
+async function getEdgeWorkerHosts(request: Request, env: Env): Promise<string[]> {
   const requestHost = new URL(request.url).hostname.toLowerCase();
-  const configured = String(env.EDGE_WORKER_HOSTS || "").split(",").map((value) => value.trim().toLowerCase()).filter(Boolean);
-  const candidates = [...configured, requestHost];
-  const hosts = [...new Set(candidates)].filter((host) =>
-    host.length <= 253 && /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)*\.workers\.dev$/.test(host)
+  const configured = getConfiguredEdgeHosts(env);
+  const hosts = [...new Set([...configured, requestHost])].filter((host) =>
+    /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)*\.workers\.dev$/.test(host)
   );
-  return hosts.length ? hosts : [requestHost];
+  if (!hosts.length) return [];
+  if (!env.DB) return hosts.includes(requestHost) ? [requestHost] : [hosts[0]];
+
+  try {
+    const result = await env.DB.prepare(
+      "SELECT id, enabled, status, last_check_at FROM nodes WHERE id IN ('DE','GB','US','TR')"
+    ).all<Record<string, unknown>>();
+    const rows = new Map((result.results || []).map((row) => [String(row.id).toUpperCase(), row]));
+    const healthy = new Set<string>();
+    for (const [route, routeIndex] of Object.entries(EDGE_NODE_INDEX)) {
+      const row = rows.get(route);
+      const checkedAt = Date.parse(String(row?.last_check_at || ""));
+      const fresh = Number.isFinite(checkedAt) && Date.now() - checkedAt <= 120_000;
+      if (row && Number(row.enabled) === 1 && row.status === "online" && fresh) {
+        const host = configured[routeIndex];
+        if (host) healthy.add(host);
+      }
+    }
+    if (hosts.includes(requestHost)) healthy.add(requestHost);
+    const selected = hosts.filter((host) => healthy.has(host));
+    return selected.length ? selected : (hosts.includes(requestHost) ? [requestHost] : [hosts[0]]);
+  } catch (error) {
+    console.error("ZERYNX_EDGE_HEALTH_LOOKUP_FAILURE", error instanceof Error ? error.message : "unknown");
+    return hosts.includes(requestHost) ? [requestHost] : [hosts[0]];
+  }
 }
 
 async function generateEdgeTransportProfiles(clientUuid: string, hosts: string[], route: string) {
@@ -543,7 +566,7 @@ async function createSubscription(request: Request, env: Env, publicRequest = fa
   }
   const token=crypto.randomUUID().replaceAll("-","")+crypto.randomUUID().replaceAll("-","");
   const clientUuid=crypto.randomUUID(),tokenHash=await sha256(token),uuidHash=await sha256(clientUuid.toLowerCase());
-  const hosts=getEdgeWorkerHosts(request,env),tag=({DE:"Germany",GB:"UK",US:"USA",TR:"Türkiye"} as const)[serverCode as "DE"|"GB"|"US"|"TR"];
+  const hosts=await getEdgeWorkerHosts(request,env),tag=({DE:"Germany",GB:"UK",US:"USA",TR:"Türkiye"} as const)[serverCode as "DE"|"GB"|"US"|"TR"];
   const baseConfigs=await generateEdgeTransportProfiles(clientUuid,hosts,serverCode.toLowerCase());
   const { TRANSPORT_PROFILES } = await import("./transport-profiles");
   const { sha224Hex } = await import("./sha224");
@@ -639,7 +662,7 @@ async function latestSubscriptionProfiles(
   if (!clientUuid) return fallback;
   try {
     const route = String(serverCode || "global").toLowerCase();
-    const hosts = getEdgeWorkerHosts(request, env);
+    const hosts = await getEdgeWorkerHosts(request, env);
     const baseGenerated = await generateEdgeTransportProfiles(clientUuid, hosts, route);
     const freeProfile = { ...baseGenerated[0], profile_id: route + "-free", display_name: "کانفیگ رایگان زرینیکس غیر قابل فروش" };
     const freeUri = new URL(freeProfile.uri);
