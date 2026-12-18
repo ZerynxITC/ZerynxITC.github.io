@@ -19,13 +19,16 @@ interface Env {
 const JSON_HEADERS = { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" };
 const MAX_BODY_BYTES = 16_384;
 const SERVER_PLANS = [
-  { server_code: "DE", name: "سرور آلمان", quota_gb: 500, capacity: 5, route_id: "route-de", route_path_prefix: "de", protocol: "VLESS + Trojan", transport: "WebSocket + TLS", profile_count: 9, validity_days: 7 },
+  { server_code: "DE", name: "سرور آلمان", quota_gb: 100, capacity: 5, route_id: "route-de", route_path_prefix: "de", protocol: "VLESS + Trojan", transport: "WebSocket + TLS", profile_count: 9, validity_days: 7 },
   { server_code: "GB", name: "سرور انگلیس", quota_gb: 50, capacity: 5, route_id: "route-gb", route_path_prefix: "gb", protocol: "VLESS + Trojan", transport: "WebSocket + TLS", profile_count: 9, validity_days: 7 },
   { server_code: "US", name: "سرور آمریکا", quota_gb: 30, capacity: 10, route_id: "route-us", route_path_prefix: "us", protocol: "VLESS + Trojan", transport: "WebSocket + TLS", profile_count: 9, validity_days: 7 },
   { server_code: "TR", name: "سرور ترکیه", quota_gb: 15, capacity: 20, route_id: "route-tr", route_path_prefix: "tr", protocol: "VLESS + Trojan", transport: "WebSocket + TLS", profile_count: 9, validity_days: 7 }
 ] as const;
 export function getServerPlanLimits() {
   return SERVER_PLANS.map(({ server_code, capacity }) => ({ server_code, capacity }));
+}
+export function getServerPlanQuotas() {
+  return SERVER_PLANS.map(({ server_code, quota_gb }) => ({ server_code, quota_gb }));
 }
 export function resolveVipTypeFromDigest(digest: string): "unlimited" | "expiry_only" | null {
   if (digest === "a1a90343c964f4c58555d5ea78cf5e863d27e989646af0ce5b797904a2c2e8f9") return "unlimited";
@@ -272,7 +275,7 @@ async function capacity(env: Env, ctx?: ExecutionContext): Promise<Response> {
         availability
       };
     });
-    return json({ok:true,checked_at:now,quota_options_gb:[15,30,50,100,500],plans});
+    return json({ok:true,checked_at:now,quota_options_gb:[15,30,50,100],plans});
   } catch { return json({ok:false,error:"CAPACITY_QUERY_FAILED"},503); }
 }
 
@@ -498,7 +501,7 @@ async function createSubscription(request: Request, env: Env, publicRequest = fa
   if(!routeNode||Number(routeNode.enabled)!==1||routeNode.status!=="online") {
     return json({ok:false,error:"SERVER_UNAVAILABLE"},503);
   }
-  const basePlan=({DE:{name:"Germany",quota:500*1024**3,quotaGb:500},GB:{name:"United Kingdom",quota:50*1024**3,quotaGb:50},US:{name:"United States",quota:30*1024**3,quotaGb:30},TR:{name:"Türkiye",quota:15*1024**3,quotaGb:15}} as const)[serverCode as "DE"|"GB"|"US"|"TR"];
+  const basePlan=({DE:{name:"Germany",quota:100*1024**3,quotaGb:100},GB:{name:"United Kingdom",quota:50*1024**3,quotaGb:50},US:{name:"United States",quota:30*1024**3,quotaGb:30},TR:{name:"Türkiye",quota:15*1024**3,quotaGb:15}} as const)[serverCode as "DE"|"GB"|"US"|"TR"];
   const vipCode=typeof body.vip_code==="string"?body.vip_code.trim():"";
   if(vipCode.length>128)return json({ok:false,error:"INVALID_VIP_CODE"},400);
   const vipDigest=await sha256(vipCode);
@@ -509,7 +512,7 @@ async function createSubscription(request: Request, env: Env, publicRequest = fa
   const rawQuota = body.quota_gb ?? body.plan_gb ?? (/^(\d{1,4})GB$/i.exec(String(body.plan_code || ""))?.[1] ?? null);
   const selectedQuotaGb = rawQuota === null ? basePlan.quotaGb : Number(rawQuota);
   if (!vipNoExpiry && selectedQuotaGb !== basePlan.quotaGb) return json({ok:false,error:"CUSTOM_QUOTA_REQUIRES_VIP_CODE"},403);
-  if (vipNoExpiry && !vipUnlimited && (!Number.isInteger(selectedQuotaGb) || ![15,30,50,100,500].includes(selectedQuotaGb))) return json({ok:false,error:"INVALID_QUOTA_SELECTION",allowed_gb:[15,30,50,100,500]},400);
+  if (vipNoExpiry && !vipUnlimited && (!Number.isInteger(selectedQuotaGb) || ![15,30,50,100].includes(selectedQuotaGb))) return json({ok:false,error:"INVALID_QUOTA_SELECTION",allowed_gb:[15,30,50,100]},400);
   const quotaBytes=vipUnlimited?null:selectedQuotaGb*1024**3,unlimitedExpiry=vipNoExpiry;
   const createdAt=new Date().toISOString();
   const expiresAt=unlimitedExpiry?"9999-12-31T23:59:59.000Z":new Date(Date.now()+7*86400000).toISOString();
@@ -595,6 +598,22 @@ async function createSubscription(request: Request, env: Env, publicRequest = fa
   }
 }
 
+export function extractClientUuidFromStoredProfiles(rows: Array<{ protocol?: unknown; config_uri?: unknown }>): string {
+  const credentialRow = rows.find((row) => {
+    const protocol = String(row.protocol || "").toLowerCase();
+    return protocol.startsWith("vless") || protocol.startsWith("trojan");
+  });
+  if (!credentialRow) return "";
+  try {
+    const parsed = new URL(String(credentialRow.config_uri || ""));
+    if (parsed.protocol !== "vless:" && parsed.protocol !== "trojan:") return "";
+    const credential = decodeURIComponent(parsed.username).toLowerCase();
+    return /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(credential) ? credential : "";
+  } catch {
+    return "";
+  }
+}
+
 async function latestSubscriptionProfiles(
   request: Request,
   env: Env,
@@ -602,7 +621,7 @@ async function latestSubscriptionProfiles(
   serverCode: string
 ): Promise<Array<{ id: string; protocol: string; name: string; uri: string }>> {
   const stored = await env.DB!.prepare(
-    "SELECT id, protocol, display_name, config_uri FROM config_profiles WHERE subscription_id = ? AND enabled = 1 ORDER BY created_at, id LIMIT 9"
+    "SELECT id, protocol, display_name, config_uri, enabled FROM config_profiles WHERE subscription_id = ? ORDER BY enabled DESC, created_at, id LIMIT 32"
   ).bind(subscriptionId).all<Record<string, unknown>>();
   const rows = stored.results || [];
   const fallback = rows.map((row) => ({
@@ -610,17 +629,14 @@ async function latestSubscriptionProfiles(
     protocol: String(row.protocol),
     name: String(row.display_name),
     uri: String(row.config_uri)
-  })).filter((profile) => profile.uri);
+  })).filter((profile, index) => Number(rows[index]?.enabled) === 1 && profile.uri);
   // Rebuild feeds with the current generator so improvements automatically
   // reach existing subscription links without asking users to recreate them.
-  const legacyVless = rows.find((row) => String(row.protocol).startsWith("vless"));
-  if (!legacyVless) return fallback;
-  let clientUuid = "";
-  try {
-    const parsed = new URL(String(legacyVless.config_uri));
-    if (parsed.protocol === "vless:") clientUuid = decodeURIComponent(parsed.username).toLowerCase();
-  } catch {}
-  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(clientUuid)) return fallback;
+  // Older subscriptions may have only a Trojan profile or disabled legacy rows.
+  // Read every retained profile to recover the shared credential, but only expose
+  // enabled legacy rows when the current generator cannot rebuild the feed.
+  const clientUuid = extractClientUuidFromStoredProfiles(rows);
+  if (!clientUuid) return fallback;
   try {
     const route = String(serverCode || "global").toLowerCase();
     const hosts = getEdgeWorkerHosts(request, env);
