@@ -17,9 +17,9 @@ test("DoH resolver caches public A/AAAA records and filters private answers", as
       ? dnsResponse(1, ["1.1.1.1", "10.0.0.4", "8.8.8.8"])
       : dnsResponse(28, ["2606:4700:4700::1111", "fe80::1"]);
   };
-  const first = await resolvePublicAddresses("race-test.example", 443, fetcher);
+  const first = await resolvePublicAddresses("race-test.example.com", 443, fetcher);
   assert.deepEqual(first, ["1.1.1.1", "8.8.8.8", "2606:4700:4700:0:0:0:0:1111"]);
-  const second = await resolvePublicAddresses("race-test.example", 443, fetcher);
+  const second = await resolvePublicAddresses("race-test.example.com", 443, fetcher);
   assert.deepEqual(second, first);
   assert.equal(calls, 2);
 });
@@ -44,7 +44,7 @@ test("TCP race keeps the first opened socket and closes every loser", async () =
     created.push(socket);
     return socket;
   };
-  const winner = await connectWithRace("race-win.example", 443, connector, { timeoutMs: 300, fetcher });
+  const winner = await connectWithRace("race-win.example.com", 443, connector, { timeoutMs: 300, fetcher });
   assert.equal(winner.hostname, "1.1.1.1");
   await new Promise(resolve => setTimeout(resolve, 40));
   assert.equal(winner.closed, false);
@@ -56,12 +56,12 @@ test("TCP race falls back to the platform hostname resolver when DoH has no publ
   const connector = (hostname) => ({
     hostname,
     close() {},
-    opened: hostname === "fallback.example"
+    opened: hostname === "fallback.example.com"
       ? Promise.resolve()
       : Promise.reject(new Error("candidate failed"))
   });
-  const winner = await connectWithRace("fallback.example", 443, connector, { fetcher });
-  assert.equal(winner.hostname, "fallback.example");
+  const winner = await connectWithRace("fallback.example.com", 443, connector, { fetcher });
+  assert.equal(winner.hostname, "fallback.example.com");
 });
 
 test("IP literals bypass DoH and are dialed directly", async () => {
