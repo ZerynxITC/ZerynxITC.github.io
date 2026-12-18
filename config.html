@@ -29,6 +29,9 @@
 .alert-box{display:none;margin-top:14px;border:1px solid #ff819955;background:#ff819914;color:#ffdce3;border-radius:12px;padding:12px}.alert-box.show{display:block}.result{display:none;margin-top:18px;border:1px solid #62e2b655;background:#0e2b2b88;border-radius:16px;padding:18px}.result.show{display:block}.suburl{direction:ltr;text-align:left;overflow-wrap:anywhere;background:#080f1e;border:1px solid var(--line);border-radius:11px;padding:12px;margin:8px 0;color:#d4efff}.copy-btn{border:0;border-radius:11px;background:linear-gradient(105deg,#67ddea,#a17aff);padding:10px 18px;color:#071020;font:inherit;font-weight:900}.footer{text-align:center;color:var(--muted);padding:25px 0;font-size:.82rem}.seo-copy{max-width:1080px;margin:24px auto 10px;padding:24px;border:1px solid var(--line);border-radius:20px;background:linear-gradient(145deg,#14213a,#0c1425)}.seo-copy h2{font-size:1.2rem;font-weight:900;margin:0 0 9px}.seo-copy p{color:var(--muted);font-size:.91rem;margin:8px 0}.seo-copy a{color:#a9c5ff;text-decoration:underline;text-underline-offset:3px}.seo-faq{display:grid;gap:9px;margin-top:16px}.seo-faq details{border:1px solid var(--line);border-radius:13px;padding:12px 14px;background:#ffffff05}.seo-faq summary{font-weight:800;cursor:pointer}.seo-faq details p{margin:8px 0 0}
 @media(max-width:991.98px){.server-row{grid-template-columns:repeat(2,minmax(0,1fr))}.section-shell{padding:19px}}
 @media(max-width:575.98px){.site-nav{height:66px}.page-head{padding:28px 0 20px}.page-head h1{font-size:2rem}.section-shell{padding:16px;border-radius:18px}.section-title{font-size:1.2rem}.server-row{grid-template-columns:1fr}.server-card{min-height:320px}.controls{grid-template-columns:1fr}.back{padding:8px 12px;font-size:.86rem}}
+
+/* ZERYNX live build terminal */
+.build-overlay{position:fixed;inset:0;z-index:3000;display:grid;place-items:center;padding:16px;background:#020611c9;backdrop-filter:blur(14px);animation:buildFade .2s ease}.build-overlay[hidden]{display:none}.build-dialog{width:min(620px,100%);max-height:min(82vh,760px);overflow:auto;border:1px solid #536e9a88;border-radius:22px;padding:20px;background:radial-gradient(ellipse at 90% 0%,#6b8fff20,transparent 45%),linear-gradient(145deg,#111e34,#080f1d);box-shadow:0 30px 100px #000b;animation:buildPop .28s cubic-bezier(.2,.8,.2,1)}.build-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}.build-kicker{display:flex;align-items:center;gap:8px;color:var(--cyan);font-size:.7rem;font-weight:900;letter-spacing:1.2px}.build-head h3{font-size:1.25rem;font-weight:900;margin:6px 0 15px}.build-close{width:36px;height:36px;border-radius:11px;border:1px solid var(--line);background:#ffffff08;color:var(--text)}.build-progress-meta{display:flex;justify-content:space-between;color:var(--muted);font-size:.78rem;margin-bottom:8px}.build-progress-meta strong{color:var(--cyan)}.build-progress{height:8px;border-radius:30px;background:#ffffff16;overflow:hidden}.build-progress span{display:block;width:0;height:100%;border-radius:30px;background:linear-gradient(90deg,var(--cyan),var(--violet));box-shadow:0 0 18px #6de0ed88;transition:width .35s ease}.terminal-window{margin-top:16px;border:1px solid #263c50;border-radius:14px;overflow:hidden;background:#050b12}.terminal-top{height:35px;display:flex;align-items:center;gap:6px;padding:0 12px;background:#101b27;border-bottom:1px solid #243749}.terminal-top>span{width:8px;height:8px;border-radius:50%;background:#ff718b}.terminal-top>span:nth-child(2){background:#ffc76b}.terminal-top>span:nth-child(3){background:#62e2b6}.terminal-top b{margin-inline-start:8px;color:#8da5b8;font:600 .68rem ui-monospace,monospace}.terminal-top em{margin-inline-start:auto;color:var(--green);font:800 .63rem ui-monospace,monospace;font-style:normal}.terminal-log{height:210px;overflow:auto;padding:12px;color:#b9d4c6;font:500 .72rem/1.85 ui-monospace,SFMono-Regular,Consolas,monospace;direction:ltr;text-align:left;overflow-wrap:anywhere}.terminal-line{display:block}.terminal-line:before{content:'› ';color:var(--cyan)}.terminal-line.error{color:#ff9aaa}.terminal-line.success{color:#72e8bd}.terminal-line.info{color:#a7c7ff}.build-failure{margin-top:12px;border:1px solid #ff819966;background:#ff819914;color:#ffdce3;border-radius:12px;padding:12px;font-size:.82rem}.build-failure[hidden]{display:none}.build-actions{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-top:14px}.build-actions button[hidden]{display:none}@keyframes buildFade{from{opacity:0}to{opacity:1}}@keyframes buildPop{from{opacity:0;transform:translateY(12px) scale(.98)}to{opacity:1;transform:none}}@media(prefers-reduced-motion:reduce){.build-overlay,.build-dialog{animation:none}.build-progress span{transition:none}}
 </style>
 </head>
 <body>
@@ -57,6 +60,15 @@
 <div class="alert-box" id="errorBox" role="alert"></div>
 <div class="result" id="result"><div class="text-success fw-bold mb-2"><i class="bi bi-check-circle-fill"></i> کانفیگ با موفقیت ساخته شد</div><div class="fw-bold">لینک اشتراک</div><div class="suburl" id="feedUrl"></div><button class="copy-btn" id="copyFeed" type="button"><i class="bi bi-copy"></i> کپی لینک اشتراک</button><a class="back me-2 d-inline-block" id="dashboardLink" href="/subscription.html">وضعیت اشتراک</a></div>
 </section>
+<div class="build-overlay" id="buildModal" hidden role="dialog" aria-modal="true" aria-labelledby="buildTitle">
+ <div class="build-dialog">
+  <div class="build-head"><div><div class="build-kicker"><span class="live-pulse"></span> ZERYNX ENGINE / LIVE</div><h3 id="buildTitle">در حال ساخت اشتراک</h3></div><button class="build-close" id="closeBuild" type="button" aria-label="بستن"><i class="bi bi-x-lg"></i></button></div>
+  <div class="build-progress-meta"><span id="buildStage">آماده‌سازی درخواست</span><strong id="buildPercent">۰٪</strong></div><div class="build-progress"><span id="buildProgressBar"></span></div>
+  <div class="terminal-window"><div class="terminal-top"><span></span><span></span><span></span><b>zerynx@edge:~</b><em id="terminalState">RUNNING</em></div><div class="terminal-log" id="buildLog" role="log" aria-live="polite"></div></div>
+  <div class="build-failure" id="buildFailure" hidden></div>
+  <div class="build-actions"><button class="copy-btn" id="copyDiagnostic" type="button" hidden><i class="bi bi-clipboard2-check"></i> کپی گزارش برای پشتیبانی</button><button class="back" id="closeBuildBottom" type="button" disabled>بستن پنجره</button></div>
+ </div>
+</div>
 <section class="seo-copy" aria-labelledby="config-info-title"><h2 id="config-info-title">دریافت کانفیگ رایگان زرینیکس (ZERYNX IT)</h2><p>در این صفحه می‌توانی وضعیت مسیرهای ارائه‌شده توسط زرینیکس را بررسی کنی و در صورت فعال بودن ظرفیت، لینک اشتراک اختصاصی بسازی. کانفیگ‌های نمایش‌داده‌شده ممکن است بر پایهٔ پروتکل‌هایی مانند VLESS و Trojan ارائه شوند؛ فهرست نهایی مطابق وضعیت واقعی سرویس و اشتراک توست.</p><p>اگر دنبال <strong>کانفیگ رایگان</strong>، <strong>کانفیگ زرینیکس</strong> یا <strong>کانفیگ پرسرعت</strong> هستی، توجه کن که سرعت و پایداری به اپراتور، موقعیت جغرافیایی، کیفیت اینترنت و وضعیت لحظه‌ای شبکه بستگی دارد و برای همهٔ کاربران یکسان یا تضمین‌شده نیست. برای مدیریت لینک موجود به <a href="/subscription.html">صفحهٔ اشتراک من</a> و برای آشنایی با پروژه‌ها به <a href="/">وب‌سایت زرینیکس</a> برو.</p><div class="seo-faq"><details><summary>چطور کانفیگ رایگان زرینیکس بسازم؟</summary><p>وضعیت مسیرها را در همین صفحه بررسی کن، کشور و حجم در دسترس را انتخاب کن و در صورت فعال بودن صدور اشتراک، مراحل ساخت را انجام بده.</p></details><details><summary>آیا کانفیگ پرسرعت زرینیکس سرعت ثابتی دارد؟</summary><p>خیر؛ سرعت به اپراتور، موقعیت و شرایط مسیر شبکه وابسته است. وضعیت رادار اطلاعات کمکی ارائه می‌کند و معادل تضمین سرعت دانلود نیست.</p></details><details><summary>برای به‌روزرسانی کانفیگ قبلی چه کنم؟</summary><p>لینک اشتراک فعلی را در برنامهٔ اتصال Refresh یا Update کن. اگر لینک یا اشتراک مشکل دارد، از مسیر پشتیبانی رسمی کمک بگیر.</p></details></div></section>
 </main>
 <footer class="footer">© ZERYNX — <a href="/">زرینیکس آی‌تی</a> | <a href="/terms.html">شرایط استفاده</a></footer>
@@ -185,17 +197,73 @@ async function validateVip(){
  }catch(e){vipType="";vipCheckedCode="";$("quota").disabled=true;$("vipHint").textContent="کد تأیید نشد.";render();showError(e.message||"خطا در بررسی کد.");return false;}
  finally{$("validateVip").disabled=false;}
 }
+let buildReport = null;
+function buildLog(message,type="info"){
+ const line=document.createElement("span");line.className="terminal-line "+type;
+ const stamp=new Date().toLocaleTimeString("fa-IR",{hour12:false});line.textContent="["+stamp+"] "+message;
+ $("buildLog").appendChild(line);$("buildLog").scrollTop=$("buildLog").scrollHeight;
+}
+function buildProgress(percent,stage){
+ const value=Math.max(0,Math.min(100,percent));$("buildProgressBar").style.width=value+"%";
+ $("buildPercent").textContent=Math.round(value).toLocaleString("fa-IR")+"٪";$("buildStage").textContent=stage;
+}
+function closeBuild(){if(!$("closeBuildBottom").disabled)$("buildModal").hidden=true;}
+$("closeBuild").addEventListener("click",closeBuild);$("closeBuildBottom").addEventListener("click",closeBuild);
+$("copyDiagnostic").addEventListener("click",async()=>{
+ try{await navigator.clipboard.writeText(JSON.stringify(buildReport,null,2));$("copyDiagnostic").innerHTML='<i class="bi bi-check2"></i> گزارش کپی شد';}
+ catch{$("copyDiagnostic").textContent="کپی خودکار ممکن نیست؛ گزارش را انتخاب کن.";}
+});
 async function generate(serverCode,button){
- clearError();const original=button.innerHTML;button.disabled=true;button.innerHTML='<span class="spinner-border spinner-border-sm"></span> در حال ساخت…';
+ clearError();const original=button.innerHTML,started=performance.now();
+ buildReport={product:"ZERYNX Config Center",server_code:serverCode,started_at:new Date().toISOString(),user_agent:navigator.userAgent};
+ $("buildLog").replaceChildren();$("buildFailure").hidden=true;$("copyDiagnostic").hidden=true;
+ $("copyDiagnostic").innerHTML='<i class="bi bi-clipboard2-check"></i> کپی گزارش برای پشتیبانی';
+ $("terminalState").textContent="RUNNING";$("terminalState").style.color="var(--green)";
+ $("buildTitle").textContent="در حال ساخت اشتراک";$("closeBuildBottom").disabled=true;
+ $("buildModal").hidden=false;button.disabled=true;button.innerHTML='<span class="spinner-border spinner-border-sm"></span> در حال ساخت…';
+ buildLog("ZERYNX CONFIG ENGINE initialized");buildLog("Target route: "+serverCode);buildProgress(8,"بررسی اولیه");
  try{
-  const code=$("vipCode").value.trim();if(code&&code!==vipCheckedCode&&!await validateVip())throw new Error("ابتدا کد VIP را تأیید کن.");
+  const code=$("vipCode").value.trim();
+  if(code&&code!==vipCheckedCode&&!await validateVip())throw new Error("کد VIP تأیید نشد؛ کد را بررسی و دوباره تلاش کن.");
+  buildLog("Client-side validation passed");buildProgress(20,"آماده‌سازی درخواست");
   const body={server_code:serverCode};if(code){body.vip_code=code;if(vipType==="expiry_only")body.quota_gb=Number($("quota").value);}
-  const r=await fetch(API+"/api/v1/configs/create",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(body),signal:AbortSignal.timeout(20000)});
-  const d=await r.json();
-  if(!r.ok||!d.ok){const errors={ACTIVE_SUBSCRIPTION_EXISTS:"برای این IP اشتراک فعالی وجود دارد؛ از لینک قبلی استفاده کن.",SERVER_CAPACITY_REACHED:"ظرفیت این سرور تکمیل شده است.",SERVER_UNAVAILABLE:"این سرور هنوز آماده اتصال نیست؛ چند لحظه دیگر امتحان کن.",RATE_LIMITED:"درخواست‌های ساخت بیش از حد مجاز است.",INVALID_VIP_CODE:"کد VIP معتبر نیست.",DATABASE_NOT_CONFIGURED:"دیتابیس موتور متصل نیست."};throw new Error(errors[d.error]||"ساخت کانفیگ ناموفق بود: "+(d.error||r.status));}
-  $("feedUrl").textContent=d.subscription_feed_url;$("dashboardLink").href=d.dashboard_url||"/subscription.html";$("result").classList.add("show");$("result").scrollIntoView({behavior:"smooth",block:"center"});
- }catch(e){showError(e.name==="TimeoutError"?"ساخت کانفیگ بیش از ۲۰ ثانیه طول کشید؛ وضعیت اشتراک را بررسی کن و قبل از درخواست دوباره، لینک قبلی را چک کن.":(e.message||"خطا در ساخت کانفیگ."));}
- finally{button.disabled=!(apiOnline&&plans.some(p=>p.server_code===serverCode&&p.availability==="available"&&p.issuance_enabled===true));button.innerHTML=original;}
+  const requestUrl=API+"/api/v1/configs/create";buildLog("POST "+requestUrl);buildLog("درخواست به موتور صدور ارسال شد.");
+  buildProgress(34,"ارتباط با موتور؛ منتظر پاسخ واقعی سرور…");
+  const response=await fetch(requestUrl,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(body),signal:AbortSignal.timeout(30000)});
+  const duration=Math.round(performance.now()-started);const raw=await response.text();let data={};
+  try{data=raw?JSON.parse(raw):{};}catch{throw Object.assign(new Error("پاسخ موتور JSON معتبر نبود."),{httpStatus:response.status,stage:"response_parse"});}
+  buildReport.http_status=response.status;buildReport.duration_ms=duration;buildReport.server_stage=data.stage||null;buildReport.diagnostic_id=data.diagnostic_id||response.headers.get("cf-ray")||null;
+  buildLog("HTTP "+response.status+" · "+duration+" ms");
+  if(!response.ok||!data.ok){
+   const errors={ACTIVE_SUBSCRIPTION_EXISTS:"برای این IP اشتراک فعالی وجود دارد؛ لینک قبلی را استفاده کن.",SERVER_CAPACITY_REACHED:"ظرفیت این سرور تکمیل شده است.",SERVER_UNAVAILABLE:"سرور انتخابی فعلاً آماده اتصال نیست.",RATE_LIMITED:"تعداد درخواست‌ها بیش از حد مجاز است.",INVALID_VIP_CODE:"کد VIP معتبر نیست.",DATABASE_NOT_CONFIGURED:"اتصال دیتابیس موتور برقرار نیست.",SUBSCRIPTION_SCHEMA_COLUMN_MISSING:"ساختار دیتابیس با نسخه موتور هماهنگ نیست.",SUBSCRIPTION_PLAN_CONSTRAINT_FAILED:"اطلاعات طرح با محدودیت دیتابیس سازگار نیست."};
+   const codeName=data.error||"HTTP_"+response.status;buildReport.error_code=codeName;buildReport.server_stage=data.stage||"request";buildReport.message=errors[codeName]||"موتور درخواست را نپذیرفت: "+codeName;
+   throw new Error(buildReport.message);
+  }
+  const singleLink=data.subscription_feed_url||data.subscription_url;
+  if(!singleLink)throw Object.assign(new Error("اشتراک ساخته شد اما آدرس واحد در پاسخ موتور وجود ندارد."),{stage:"missing_subscription_url"});
+  buildProgress(88,"اعتبارسنجی خروجی اشتراک");buildLog("Subscription record created successfully","success");
+  buildLog("Unified client/status URL received","success");buildLog("Profiles: "+(data.config_count||"—")+" · transport: VLESS / Trojan");
+  $("feedUrl").textContent=singleLink;$("dashboardLink").href=singleLink;$("result").classList.add("show");
+  buildProgress(100,"ساخت اشتراک با موفقیت انجام شد");$("terminalState").textContent="SUCCESS";$("terminalState").style.color="var(--green)";
+  $("buildTitle").textContent="اشتراک زرینیکس آماده است";$("closeBuildBottom").disabled=false;
+  buildLog("تمام شد؛ همین یک لینک را در کلاینت وارد کن یا در مرورگر باز کن.","success");
+  buildReport.outcome="success";buildReport.completed_at=new Date().toISOString();
+ }catch(error){
+  const duration=Math.round(performance.now()-started);buildReport.duration_ms=duration;buildReport.outcome="error";
+  buildReport.error_code=buildReport.error_code||error.name||"CLIENT_ERROR";buildReport.message=error.message||"خطای ناشناخته";
+  buildReport.stage=error.stage||buildReport.server_stage||"client_or_network";buildReport.http_status=error.httpStatus||buildReport.http_status||null;
+  buildReport.diagnostic_id=buildReport.diagnostic_id||null;buildReport.completed_at=new Date().toISOString();
+  const friendly=error.name==="TimeoutError"?"مهلت ۳۰ ثانیه‌ای تمام شد؛ ممکن است درخواست در سرور ثبت شده باشد. قبل از تلاش دوباره، لینک قبلی یا وضعیت اشتراک را بررسی کن.":buildReport.message;
+  buildLog("ERROR · "+friendly,"error");buildLog("Stage: "+buildReport.stage+" · Code: "+buildReport.error_code,"error");
+  if(buildReport.diagnostic_id)buildLog("Diagnostic ID: "+buildReport.diagnostic_id,"error");
+  $("buildFailure").textContent=friendly+(buildReport.diagnostic_id?" | شناسه پیگیری: "+buildReport.diagnostic_id:"")+" — این گزارش را برای پشتیبانی زرینیکس بفرست.";
+  $("buildFailure").hidden=false;$("copyDiagnostic").hidden=false;$("terminalState").textContent="FAILED";$("terminalState").style.color="var(--red)";
+  $("buildTitle").textContent="ساخت اشتراک ناموفق بود";$("closeBuildBottom").disabled=false;
+  buildProgress(100,"فرآیند متوقف شد؛ گزارش خطا آماده است");showError(friendly);
+ }finally{
+  button.disabled=!(apiOnline&&plans.some(p=>p.server_code===serverCode&&p.availability==="available"&&p.issuance_enabled===true));
+  button.innerHTML=original;
+ }
 }
 $("validateVip").addEventListener("click",validateVip);
 $("vipCode").addEventListener("input",()=>{vipType="";vipCheckedCode="";$("quota").disabled=true;$("vipHint").textContent="برای فعال‌سازی کد، آن را بررسی کن.";render();});
