@@ -36,15 +36,15 @@ function expandIpv6(value: string): string | null {
   if (halves.length === 2 && missing < 1) return null;
   const groups = [...left, ...Array(Math.max(0, missing)).fill("0"), ...right];
   if (groups.length !== 8 || groups.some(group => !/^[0-9a-f]{1,4}$/.test(group))) return null;
-  return groups.map(group => group.padStart(4, "0")).join(":");
+  return groups.map(group => Number.parseInt(group, 16).toString(16)).join(":");
 }
 
 function normalizePublicAddress(value: string): string | null {
-  const raw = String(value || "").trim().replace(/^\\[|\\]$/g, "");
+  const raw = String(value || "").trim().replace(/^\[|\]$/g, "");
   if (!raw) return null;
   if (!raw.includes(":")) {
     const parts = raw.split(".");
-    if (parts.length !== 4 || parts.some(part => !/^\\d{1,3}$/.test(part) || Number(part) > 255 || String(Number(part)) !== part)) return null;
+    if (parts.length !== 4 || parts.some(part => !/^\d{1,3}$/.test(part) || Number(part) > 255 || String(Number(part)) !== part)) return null;
     const [a, b, c] = parts.map(Number);
     const reserved = a === 0 || a === 10 || a === 127 || a >= 224 ||
       (a === 100 && b >= 64 && b <= 127) || (a === 169 && b === 254) ||
