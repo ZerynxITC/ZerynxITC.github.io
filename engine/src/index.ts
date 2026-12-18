@@ -753,7 +753,7 @@ async function subscription(request: Request, env: Env, token: string): Promise<
         plan_name: "ZERYNX " + (({ DE: "Germany", GB: "United Kingdom", US: "United States", TR: "Türkiye" } as Record<string,string>)[String(row.server_code || row.country_code)] || "Global") + " " + (quota === null ? "Unlimited" : Math.round(quota / 1024**3) + "GB"),
         configs: profiles
       }
-    });
+    }, 200, { "X-Zerynx-Subscription-Mode": "status" });
   } catch {
     return json({ ok: false, error: "SUBSCRIPTION_LOOKUP_FAILED" }, 503);
   }
