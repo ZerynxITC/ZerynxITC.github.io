@@ -152,8 +152,23 @@ jobs:
           export CLOUDFLARE_API_TOKEN="$CF_API_TOKEN"
           export CLOUDFLARE_ACCOUNT_ID="$CF_ACCOUNT_ID"
           for worker in zerynx-config-edge-2 zerynx-config-edge-3; do
-            echo "Deploying shared-code edge gateway: $worker"
-            npx wrangler deploy --config wrangler.toml --name "$worker"
+            echo "Deploying isolated lightweight edge gateway: $worker"
+            cat > "wrangler.$worker.toml" <<EOF
+          name = "$worker"
+          main = "src/edge-gateway.ts"
+          compatibility_date = "2025-03-01"
+          workers_dev = true
+          minify = true
+
+          [observability]
+          enabled = true
+          head_sampling_rate = 1.0
+
+          [[services]]
+          binding = "CORE"
+          service = "zerynx-config-engine-v2"
+          EOF
+            npx wrangler deploy --config "wrangler.$worker.toml"
           done
 
       - name: Enable workers.dev routes for all three gateways
