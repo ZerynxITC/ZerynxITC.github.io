@@ -62,6 +62,7 @@ test("legacy subscription credentials are recovered from either VLESS or Trojan 
   assert.equal(extractClientUuidFromStoredProfiles([{ protocol: "vless-ws-tls", config_uri: "vless://" + uuid + "@old.example.workers.dev:443?security=tls" }]), uuid);
   assert.equal(extractClientUuidFromStoredProfiles([{ protocol: "trojan-ws-tls", config_uri: "trojan://" + uuid + "@old.example.workers.dev:443?security=tls" }]), uuid);
   assert.equal(extractClientUuidFromStoredProfiles([{ protocol: "vless-ws-tls", config_uri: "not-a-uri" }]), "");
+  assert.equal(extractClientUuidFromStoredProfiles([{ protocol: "vless-ws-tls", config_uri: "not-a-uri" }, { protocol: "trojan-ws-tls", config_uri: "trojan://" + uuid + "@old.example.workers.dev:443?security=tls" }]), uuid);
 });
 
 
