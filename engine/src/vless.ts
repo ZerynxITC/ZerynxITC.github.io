@@ -2,6 +2,7 @@ import { connect } from "cloudflare:sockets";
 import { isAllowedVlessDestination, parseVlessRequest } from "./vless-protocol";
 import { getTransportProfile } from "./transport-profiles";
 import { parseTrojanRequest } from "./trojan-protocol";
+import { connectWithRace } from "./tcp-optimizer";
 
 interface VlessEnv { DB?: D1Database; CONNECT_TIMEOUT_MS?: string; HANDSHAKE_TIMEOUT_MS?: string; MAX_FRAME_BYTES?: string; ACCESS_RECHECK_MS?: string; }
 type UsageState = { subscriptionId: string; quotaBytes: number | null; expiresAt: string };
@@ -319,18 +320,12 @@ export async function handleVlessWebSocket(request: Request, env: VlessEnv, prot
         }, accessCheckMs);
 
         stage = "open_outbound_tcp";
-        upstream = connect({ hostname: parsed.hostname, port: parsed.port }, { allowHalfOpen: true });
-        let connectTimer: ReturnType<typeof setTimeout> | undefined;
-        try {
-          await Promise.race([
-            upstream.opened,
-            new Promise<never>((_, reject) => {
-              connectTimer = setTimeout(() => reject(new Error("VLESS_CONNECT_TIMEOUT")), connectTimeoutMs);
-            })
-          ]);
-        } finally {
-          if (connectTimer) clearTimeout(connectTimer);
-        }
+        upstream = await connectWithRace(
+          parsed.hostname,
+          parsed.port,
+          (hostname, port) => connect({ hostname, port }, { allowHalfOpen: true }),
+          { timeoutMs: connectTimeoutMs, maxCandidates: 2 }
+        );
         stage = "prepare_tcp_writer";
         writer = upstream.writable.getWriter();
         if (protocol === "vless") server.send(new Uint8Array([(parsed as ReturnType<typeof parseVlessRequest>).version, 0]));
