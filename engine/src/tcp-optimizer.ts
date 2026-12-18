@@ -1,3 +1,4 @@
+import { isAllowedVlessDestination } from "./vless-protocol";
 export interface OpenableSocket {
   opened: Promise<unknown>;
   close(): void;
