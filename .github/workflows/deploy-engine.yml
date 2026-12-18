@@ -1,13 +1,7 @@
 name: ZERYNX Config Engine — Provision & Deploy
 
 on:
-  push:
-    branches: [main]
-    paths:
-      - "engine/**"
-      - "config.html"
-      - "subscription.html"
-      - ".github/workflows/deploy-engine.yml"
+  # Production deployment is deliberately manual. Pushes to main run CI only.
   workflow_dispatch:
 
 permissions:
@@ -23,7 +17,8 @@ jobs:
     timeout-minutes: 35
     env:
       CF_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-      CF_ACCOUNT_ID_INPUT: ${{ vars.CF_ACCOUNT_ID || secrets.CF_ACCOUNT_ID || 'aa0bd9488ec3181d256a49f716fe8f0a' }}
+      CF_ACCOUNT_ID_INPUT: ${{ vars.CF_ACCOUNT_ID || secrets.CF_ACCOUNT_ID }}
+      CF_ALLOW_RESOURCE_CREATE: "false"
       WORKER_ADMIN_API_TOKEN: ${{ secrets.WORKER_ADMIN_API_TOKEN }}
       WORKER_USAGE_INGEST_TOKEN: ${{ secrets.WORKER_USAGE_INGEST_TOKEN }}
     steps:
@@ -120,6 +115,7 @@ jobs:
           echo "The existing zerynx-config-engine-v2 script and its D1/KV bindings are retained."
 
       - name: Deploy Config Engine Worker in place with bounded retries
+        id: deploy-main
         working-directory: engine
         shell: bash
         run: |
@@ -146,6 +142,7 @@ jobs:
           fi
 
       - name: Deploy two additional free Cloudflare edge Workers
+        id: deploy-backups
         working-directory: engine
         shell: bash
         run: |
@@ -257,6 +254,30 @@ jobs:
           NODE
             WORKER_BASE_URL="$edge_url" node scripts/smoke-vless.mjs
             WORKER_BASE_URL="$edge_url" node scripts/smoke-trojan.mjs
+          done
+
+      - name: Automatic rollback if release verification fails
+        if: failure() && steps.deploy-main.outcome == 'success'
+        working-directory: engine
+        continue-on-error: true
+        shell: bash
+        run: |
+          set -uo pipefail
+          export CLOUDFLARE_API_TOKEN="$CF_API_TOKEN"
+          export CLOUDFLARE_ACCOUNT_ID="$CF_ACCOUNT_ID"
+          echo "::warning::Post-deploy verification failed. Rolling back to the previously active Worker versions."
+          npx wrangler rollback --config wrangler.toml --message "ZERYNX automatic recovery after failed health/data-path verification" || true
+          for worker in zerynx-config-edge-2 zerynx-config-edge-3; do
+            npx wrangler rollback --name "$worker" --message "ZERYNX automatic recovery after failed release verification" || true
+          done
+          for base in "$WORKER_BASE_URL" "$EDGE_WORKER_BASE_URLS"; do
+            [ -n "$base" ] || continue
+            IFS=',' read -r -a urls <<< "$base"
+            for url in "${urls[@]}"; do
+              status=$(curl -sS --max-time 12 -o /tmp/zerynx-rollback-body -w '%{http_code}' "$url/__boot" || true)
+              echo "Rollback probe $url => HTTP $status"
+              if [ "$status" != "200" ]; then echo "::error::Rollback probe still unhealthy for $url"; fi
+            done
           done
 
       - name: Deployment summary
