@@ -599,19 +599,19 @@ async function createSubscription(request: Request, env: Env, publicRequest = fa
 }
 
 export function extractClientUuidFromStoredProfiles(rows: Array<{ protocol?: unknown; config_uri?: unknown }>): string {
-  const credentialRow = rows.find((row) => {
+  for (const row of rows) {
     const protocol = String(row.protocol || "").toLowerCase();
-    return protocol.startsWith("vless") || protocol.startsWith("trojan");
-  });
-  if (!credentialRow) return "";
-  try {
-    const parsed = new URL(String(credentialRow.config_uri || ""));
-    if (parsed.protocol !== "vless:" && parsed.protocol !== "trojan:") return "";
-    const credential = decodeURIComponent(parsed.username).toLowerCase();
-    return /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(credential) ? credential : "";
-  } catch {
-    return "";
+    if (!protocol.startsWith("vless") && !protocol.startsWith("trojan")) continue;
+    try {
+      const parsed = new URL(String(row.config_uri || ""));
+      if (parsed.protocol !== "vless:" && parsed.protocol !== "trojan:") continue;
+      const credential = decodeURIComponent(parsed.username).toLowerCase();
+      if (/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(credential)) return credential;
+    } catch {
+      // A malformed legacy row must not prevent recovery from another protocol row.
+    }
   }
+  return "";
 }
 
 async function latestSubscriptionProfiles(
