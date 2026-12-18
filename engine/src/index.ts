@@ -590,9 +590,9 @@ async function createSubscription(request: Request, env: Env, publicRequest = fa
       env.DB!.prepare("INSERT INTO audit_events (id,event_type,subject_id,detail_json) VALUES (?,'subscription.created',?,?)").bind(crypto.randomUUID(),id,JSON.stringify({server_code:serverCode,plan_code:planCode,validity_days:unlimitedExpiry?null:7,vip:vipUnlimited?"unlimited":vipNoExpiry?"expiry_only":"none"}))
     ];
     await env.DB!.batch(statements);
-    const feedUrl=new URL("/api/v1/subscriptions/"+token+"/feed",request.url).toString();
+    const feedUrl=new URL("/api/v1/subscriptions/"+token,request.url).toString();
     const dashboardUrl="https://zerynxitc.github.io/subscription.html?token="+token;
-    return json({ok:true,subscription:{id,server_code:serverCode,plan_code:planCode,plan_name:"ZERYNX "+tag+" "+(vipUnlimited?"Unlimited":planCode),quota_gb:vipUnlimited?null:selectedQuotaGb,quota_bytes:quotaBytes,unlimited_expiry:unlimitedExpiry,validity_days:unlimitedExpiry?null:7,expires_at:unlimitedExpiry?null:expiresAt},subscription_url:dashboardUrl,dashboard_url:dashboardUrl,subscription_feed_url:feedUrl,config_uri:configUris[0],config_count:configUris.length,config_validation:{uri_structure:"passed",protocols:["VLESS","Trojan"],transport:"WebSocket + TLS",profiles:generatedConfigs.map(({profile_id,display_name,protocol})=>({id:profile_id,name:display_name,protocol}))},transport_profiles:TRANSPORT_PROFILES.map(({id,label})=>({id,label})),token},201);
+    return json({ok:true,subscription:{id,server_code:serverCode,plan_code:planCode,plan_name:"ZERYNX "+tag+" "+(vipUnlimited?"Unlimited":planCode),quota_gb:vipUnlimited?null:selectedQuotaGb,quota_bytes:quotaBytes,unlimited_expiry:unlimitedExpiry,validity_days:unlimitedExpiry?null:7,expires_at:unlimitedExpiry?null:expiresAt},subscription_url:feedUrl,dashboard_url:dashboardUrl,subscription_feed_url:feedUrl,config_uri:configUris[0],config_count:configUris.length,config_validation:{uri_structure:"passed",protocols:["VLESS","Trojan"],transport:"WebSocket + TLS",profiles:generatedConfigs.map(({profile_id,display_name,protocol})=>({id:profile_id,name:display_name,protocol}))},transport_profiles:TRANSPORT_PROFILES.map(({id,label})=>({id,label})),token},201);
   }catch(error){
     if(publicRequest){
       try{await env.DB!.prepare("DELETE FROM ip_issue_limits WHERE owner_ip_hash=? AND subscription_id=?").bind(ownerIpHash,id).run();}
@@ -884,7 +884,20 @@ async function handle(request: Request, env: Env, ctx?: ExecutionContext): Promi
   const feedMatch = path.match(/^\/api\/v1\/subscriptions\/([A-Za-z0-9_-]+)\/feed$/);
   if (feedMatch && request.method === "GET") return subscriptionFeed(request, env, feedMatch[1]);
   const match = path.match(/^\/api\/v1\/subscriptions\/([A-Za-z0-9_-]+)$/);
-  if (match && request.method === "GET") return subscription(request, env, match[1]);
+  if (match && request.method === "GET") {
+    // One canonical URL: browser navigation opens the status dashboard; client imports receive a base64 feed.
+    const mode = request.headers.get("X-Zerynx-Subscription-Mode") || "";
+    const accept = request.headers.get("Accept") || "";
+    const userAgent = request.headers.get("User-Agent") || "";
+    const knownClient = /v2ray|clash|mihomo|sing[- ]?box|hiddify|nekobox|shadowrocket|stash|surge|quantumult|karing|streisand/i.test(userAgent);
+    const browserNavigation = request.headers.get("Sec-Fetch-Dest") === "document" || (accept.includes("text/html") && !knownClient);
+    if (browserNavigation) {
+      const dashboard = "https://zerynxitc.github.io/subscription.html?token=" + encodeURIComponent(match[1]);
+      return Response.redirect(dashboard, 302);
+    }
+    if (mode === "status") return subscription(request, env, match[1]);
+    return subscriptionFeed(request, env, match[1]);
+  }
   return json({ ok: false, error: "NOT_FOUND" }, 404);
 }
 
