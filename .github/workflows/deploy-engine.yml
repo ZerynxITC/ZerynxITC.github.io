@@ -268,7 +268,11 @@ jobs:
           echo "::warning::Post-deploy verification failed. Rolling back to the previously active Worker versions."
           npx wrangler rollback --config wrangler.toml --message "ZERYNX automatic recovery after failed health/data-path verification" || true
           for worker in zerynx-config-edge-2 zerynx-config-edge-3; do
-            npx wrangler rollback --name "$worker" --message "ZERYNX automatic recovery after failed release verification" || true
+            if [ -f "wrangler.$worker.toml" ]; then
+              npx wrangler rollback --config "wrangler.$worker.toml" --message "ZERYNX automatic recovery after failed release verification" || true
+            else
+              npx wrangler rollback --name "$worker" --message "ZERYNX automatic recovery after failed release verification" || true
+            fi
           done
           for base in "${WORKER_BASE_URL:-}" "${EDGE_WORKER_BASE_URLS:-}"; do
             [ -n "$base" ] || continue
