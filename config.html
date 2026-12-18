@@ -239,11 +239,12 @@ async function generate(serverCode,button){
    const codeName=data.error||"HTTP_"+response.status;buildReport.error_code=codeName;buildReport.server_stage=data.stage||"request";buildReport.message=errors[codeName]||"موتور درخواست را نپذیرفت: "+codeName;
    throw new Error(buildReport.message);
   }
-  const singleLink=data.subscription_feed_url||data.subscription_url;
-  if(!singleLink)throw Object.assign(new Error("اشتراک ساخته شد اما آدرس واحد در پاسخ موتور وجود ندارد."),{stage:"missing_subscription_url"});
+  const unified=Boolean(data.subscription_url&&data.subscription_feed_url&&data.subscription_url===data.subscription_feed_url);
+  const singleLink=unified?data.subscription_url:(data.subscription_feed_url||data.subscription_url);
+  if(!singleLink)throw Object.assign(new Error("اشتراک ساخته شد اما آدرس اشتراک در پاسخ موتور وجود ندارد."),{stage:"missing_subscription_url"});
   buildProgress(88,"اعتبارسنجی خروجی اشتراک");buildLog("Subscription record created successfully","success");
-  buildLog("Unified client/status URL received","success");buildLog("Profiles: "+(data.config_count||"—")+" · transport: VLESS / Trojan");
-  $("feedUrl").textContent=singleLink;$("dashboardLink").href=singleLink;$("result").classList.add("show");
+  buildLog(unified?"Unified client/status URL received":"Legacy engine detected; keeping compatibility links until Worker update","success");buildLog("Profiles: "+(data.config_count||"—")+" · transport: VLESS / Trojan");
+  $("feedUrl").textContent=singleLink;$("dashboardLink").href=unified?singleLink:(data.dashboard_url||"/subscription.html");$("dashboardLink").textContent=unified?"وضعیت همین لینک":"مشاهده وضعیت اشتراک";$("result").classList.add("show");
   buildProgress(100,"ساخت اشتراک با موفقیت انجام شد");$("terminalState").textContent="SUCCESS";$("terminalState").style.color="var(--green)";
   $("buildTitle").textContent="اشتراک زرینیکس آماده است";$("closeBuildBottom").disabled=false;
   buildLog("تمام شد؛ همین یک لینک را در کلاینت وارد کن یا در مرورگر باز کن.","success");
