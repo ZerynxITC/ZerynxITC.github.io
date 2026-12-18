@@ -63,3 +63,13 @@ test("legacy subscription credentials are recovered from either VLESS or Trojan 
   assert.equal(extractClientUuidFromStoredProfiles([{ protocol: "trojan-ws-tls", config_uri: "trojan://" + uuid + "@old.example.workers.dev:443?security=tls" }]), uuid);
   assert.equal(extractClientUuidFromStoredProfiles([{ protocol: "vless-ws-tls", config_uri: "not-a-uri" }]), "");
 });
+
+
+test("Config Center no longer advertises a 500 GB Germany plan", async () => {
+  const html = await readFile(new URL("../../config.html", import.meta.url), "utf8");
+  const source = await readFile(new URL("../src/index.ts", import.meta.url), "utf8");
+  assert.match(html, /quota_gb:100/);
+  assert.doesNotMatch(html, /value="500"|quota_gb:500/);
+  assert.match(source, /DE:\{name:"Germany",quota:100\*1024\*\*3,quotaGb:100\}/);
+  assert.doesNotMatch(source, /quota_gb: 500|500\*1024\*\*3|\[15,30,50,100,500\]/);
+});
