@@ -270,7 +270,7 @@ jobs:
           for worker in zerynx-config-edge-2 zerynx-config-edge-3; do
             npx wrangler rollback --name "$worker" --message "ZERYNX automatic recovery after failed release verification" || true
           done
-          for base in "$WORKER_BASE_URL" "$EDGE_WORKER_BASE_URLS"; do
+          for base in "${WORKER_BASE_URL:-}" "${EDGE_WORKER_BASE_URLS:-}"; do
             [ -n "$base" ] || continue
             IFS=',' read -r -a urls <<< "$base"
             for url in "${urls[@]}"; do
