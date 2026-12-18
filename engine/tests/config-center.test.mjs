@@ -74,3 +74,12 @@ test("Config Center no longer advertises a 500 GB Germany plan", async () => {
   assert.match(source, /DE:\{name:"Germany",quota:100\*1024\*\*3,quotaGb:100\}/);
   assert.doesNotMatch(source, /quota_gb: 500|500\*1024\*\*3|\[15,30,50,100,500\]/);
 });
+
+
+test("one subscription URL serves browser status mode and client feed mode", async () => {
+  const source = await readFile(new URL("../src/index.ts", import.meta.url), "utf8");
+  assert.match(source, /X-Zerynx-Subscription-Mode/);
+  assert.match(source, /Sec-Fetch-Dest/);
+  assert.match(source, /return subscriptionFeed\(request, env, match\[1\]\)/);
+  assert.match(source, /subscription_url:feedUrl/);
+});
