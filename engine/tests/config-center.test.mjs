@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
-import { getServerPlanLimits, resolveVipTypeFromDigest } from "../src/index.ts";
+import { extractClientUuidFromStoredProfiles, getServerPlanLimits, getServerPlanQuotas, resolveVipTypeFromDigest } from "../src/index.ts";
 
 test("server account capacities match the published plans", () => {
   assert.deepEqual(getServerPlanLimits(), [
@@ -45,4 +45,21 @@ test("Config Center radar reports median edge RTT and jitter from three independ
   assert.match(html, /نوسان/);
   assert.match(html, /پینگ مستقل خروجی کشورها/);
   assert.match(html, /scheduleRadarRefresh\(20000\)/);
+});
+
+
+test("Germany plan quota is 100 GB and other published quotas remain unchanged", () => {
+  assert.deepEqual(getServerPlanQuotas(), [
+    { server_code: "DE", quota_gb: 100 },
+    { server_code: "GB", quota_gb: 50 },
+    { server_code: "US", quota_gb: 30 },
+    { server_code: "TR", quota_gb: 15 }
+  ]);
+});
+
+test("legacy subscription credentials are recovered from either VLESS or Trojan rows", () => {
+  const uuid = "123e4567-e89b-42d3-a456-426614174000";
+  assert.equal(extractClientUuidFromStoredProfiles([{ protocol: "vless-ws-tls", config_uri: "vless://" + uuid + "@old.example.workers.dev:443?security=tls" }]), uuid);
+  assert.equal(extractClientUuidFromStoredProfiles([{ protocol: "trojan-ws-tls", config_uri: "trojan://" + uuid + "@old.example.workers.dev:443?security=tls" }]), uuid);
+  assert.equal(extractClientUuidFromStoredProfiles([{ protocol: "vless-ws-tls", config_uri: "not-a-uri" }]), "");
 });
