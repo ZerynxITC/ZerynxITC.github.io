@@ -215,7 +215,7 @@ $("copyDiagnostic").addEventListener("click",async()=>{
 });
 async function generate(serverCode,button){
  clearError();const original=button.innerHTML,started=performance.now();
- buildReport={product:"ZERYNX Config Center",server_code:serverCode,started_at:new Date().toISOString(),user_agent:navigator.userAgent};
+ buildReport={product:"ZERYNX Config Center",server_code:serverCode,started_at:new Date().toISOString(),user_agent:navigator.userAgent,request_url:API+"/api/v1/configs/create",method:"POST",browser_online:navigator.onLine,network_type:navigator.connection?.effectiveType||null};
  $("buildLog").replaceChildren();$("buildFailure").hidden=true;$("copyDiagnostic").hidden=true;
  $("copyDiagnostic").innerHTML='<i class="bi bi-clipboard2-check"></i> کپی گزارش برای پشتیبانی';
  $("terminalState").textContent="RUNNING";$("terminalState").style.color="var(--green)";
@@ -231,12 +231,12 @@ async function generate(serverCode,button){
   buildProgress(34,"ارتباط با موتور؛ منتظر پاسخ واقعی سرور…");
   const response=await fetch(requestUrl,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(body),signal:AbortSignal.timeout(30000)});
   const duration=Math.round(performance.now()-started);const raw=await response.text();let data={};
-  try{data=raw?JSON.parse(raw):{};}catch{throw Object.assign(new Error("پاسخ موتور JSON معتبر نبود."),{httpStatus:response.status,stage:"response_parse"});}
-  buildReport.http_status=response.status;buildReport.duration_ms=duration;buildReport.server_stage=data.stage||null;buildReport.diagnostic_id=data.diagnostic_id||response.headers.get("cf-ray")||null;
+  try{data=raw?JSON.parse(raw):{};}catch(parseError){buildReport.response_excerpt=raw.slice(0,1200);buildReport.response_content_type=response.headers.get("content-type")||null;buildReport.request_id=response.headers.get("cf-ray")||response.headers.get("x-request-id")||null;throw Object.assign(new Error("پاسخ موتور JSON معتبر نبود؛ متن پاسخ در گزارش پشتیبانی ثبت شد."),{httpStatus:response.status,stage:"response_parse",cause:parseError});}
+  buildReport.http_status=response.status;buildReport.duration_ms=duration;buildReport.server_stage=data.stage||null;buildReport.diagnostic_id=data.diagnostic_id||response.headers.get("cf-ray")||response.headers.get("x-request-id")||null;buildReport.response_content_type=response.headers.get("content-type")||null;
   buildLog("HTTP "+response.status+" · "+duration+" ms");
   if(!response.ok||!data.ok){
    const errors={ACTIVE_SUBSCRIPTION_EXISTS:"برای این IP اشتراک فعالی وجود دارد؛ لینک قبلی را استفاده کن.",SERVER_CAPACITY_REACHED:"ظرفیت این سرور تکمیل شده است.",SERVER_UNAVAILABLE:"سرور انتخابی فعلاً آماده اتصال نیست.",RATE_LIMITED:"تعداد درخواست‌ها بیش از حد مجاز است.",INVALID_VIP_CODE:"کد VIP معتبر نیست.",DATABASE_NOT_CONFIGURED:"اتصال دیتابیس موتور برقرار نیست.",SUBSCRIPTION_SCHEMA_COLUMN_MISSING:"ساختار دیتابیس با نسخه موتور هماهنگ نیست.",SUBSCRIPTION_PLAN_CONSTRAINT_FAILED:"اطلاعات طرح با محدودیت دیتابیس سازگار نیست."};
-   const codeName=data.error||"HTTP_"+response.status;buildReport.error_code=codeName;buildReport.server_stage=data.stage||"request";buildReport.message=errors[codeName]||"موتور درخواست را نپذیرفت: "+codeName;
+   const codeName=data.error||"HTTP_"+response.status;buildReport.error_code=codeName;buildReport.server_stage=data.stage||"request";buildReport.message=String(data.message||data.detail||data.hint||errors[codeName]||"موتور درخواست را نپذیرفت: "+codeName).slice(0,1200);buildReport.server_error=data.error||null;buildReport.server_detail=data.detail||data.hint||null;
    throw new Error(buildReport.message);
   }
   const unified=Boolean(data.subscription_url&&data.subscription_feed_url&&data.subscription_url===data.subscription_feed_url);
@@ -251,11 +251,11 @@ async function generate(serverCode,button){
   buildReport.outcome="success";buildReport.completed_at=new Date().toISOString();
  }catch(error){
   const duration=Math.round(performance.now()-started);buildReport.duration_ms=duration;buildReport.outcome="error";
-  buildReport.error_code=buildReport.error_code||error.name||"CLIENT_ERROR";buildReport.message=error.message||"خطای ناشناخته";
+  buildReport.error_code=buildReport.error_code||error.name||"CLIENT_ERROR";buildReport.message=String(error.message||"خطای ناشناخته").slice(0,1200);buildReport.browser_online=navigator.onLine;buildReport.error_name=error.name||"Error";buildReport.error_cause=error.cause?String(error.cause).slice(0,500):null;buildReport.request_id=buildReport.request_id||null;
   buildReport.stage=error.stage||buildReport.server_stage||"client_or_network";buildReport.http_status=error.httpStatus||buildReport.http_status||null;
   buildReport.diagnostic_id=buildReport.diagnostic_id||null;buildReport.completed_at=new Date().toISOString();
   const friendly=error.name==="TimeoutError"?"مهلت ۳۰ ثانیه‌ای تمام شد؛ ممکن است درخواست در سرور ثبت شده باشد. قبل از تلاش دوباره، لینک قبلی یا وضعیت اشتراک را بررسی کن.":buildReport.message;
-  buildLog("ERROR · "+friendly,"error");buildLog("Stage: "+buildReport.stage+" · Code: "+buildReport.error_code,"error");
+  buildLog("ERROR · "+friendly,"error");buildLog("Stage: "+buildReport.stage+" · Code: "+buildReport.error_code,"error");buildLog("Browser online: "+(navigator.onLine?"yes":"no")+" · HTTP: "+(buildReport.http_status??"no response"),"error");if(buildReport.response_content_type)buildLog("Content-Type: "+buildReport.response_content_type,"error");
   if(buildReport.diagnostic_id)buildLog("Diagnostic ID: "+buildReport.diagnostic_id,"error");
   $("buildFailure").textContent=friendly+(buildReport.diagnostic_id?" | شناسه پیگیری: "+buildReport.diagnostic_id:"")+" — این گزارش را برای پشتیبانی زرینیکس بفرست.";
   $("buildFailure").hidden=false;$("copyDiagnostic").hidden=false;$("terminalState").textContent="FAILED";$("terminalState").style.color="var(--red)";
