@@ -27,17 +27,17 @@ test("Radar groups duplicate endpoints and never exposes internal node details",
 });
 
 test("shared edge routes are probed through distinct configured worker gateways", () => {
-  assert.match(source, /const EDGE_NODE_INDEX: Record<string, number> = \\{ DE: 0, GB: 1, US: 2, TR: 0 \\}/);
-  assert.match(source, /getConfiguredEdgeHosts\\(env\\)/);
-  assert.match(source, /mappedHost\\) endpoint = "https:\\/\\/" \\+ mappedHost/);
-  assert.doesNotMatch(source, /existingOrigin !== canonicalOrigin/);
+  assert.ok(source.includes("const EDGE_NODE_INDEX: Record<string, number> = { DE: 0, GB: 1, US: 2, TR: 0 }"));
+  assert.ok(source.includes("const edgeHosts = getConfiguredEdgeHosts(env);"));
+  assert.ok(source.includes('if (mappedHost) endpoint = "https://" + mappedHost;'));
+  assert.ok(!source.includes("existingOrigin !== canonicalOrigin"));
 });
 
 test("subscription feeds only fan out across recently healthy edge gateways", () => {
-  assert.match(source, /async function getEdgeWorkerHosts\\(request: Request, env: Env\\)/);
-  assert.match(source, /row\\.status === "online"/);
-  assert.match(source, /Date\\.now\\(\\) - checkedAt <= 120_000/);
-  assert.match(source, /await getEdgeWorkerHosts\\(request, env\\)/);
+  assert.ok(source.includes("async function getEdgeWorkerHosts(request: Request, env: Env): Promise<string[]>"));
+  assert.ok(source.includes('row.status === "online"'));
+  assert.ok(source.includes("Date.now() - checkedAt <= 120_000"));
+  assert.ok(source.includes("await getEdgeWorkerHosts(request, env)") || source.includes("await getEdgeWorkerHosts(request,env)"));
 });
 
 test("local shared-edge checks never publish synthetic zero-millisecond latency", () => {
