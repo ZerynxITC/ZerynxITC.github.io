@@ -1,5 +1,3 @@
-import { isAllowedVlessDestination } from "./vless-protocol";
-
 export interface OpenableSocket {
   opened: Promise<unknown>;
   close(): void;
@@ -40,19 +38,29 @@ function expandIpv6(value: string): string | null {
   return groups.map(group => group.padStart(4, "0")).join(":");
 }
 
-function normalizePublicAddress(value: string, port: number): string | null {
-  const raw = String(value || "").trim().replace(/^\[|\]$/g, "");
+function normalizePublicAddress(value: string): string | null {
+  const raw = String(value || "").trim().replace(/^\\[|\\]$/g, "");
   if (!raw) return null;
-  if (!raw.includes(":")) return isAllowedVlessDestination(raw, port) ? raw : null;
+  if (!raw.includes(":")) {
+    const parts = raw.split(".");
+    if (parts.length !== 4 || parts.some(part => !/^\\d{1,3}$/.test(part) || Number(part) > 255 || String(Number(part)) !== part)) return null;
+    const [a, b, c] = parts.map(Number);
+    const reserved = a === 0 || a === 10 || a === 127 || a >= 224 ||
+      (a === 100 && b >= 64 && b <= 127) || (a === 169 && b === 254) ||
+      (a === 172 && b >= 16 && b <= 31) || (a === 192 && (b === 0 || b === 2 || b === 168)) ||
+      (a === 192 && b === 88 && c === 99) || (a === 198 && (b === 18 || b === 19 || (b === 51 && c === 100))) ||
+      (a === 203 && b === 0 && c === 113);
+    return reserved ? null : raw;
+  }
   const expanded = expandIpv6(raw);
   if (!expanded) return null;
   const groups = expanded.split(":").map(group => Number.parseInt(group, 16));
   // Race only globally routable unicast IPv6. Exclude documentation and transition ranges.
   if ((groups[0] & 0xe000) !== 0x2000 ||
-      (groups[0] === 0x2001 && groups[1] === 0x0db8) ||
-      (groups[0] === 0x2001 && groups[1] === 0x0020) ||
-      groups[0] === 0x2002) return null;
-  return isAllowedVlessDestination(expanded, port) ? expanded : null;
+      (groups[0] === 0x2001 && (groups[1] === 0x0000 || groups[1] === 0x0020 || groups[1] === 0x0db8)) ||
+      groups[0] === 0x2002 ||
+      (groups[0] === 0x3fff && groups[1] <= 0x0fff)) return null;
+  return expanded;
 }
 
 async function queryDns(hostname: string, type: "A" | "AAAA", fetcher: typeof fetch): Promise<{ addresses: string[]; ttl: number }> {
@@ -73,7 +81,7 @@ async function queryDns(hostname: string, type: "A" | "AAAA", fetcher: typeof fe
   let ttl = DNS_CACHE_MAX_TTL_SECONDS;
   for (const answer of payload.Answer) {
     if (Number(answer.type) !== expectedType || typeof answer.data !== "string") continue;
-    const address = normalizePublicAddress(answer.data, 443);
+    const address = normalizePublicAddress(answer.data);
     if (!address) continue;
     addresses.push(address);
     const answerTtl = Number(answer.TTL ?? answer.ttl);
