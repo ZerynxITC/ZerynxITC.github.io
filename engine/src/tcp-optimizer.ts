@@ -1,4 +1,4 @@
-import { isAllowedVlessDestination } from "./vless-protocol";
+import { isAllowedVlessDestination } from "./vless-protocol.ts";
 export interface OpenableSocket {
   opened: Promise<unknown>;
   close(): void;
