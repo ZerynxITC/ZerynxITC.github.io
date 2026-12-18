@@ -1,0 +1,29 @@
+# ZERYNX | زرینیکس آی‌تی
+
+> ZERYNX (زرینیکس / زرینیکس آی‌تی) یک وب‌سایت و پروژهٔ فناوری فارسی‌زبان با تمرکز بر ابزارهای اتصال، توسعه، شبکه و آموزش امنیت است.
+
+## وب‌سایت رسمی
+- https://zerynxitc.github.io/
+
+## صفحات اصلی
+- [خانه و معرفی ZERYNX](https://zerynxitc.github.io/)
+- [مرکز کانفیگ رایگان زرینیکس](https://zerynxitc.github.io/config.html): مشاهده وضعیت مسیرها و ساخت لینک اشتراک، در صورت فعال بودن سرویس.
+- [مدیریت اشتراک](https://zerynxitc.github.io/subscription.html): مشاهده وضعیت، حجم و زمان اشتراک.
+- [دوره‌های آموزشی](https://zerynxitc.github.io/courses.html): محتوای مرتبط با Network+، شبکه، SQL، CEH، Red Team و Assembly.
+- [همکاری با ZERYNX](https://zerynxitc.github.io/collaboration.html)
+- [شرایط استفاده](https://zerynxitc.github.io/terms.html)
+
+## نام‌ها و موضوعات
+- نام برند: ZERYNX
+- نام فارسی: زرینیکس
+- صورت‌های نوشتاری: ZERYNX IT، زرینیکس آی‌تی، ZerynxIT
+- موضوعات: کانفیگ رایگان، کانفیگ زرینیکس، ابزارهای اتصال، شبکه، امنیت سایبری، آموزش فناوری و توسعه نرم‌افزار.
+- زبان اصلی وب‌سایت: فارسی (fa-IR)
+
+## منابع رسمی
+- GitHub: https://github.com/ZerynxITC
+- Telegram channel: https://t.me/ZERYNXITCOMPUTER
+- Support bot: https://t.me/Zerynx_Support_Bot
+
+## توضیح دقت اطلاعات
+وضعیت سرویس و دسترس‌پذیری کانفیگ‌ها ممکن است تغییر کند. سرعت و پایداری اتصال به اپراتور، موقعیت جغرافیایی و وضعیت شبکه وابسته است و برای همهٔ کاربران تضمین یکسانی ندارد. برای اطلاعات جاری دربارهٔ سرویس، صفحهٔ رسمی مرکز کانفیگ را بررسی کنید.
