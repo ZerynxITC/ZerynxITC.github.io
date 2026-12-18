@@ -3,6 +3,7 @@ import { readFile, writeFile } from "node:fs/promises";
 const accountId = process.env.CF_ACCOUNT_ID;
 const apiToken = process.env.CF_API_TOKEN;
 const workersSubdomain = process.env.CF_WORKERS_SUBDOMAIN;
+const allowResourceCreate = process.env.CF_ALLOW_RESOURCE_CREATE === "true";
 if (!accountId || !apiToken || !workersSubdomain || !/^[a-zA-Z0-9-]+$/.test(workersSubdomain)) {
   throw new Error("Missing CF_ACCOUNT_ID, CF_API_TOKEN, or valid CF_WORKERS_SUBDOMAIN from Cloudflare account metadata.");
 }
@@ -59,6 +60,7 @@ async function ensureD1(name) {
   const existing = await cf(`/accounts/${accountId}/d1/database?per_page=100`);
   const found = (existing || []).find((item) => item.name === name);
   if (found) return found.uuid;
+  if (!allowResourceCreate) throw new Error(`Existing D1 database ${name} was not found. Refusing to create or rebind storage during a repair deployment.`);
   const created = await cf(`/accounts/${accountId}/d1/database`, {
     method: "POST",
     body: JSON.stringify({ name })
@@ -71,6 +73,7 @@ async function ensureKv(title) {
   const existing = await cf(`/accounts/${accountId}/storage/kv/namespaces?per_page=100`);
   const found = (existing || []).find((item) => item.title === title);
   if (found) return found.id;
+  if (!allowResourceCreate) throw new Error(`Existing KV namespace ${title} was not found. Refusing to create or rebind storage during a repair deployment.`);
   const created = await cf(`/accounts/${accountId}/storage/kv/namespaces`, {
     method: "POST",
     body: JSON.stringify({ title })
@@ -96,7 +99,7 @@ if (config.includes("__D1_DATABASE_ID__") || config.includes("__RATE_LIMIT_KV_ID
   throw new Error("Cloudflare resource placeholders were not fully resolved.");
 }
 await writeFile("wrangler.toml", config, { mode: 0o600 });
-console.log("Provisioned D1 and two KV namespaces; generated wrangler.toml for this deployment.");
+console.log("Verified existing D1 and two KV namespaces; generated wrangler.toml without modifying stored data.");
 console.log("D1 ID:", d1Id);
 console.log("RATE_LIMIT KV ID:", rateLimitId);
 console.log("BOT_STATE KV ID:", botStateId);
