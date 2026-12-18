@@ -36,3 +36,23 @@ test("shared edge node endpoints follow the configured public gateway", () => {
 test("local shared-edge checks never publish synthetic zero-millisecond latency", () => {
   assert.match(source, /latency = group\.local \? null : Date\.now\(\) - started/);
 });
+
+
+test("production deployment is manual-only and includes automatic rollback", async () => {
+  const workflow = await readFile(new URL("../../.github/workflows/deploy-engine.yml", import.meta.url), "utf8");
+  assert.match(workflow, /workflow_dispatch:/);
+  assert.doesNotMatch(workflow, /^\s+push:/m);
+  assert.match(workflow, /Automatic rollback if release verification fails/);
+  assert.match(workflow, /wrangler rollback/);
+  assert.match(workflow, /CF_ALLOW_RESOURCE_CREATE: "false"/);
+});
+
+test("1101 watchdog scans every Worker and uses a bounded, opt-in repair budget", async () => {
+  const watchdog = await readFile(new URL("../../.github/workflows/worker-1101-watchdog.yml", import.meta.url), "utf8");
+  for (const worker of ["zerynx-config-engine-v2", "zerynx-config-edge-2", "zerynx-config-edge-3"]) assert.ok(watchdog.includes(worker));
+  assert.match(watchdog, /cron: "\*\/5 \* \* \* \*"/);
+  assert.match(watchdog, /WORKER_1101_AUTOREPAIR_ENABLED/);
+  assert.match(watchdog, /recent_count/);
+  assert.match(watchdog, /7200/);
+  assert.match(watchdog, /-ge 8/);
+});
