@@ -17,13 +17,14 @@ test("subscription dashboard always publishes the canonical single subscription 
   assert.doesNotMatch(dashboard, /unified\?"":"\/feed"/);
 });
 
-test("edge host selection waits for fresh health and chooses one lowest-latency route", () => {
+test("edge host selection waits for fresh health and prefers the selected country gateway", () => {
   assert.match(worker, /async function getEdgeWorkerHosts[\s\S]*?await ensureRadarFresh\(env\)/);
   assert.match(worker, /const EDGE_NODE_INDEX[^\n]*TR: 3/);
   assert.match(worker, /const checkedAt = Date\.parse\(String\(row\?\.last_check_at/);
   assert.match(worker, /Date\.now\(\) - checkedAt <= 120_000/);
   assert.match(worker, /candidates\.sort\(\(a, b\) => a\.latency - b\.latency/);
-  assert.match(worker, /return \[candidates\[0\]\.host\]/);
+  assert.match(worker, /const preferredHost = preferredIndex === undefined \? "" : configured\[preferredIndex\] \|\| ""/);
+  assert.match(worker, /return \[selected\.host\]/);
   assert.match(worker, /if \(!radarReady \|\| !env\.DB\) return hosts\.includes\(requestHost\)/);
   assert.doesNotMatch(worker, /selectProfileEndpoint\(hostTargets/);
 });
