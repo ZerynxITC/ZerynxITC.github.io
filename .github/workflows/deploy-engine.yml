@@ -64,8 +64,7 @@ jobs:
             # when the token has Memberships Read, without requiring Account ID.
             MEMBERSHIPS=$(curl -sS -H "Authorization: Bearer $CF_API_TOKEN" "https://api.cloudflare.com/client/v4/memberships?per_page=50")
             MEMBERSHIP_ACCOUNT_IDS=$(printf '%s' "$MEMBERSHIPS" | jq -r 'if .success == true then [.result[].account.id // empty] | unique | .[] else empty end')
-            MEMBERSHIP_COUNT=$(printf '%s
-' "$MEMBERSHIP_ACCOUNT_IDS" | sed '/^$/d' | wc -l | tr -d ' ')
+            MEMBERSHIP_COUNT=$(printf '%s\n' "$MEMBERSHIP_ACCOUNT_IDS" | sed '/^$/d' | wc -l | tr -d ' ')
             if [ "$MEMBERSHIP_COUNT" = "1" ]; then
               ACCOUNT_ID="$MEMBERSHIP_ACCOUNT_IDS"
               echo "Cloudflare account ID derived from the token's accessible membership metadata."
@@ -82,8 +81,7 @@ jobs:
             # Final fallback: derive the account ID from visible zone metadata.
             ZONES=$(curl -sS -H "Authorization: Bearer $CF_API_TOKEN" "https://api.cloudflare.com/client/v4/zones?per_page=50")
             ZONE_ACCOUNT_IDS=$(printf '%s' "$ZONES" | jq -r 'if .success == true then [.result[].account.id // empty] | unique | .[] else empty end')
-            ACCOUNT_COUNT=$(printf '%s
-' "$ZONE_ACCOUNT_IDS" | sed '/^$/d' | wc -l | tr -d ' ')
+            ACCOUNT_COUNT=$(printf '%s\n' "$ZONE_ACCOUNT_IDS" | sed '/^$/d' | wc -l | tr -d ' ')
             if [ "$ACCOUNT_COUNT" = "1" ]; then
               ACCOUNT_ID="$ZONE_ACCOUNT_IDS"
               echo "Cloudflare account ID derived from the token's accessible Zone metadata."
