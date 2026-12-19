@@ -472,7 +472,7 @@ async function revokeAdminSubscription(request: Request, env: Env, id: string): 
   }
 }
 
-async function getEdgeWorkerHosts(request: Request, env: Env): Promise<string[]> {
+async function getEdgeWorkerHosts(request: Request, env: Env, preferredRoute = ""): Promise<string[]> {
   let radarReady = true;
   if (env.DB) {
     try {
@@ -509,9 +509,12 @@ async function getEdgeWorkerHosts(request: Request, env: Env): Promise<string[]>
       candidates.push({ host, latency: Number.isFinite(measured) ? measured : Number.MAX_SAFE_INTEGER });
     }
     candidates.sort((a, b) => a.latency - b.latency || a.host.localeCompare(b.host));
-    if (candidates.length) {
-      console.log("ZERYNX_ROUTE_SELECTED", JSON.stringify({ host: candidates[0].host, latency_ms: Number.isFinite(candidates[0].latency) ? candidates[0].latency : null, healthy_candidates: candidates.length }));
-      return [candidates[0].host];
+    const preferredIndex = EDGE_NODE_INDEX[String(preferredRoute || "").toUpperCase()];
+    const preferredHost = preferredIndex === undefined ? "" : configured[preferredIndex] || "";
+    const selected = (preferredHost && candidates.find((candidate) => candidate.host === preferredHost)) || candidates[0];
+    if (selected) {
+      console.log("ZERYNX_ROUTE_SELECTED", JSON.stringify({ host: selected.host, preferred_route: preferredRoute || null, latency_ms: Number.isFinite(selected.latency) ? selected.latency : null, healthy_candidates: candidates.length }));
+      return [selected.host];
     }
     return hosts.includes(requestHost) ? [requestHost] : [hosts[0]];
   } catch (error) {
@@ -521,12 +524,12 @@ async function getEdgeWorkerHosts(request: Request, env: Env): Promise<string[]>
 }
 
 async function generateEdgeTransportProfiles(clientUuid: string, hosts: string[], route: string) {
-  const { getPrimaryTransportProfile } = await import("./transport-profiles");
+  const { TRANSPORT_PROFILES } = await import("./transport-profiles");
   const { buildTransportConfigs } = await import("./config-generator");
   if (!hosts.length) throw new Error("NO_HEALTHY_EDGE_HOST");
-  // Issue one VLESS profile through the gateway with the lowest recent measured
-  // health latency. The other seven tuning profiles remain accepted for legacy URLs.
-  return buildTransportConfigs(clientUuid, hosts[0], [getPrimaryTransportProfile()], 443, route);
+  // Publish all eight validated tuning profiles on the healthiest gateway for
+  // the selected country. They share one subscription credential and one feed URL.
+  return buildTransportConfigs(clientUuid, hosts[0], TRANSPORT_PROFILES, 443, route);
 }
 
 async function createSubscription(request: Request, env: Env, publicRequest = false, ctx?: ExecutionContext): Promise<Response> {
@@ -593,9 +596,8 @@ async function createSubscription(request: Request, env: Env, publicRequest = fa
   }
   const token=crypto.randomUUID().replaceAll("-","")+crypto.randomUUID().replaceAll("-","");
   const clientUuid=crypto.randomUUID(),tokenHash=await sha256(token),uuidHash=await sha256(clientUuid.toLowerCase());
-  const hosts=await getEdgeWorkerHosts(request,env),tag=({DE:"Germany",GB:"UK",US:"USA",TR:"Türkiye"} as const)[serverCode as "DE"|"GB"|"US"|"TR"];
+  const hosts=await getEdgeWorkerHosts(request,env,serverCode),tag=({DE:"Germany",GB:"UK",US:"USA",TR:"Türkiye"} as const)[serverCode as "DE"|"GB"|"US"|"TR"];
   const baseConfigs=await generateEdgeTransportProfiles(clientUuid,hosts,serverCode.toLowerCase());
-  const { getPrimaryTransportProfile } = await import("./transport-profiles");
   const { sha224Hex } = await import("./sha224");
   const trojanHash=sha224Hex(clientUuid);
   const generatedConfigs = baseConfigs;
@@ -612,9 +614,9 @@ async function createSubscription(request: Request, env: Env, publicRequest = fa
       env.DB!.prepare("INSERT INTO audit_events (id,event_type,subject_id,detail_json) VALUES (?,'subscription.created',?,?)").bind(crypto.randomUUID(),id,JSON.stringify({server_code:serverCode,plan_code:planCode,validity_days:unlimitedExpiry?null:7,vip:vipUnlimited?"unlimited":vipNoExpiry?"expiry_only":"none"}))
     ];
     await env.DB!.batch(statements);
-    const feedUrl=new URL("/api/v1/subscriptions/"+token+"/feed",request.url).toString();
+    const subscriptionUrl=new URL("/api/v1/subscriptions/"+token,request.url).toString();
     const dashboardUrl="https://zerynxitc.github.io/subscription.html?token="+token;
-    return json({ok:true,subscription:{id,server_code:serverCode,plan_code:planCode,plan_name:"ZERYNX "+tag+" "+(vipUnlimited?"Unlimited":planCode),quota_gb:vipUnlimited?null:selectedQuotaGb,quota_bytes:quotaBytes,unlimited_expiry:unlimitedExpiry,validity_days:unlimitedExpiry?null:7,expires_at:unlimitedExpiry?null:expiresAt},subscription_url:dashboardUrl,dashboard_url:dashboardUrl,subscription_feed_url:feedUrl,config_uri:configUris[0],config_count:configUris.length,config_validation:{uri_structure:"passed",protocols:["VLESS"],transport:"WebSocket + TLS",profiles:generatedConfigs.map(({profile_id,display_name,protocol})=>({id:profile_id,name:display_name,protocol}))},transport_profiles:[{id:getPrimaryTransportProfile().id,label:getPrimaryTransportProfile().label}],token},201);
+    return json({ok:true,subscription:{id,server_code:serverCode,plan_code:planCode,plan_name:"ZERYNX "+tag+" "+(vipUnlimited?"Unlimited":planCode),quota_gb:vipUnlimited?null:selectedQuotaGb,quota_bytes:quotaBytes,unlimited_expiry:unlimitedExpiry,validity_days:unlimitedExpiry?null:7,expires_at:unlimitedExpiry?null:expiresAt},subscription_url:subscriptionUrl,dashboard_url:dashboardUrl,subscription_feed_url:subscriptionUrl,config_uri:configUris[0],config_count:configUris.length,config_validation:{uri_structure:"passed",protocols:["VLESS"],transport:"WebSocket + TLS",profiles:generatedConfigs.map(({profile_id,display_name,protocol})=>({id:profile_id,name:display_name,protocol}))},transport_profiles:generatedConfigs.map(({profile_id,display_name,protocol})=>({id:profile_id,label:display_name,protocol})),token},201);
   }catch(error){
     if(publicRequest){
       try{await env.DB!.prepare("DELETE FROM ip_issue_limits WHERE owner_ip_hash=? AND subscription_id=?").bind(ownerIpHash,id).run();}
@@ -695,7 +697,7 @@ async function latestSubscriptionProfiles(
   if (!clientUuid) return fallback;
   try {
     const route = String(serverCode || "global").toLowerCase();
-    const hosts = await getEdgeWorkerHosts(request, env);
+    const hosts = await getEdgeWorkerHosts(request, env, serverCode);
     const generated = await generateEdgeTransportProfiles(clientUuid, hosts, route);
     return generated.map((profile) => ({
       id: profile.profile_id,
