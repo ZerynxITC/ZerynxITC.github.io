@@ -8,6 +8,8 @@ const dashboard = readFileSync(new URL("../../subscription.html", import.meta.ur
 test("subscription status header is permitted by Worker CORS preflight", () => {
   assert.match(worker, /Access-Control-Allow-Headers[^\n]*X-Zerynx-Subscription-Mode/);
   assert.match(dashboard, /X-Zerynx-Subscription-Mode/);
+  assert.match(dashboard, /zerynx-config-engine-v8\\.hithit-hess\\.workers\\.dev/);
+  assert.doesNotMatch(dashboard, /zerynx-config-engine-v6\\.hithit-hess\\.workers\\.dev/);
 });
 
 test("subscription dashboard always publishes the canonical single subscription URL", () => {
@@ -24,4 +26,16 @@ test("edge host selection waits for fresh health and chooses one lowest-latency 
   assert.match(worker, /return \[candidates\[0\]\.host\]/);
   assert.match(worker, /if \(!radarReady \|\| !env\.DB\) return hosts\.includes\(requestHost\)/);
   assert.doesNotMatch(worker, /selectProfileEndpoint\(hostTargets/);
+});
+
+
+test("new subscriptions expose one canonical URL for dashboard navigation and client feed", () => {
+  assert.match(worker, /const subscriptionUrl=new URL\("\/api\/v1\/subscriptions\/"+token,request\.url\)\.toString\(\)/);
+  assert.match(worker, /subscription_url:subscriptionUrl[\s\S]*subscription_feed_url:subscriptionUrl/);
+  assert.match(dashboard, /API\+"\/api\/v1\/subscriptions\/"\+encodeURIComponent\(token\)/);
+});
+
+test("new subscriptions generate all eight tuning profiles", () => {
+  assert.match(worker, /const \{ TRANSPORT_PROFILES \} = await import\("\.\/transport-profiles"\)/);
+  assert.match(worker, /buildTransportConfigs\(clientUuid, hosts\[0\], TRANSPORT_PROFILES, 443, route\)/);
 });
