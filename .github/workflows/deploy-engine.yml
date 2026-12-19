@@ -219,7 +219,7 @@ jobs:
           set -euo pipefail
           APP_PROBE_NAME="zerynx-config-engine-app-probe-${GITHUB_RUN_ID}"
           echo "ZERYNX_APP_PROBE_NAME=$APP_PROBE_NAME" >> "$GITHUB_ENV"
-          sed -e "s/name = \"zerynx-config-engine-v8\"/name = \"$APP_PROBE_NAME\"/" -e 's#main = "src/app.ts"#main = "src/diagnostic-entry.ts"#' -e '/^\[triggers\]/,+1d' wrangler.toml > wrangler.app-probe.toml
+          sed -e "s/name = \"zerynx-config-engine-v8\"/name = \"$APP_PROBE_NAME\"/" -e '/^\[triggers\]/,+1d' wrangler.toml > wrangler.app-probe.toml
           npx wrangler deploy --config wrangler.app-probe.toml
           route_body=$(curl -sS --fail-with-body -X POST "https://api.cloudflare.com/client/v4/accounts/$CF_ACCOUNT_ID/workers/scripts/$APP_PROBE_NAME/subdomain" -H "Authorization: Bearer $CF_API_TOKEN" -H "Content-Type: application/json" --data '{"enabled":true}')
           printf '%s' "$route_body" | jq -e '.success == true and .result.enabled == true' >/dev/null
@@ -286,6 +286,11 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          for worker in zerynx-config-edge-2 zerynx-config-edge-3 zerynx-config-edge-4; do
+            response=$(curl -sS -X DELETE "https://api.cloudflare.com/client/v4/accounts/$CF_ACCOUNT_ID/workers/scripts/$worker" -H "Authorization: Bearer $CF_API_TOKEN")
+            printf '%s' "$response" | jq --arg worker "$worker" '{worker: $worker, success, errors}'
+            printf '%s' "$response" | jq -e '.success == true or any(.errors[]?; .code == 10007)' >/dev/null
+          done
           response=$(curl -sS -X DELETE "https://api.cloudflare.com/client/v4/accounts/$CF_ACCOUNT_ID/workers/scripts/zerynx-config-engine-v8" -H "Authorization: Bearer $CF_API_TOKEN")
           printf '%s' "$response" | jq '{success, errors}'
           printf '%s' "$response" | jq -e '.success == true or any(.errors[]?; .code == 10007)' >/dev/null
