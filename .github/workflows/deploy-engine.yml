@@ -384,7 +384,7 @@ jobs:
         run: |
           set +e
           rm -f /tmp/zerynx-worker-tail.log
-          timeout 25s npx wrangler tail zerynx-config-engine-v3 --format json --sampling-rate 1.0 > /tmp/zerynx-worker-tail.log 2>&1 &
+          timeout 25s npx wrangler tail zerynx-config-engine-v3 --format json --sampling-rate 0.99 > /tmp/zerynx-worker-tail.log 2>&1 &
           TAIL_PID=$!
           sleep 5
           echo "Triggering a clean diagnostic request against the exact production Worker."
