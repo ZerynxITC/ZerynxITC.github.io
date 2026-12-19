@@ -136,6 +136,23 @@ jobs:
           export CLOUDFLARE_ACCOUNT_ID="$CF_ACCOUNT_ID"
           npx wrangler d1 migrations apply DB --remote --config wrangler.toml
 
+      - name: Isolate Cloudflare runtime and D1/KV bindings before engine release
+        working-directory: engine
+        shell: bash
+        run: |
+          set -euo pipefail
+          sed 's/name = "zerynx-config-engine-v3"/name = "zerynx-config-engine-probe"/; s#main = "src/index.ts"#main = "src/boot-probe.ts"#' wrangler.toml > wrangler.probe.toml
+          npx wrangler deploy --config wrangler.probe.toml
+          node --input-type=module <<'NODE'
+          const url = 'https://zerynx-config-engine-probe.' + process.env.CF_WORKERS_SUBDOMAIN + '.workers.dev';
+          const response = await fetch(url, { signal: AbortSignal.timeout(15000), headers: { 'cache-control': 'no-store' } });
+          const body = await response.text();
+          console.log('Isolated runtime probe:', response.status, body);
+          if (!response.ok) throw new Error('Minimal Worker runtime probe failed: ' + body.slice(0, 500));
+          const result = JSON.parse(body);
+          if (!result.boot || !result.d1_binding || !result.rate_limit_kv || !result.bot_state_kv || !result.d1_query || result.rate_limit_write !== 'ok' || result.bot_state_write !== 'ok') throw new Error('D1/KV binding probe failed: ' + body);
+          NODE
+
       - name: Deploy a clean v3 Worker without deleting the previous version
         run: |
           echo "Creating an isolated v3 Worker; the previous v2 Worker is retained as a fallback."
