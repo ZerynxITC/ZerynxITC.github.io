@@ -282,7 +282,15 @@ jobs:
           if (!response.ok && response.status !== 404) throw new Error('Application probe cleanup failed: ' + JSON.stringify(payload.errors || response.status));
           NODE
 
-      - name: Deploy Config Engine Worker in place with bounded retries
+      - name: Delete stale v8 Worker before clean recreation
+        shell: bash
+        run: |
+          set -euo pipefail
+          response=$(curl -sS -X DELETE "https://api.cloudflare.com/client/v4/accounts/$CF_ACCOUNT_ID/workers/scripts/zerynx-config-engine-v8" -H "Authorization: Bearer $CF_API_TOKEN")
+          printf '%s' "$response" | jq '{success, errors}'
+          printf '%s' "$response" | jq -e '.success == true or any(.errors[]?; .code == 10007)' >/dev/null
+
+      - name: Recreate Config Engine Worker from a clean script
         id: deploy-main
         working-directory: engine
         shell: bash
