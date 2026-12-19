@@ -1,5 +1,5 @@
--- Bootstrap four logical issuance routes on the single shared Cloudflare Worker edge.
--- These are NOT four geographic servers or independent egress locations.
+-- Bootstrap four logical issuance routes for four public Cloudflare Worker gateways.
+-- These remain shared Cloudflare edge gateways, NOT fixed-country servers or independent egress locations.
 INSERT INTO nodes (id, name, region, endpoint, health_path, enabled, status, created_at, updated_at)
 VALUES
   ('DE', 'مسیر ۰۱', 'shared-cloudflare-edge', 'https://zerynx-config-engine.zerynxitc.workers.dev', '/api/v1/health', 1, 'unknown', strftime('%Y-%m-%dT%H:%M:%fZ','now'), strftime('%Y-%m-%dT%H:%M:%fZ','now')),
