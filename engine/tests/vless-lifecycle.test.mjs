@@ -15,6 +15,7 @@ test("VLESS outbound TCP connect uses the shared bounded TCP race dialer", () =>
   assert.match(source, /CONNECT_TIMEOUT_MS/);
   assert.match(source, /connectWithRace/);
   assert.match(source, /timeoutMs:\s*connectTimeoutMs/);
+  assert.match(source, /maxCandidates:\s*3/);
   assert.match(optimizer, /TCP_DIAL_TIMEOUT/);
   assert.match(optimizer, /Promise\.race\(/);
   assert.match(optimizer, /TCP_CONNECT_ALL_CANDIDATES_FAILED/);
