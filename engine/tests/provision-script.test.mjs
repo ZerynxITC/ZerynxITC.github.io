@@ -17,6 +17,8 @@ test("generated Wrangler config must resolve every resource ID", async () => {
   assert.match(source, /__RATE_LIMIT_KV_ID__/);
   assert.match(source, /__BOT_STATE_KV_ID__/);
   assert.match(source, /__WORKERS_SUBDOMAIN__/);
+  assert.match(source, /__NODE_HOST_ALLOWLIST__/);
+  assert.match(source, /replaceAll\("__NODE_HOST_ALLOWLIST__"/);
   assert.match(source, /placeholders were not fully resolved/);
 });
 
