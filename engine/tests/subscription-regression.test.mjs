@@ -11,7 +11,7 @@ test("subscription status header is permitted by Worker CORS preflight", () => {
 });
 
 test("subscription dashboard always publishes the canonical single subscription URL", () => {
-  assert.match(dashboard, /\$\("feed"\)\.textContent=API\+"\/api\/v1\/subscriptions\/"+encodeURIComponent\(token\);/);
+  assert.match(dashboard, /\$\("feed"\)\.textContent\s*=\s*API\s*\+\s*"\/api\/v1\/subscriptions\/"\s*\+\s*encodeURIComponent\(token\)\s*;/);
   assert.doesNotMatch(dashboard, /unified\?"":"\/feed"/);
 });
 
