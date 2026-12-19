@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
-import { extractClientUuidFromStoredProfiles, getServerPlanLimits, getServerPlanQuotas, resolveVipTypeFromDigest } from "../src/index.ts";
+import { extractClientUuidFromStoredProfiles, getServerPlanLimits, getServerPlanQuotas, resolveVipTypeFromDigest } from "../src/app.ts";
 
 test("server account capacities match the published plans", () => {
   assert.deepEqual(getServerPlanLimits(), [
@@ -19,7 +19,7 @@ test("VIP digest mapping distinguishes unlimited and expiry-only codes", () => {
 });
 
 test("fast edge ping is independent of D1 health and has explicit CORS", async () => {
-  const source = await readFile(new URL("../src/index.ts", import.meta.url), "utf8");
+  const source = await readFile(new URL("../src/app.ts", import.meta.url), "utf8");
   assert.match(source, /normalizedPath === "\/__ping"/);
   assert.match(source, /probe: "edge-rtt"/);
   assert.match(source, /RADAR_CACHE_MS = 30_000/);
@@ -68,7 +68,7 @@ test("legacy subscription credentials are recovered from either VLESS or Trojan 
 
 test("Config Center no longer advertises a 500 GB Germany plan", async () => {
   const html = await readFile(new URL("../../config.html", import.meta.url), "utf8");
-  const source = await readFile(new URL("../src/index.ts", import.meta.url), "utf8");
+  const source = await readFile(new URL("../src/app.ts", import.meta.url), "utf8");
   assert.match(html, /quota_gb:100/);
   assert.doesNotMatch(html, /value="500"|quota_gb:500/);
   assert.match(source, /DE:\{name:"Germany",quota:100\*1024\*\*3,quotaGb:100\}/);
@@ -77,7 +77,7 @@ test("Config Center no longer advertises a 500 GB Germany plan", async () => {
 
 
 test("one subscription URL serves browser status mode and client feed mode", async () => {
-  const source = await readFile(new URL("../src/index.ts", import.meta.url), "utf8");
+  const source = await readFile(new URL("../src/app.ts", import.meta.url), "utf8");
   assert.match(source, /X-Zerynx-Subscription-Mode/);
   assert.match(source, /Sec-Fetch-Dest/);
   assert.match(source, /return subscriptionFeed\(request, env, match\[1\]\)/);
