@@ -11,8 +11,8 @@ const response = await fetch(base + "/api/v1/admin/connectivity", {
 const payload = await response.json().catch(() => ({}));
 assert.equal(response.status, 200, "critical-service diagnostics endpoint must be reachable");
 assert.equal(payload.ok, true);
-assert.equal(payload.total, 3);
-assert.deepEqual(payload.results.map(item => item.host), ["www.youtube.com", "www.instagram.com", "api.telegram.org"]);
+assert.equal(payload.total, 6);
+assert.deepEqual(payload.results.map(item => item.host), ["www.youtube.com", "www.googlevideo.com", "www.instagram.com", "api.telegram.org", "web.whatsapp.com", "www.google.com"]);
 console.log("ZERYNX critical-service TCP reachability:", JSON.stringify(payload));
 for (const result of payload.results) {
   if (!result.ok) console.warn("Connectivity warning:", result.host, result.error);
