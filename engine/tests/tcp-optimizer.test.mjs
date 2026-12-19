@@ -10,9 +10,11 @@ function dnsResponse(type, answers) {
 
 test("DoH resolver caches public A/AAAA records and filters private answers", async () => {
   let calls = 0;
+  const providers = new Set();
   const fetcher = async (input) => {
     calls++;
     const url = new URL(String(input));
+    providers.add(url.hostname);
     return url.searchParams.get("type") === "A"
       ? dnsResponse(1, ["1.1.1.1", "10.0.0.4", "8.8.8.8"])
       : dnsResponse(28, ["2606:4700:4700::1111", "fe80::1"]);
@@ -21,7 +23,8 @@ test("DoH resolver caches public A/AAAA records and filters private answers", as
   assert.deepEqual(first, ["1.1.1.1", "8.8.8.8", "2606:4700:4700:0:0:0:0:1111"]);
   const second = await resolvePublicAddresses("race-test.example.com", 443, fetcher);
   assert.deepEqual(second, first);
-  assert.equal(calls, 2);
+  assert.equal(calls, 6);
+  assert.deepEqual([...providers].sort(), ["cloudflare-dns.com", "dns.adguard-dns.com", "dns.google"]);
 });
 
 test("TCP race keeps the first opened socket and closes every loser", async () => {
