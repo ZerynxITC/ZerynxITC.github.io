@@ -316,12 +316,19 @@ jobs:
         run: |
           set -euo pipefail
           BASE="https://zerynx-config-engine-v5.$CF_WORKERS_SUBDOMAIN.workers.dev"
+          sleep 5
           for path in "/__boot" "/api/v1/health"; do
-            body_file=$(mktemp)
-            status=$(curl -sS --max-time 12 -o "$body_file" -w '%{http_code}' "$BASE$path" || true)
-            body=$(cat "$body_file" 2>/dev/null || true)
-            rm -f "$body_file"
-            echo "Pre-secret $path => HTTP $status; response: ${body:0:1000}"
+            status="000"
+            body=""
+            for attempt in 1 2 3 4 5 6 7 8; do
+              body_file=$(mktemp)
+              status=$(curl -sS --max-time 12 -o "$body_file" -w '%{http_code}' "$BASE$path" || true)
+              body=$(cat "$body_file" 2>/dev/null || true)
+              rm -f "$body_file"
+              echo "Pre-secret $path attempt $attempt => HTTP $status; response: ${body:0:1000}"
+              if [ "$status" = "200" ] && ! printf '%s' "$body" | grep -Eiq 'error code: *1101|worker threw exception'; then break; fi
+              [ "$attempt" -eq 8 ] || sleep 2
+            done
             if [ "$status" != "200" ] || printf '%s' "$body" | grep -Eiq 'error code: *1101|worker threw exception'; then
               echo "::error::Core Worker failed before secrets were bound."
               exit 1
