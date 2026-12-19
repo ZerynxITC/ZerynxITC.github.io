@@ -513,19 +513,22 @@ async function generateEdgeTransportProfiles(clientUuid: string, hosts: string[]
   if (!hosts.length) throw new Error("NO_HEALTHY_EDGE_HOST");
   // Keep the hostname for TLS SNI/Host while distributing connection endpoints
   // across independently resolved public IPv4 answers from multiple DoH providers.
-  const endpointPairs = (await Promise.all(hosts.map(async (host) => {
-    const addresses = await resolveWorkerIPv4s(host);
-    return [host, ...addresses].map((address) => ({ host, address }));
-  }))).flat();
+  const hostTargets = await Promise.all(hosts.map(async (host) => ({
+    host,
+    addresses: await resolveWorkerIPv4s(host)
+  })));
+  const { selectProfileEndpoint } = await import("./endpoint-selector");
   const vless = TRANSPORT_PROFILES.slice(0, 4);
   const trojan = TRANSPORT_PROFILES.slice(4, 8);
   const generated = [];
+  // One profile per healthy gateway for each protocol. A second protocol can
+  // use a resolved IP while preserving the original hostname as TLS SNI/Host.
   for (let index = 0; index < vless.length; index++) {
-    const endpoint = endpointPairs[index % endpointPairs.length];
+    const endpoint = selectProfileEndpoint(hostTargets, index, 0);
     generated.push(...buildTransportConfigs(clientUuid, endpoint.host, [vless[index]], 443, route, index, endpoint.address));
   }
   for (let index = 0; index < trojan.length; index++) {
-    const endpoint = endpointPairs[(index + 1) % endpointPairs.length];
+    const endpoint = selectProfileEndpoint(hostTargets, index, 1);
     generated.push(...buildTrojanConfigs(clientUuid, endpoint.host, [trojan[index]], 443, route, index, endpoint.address));
   }
   return generated;
