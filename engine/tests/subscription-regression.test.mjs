@@ -24,8 +24,8 @@ test("edge host selection waits for fresh health and prefers the selected countr
   assert.match(worker, /Date\.now\(\) - checkedAt <= 120_000/);
   assert.match(worker, /candidates\.sort\(\(a, b\) => a\.latency - b\.latency/);
   assert.match(worker, /const preferredHost = preferredIndex === undefined \? "" : configured\[preferredIndex\] \|\| ""/);
-  assert.match(worker, /return \[selected\.host\]/);
-  assert.match(worker, /if \(!radarReady \|\| !env\.DB\) return hosts\.includes\(requestHost\)/);
+  assert.match(worker, /return pool/);
+  assert.match(worker, /if \(!radarReady \|\| !env\.DB\) return fallbackPool\(\)/);
   assert.doesNotMatch(worker, /selectProfileEndpoint\(hostTargets/);
 });
 
@@ -37,7 +37,9 @@ test("new subscriptions expose one canonical URL for dashboard navigation and cl
 });
 
 test("new subscriptions generate 16 multi-protocol profiles across Worker and DNS pools", () => {
-  assert.match(worker, /const \{ TRANSPORT_PROFILES \} = await import\("\.\/transport-profiles"\)/);\n  assert.match(worker, /const \{ resolveWorkerIPv4s \} = await import\("\.\/dns-resolver"\)/);\n  assert.match(worker, /protocols:\["VLESS","Trojan"\]/);
+  assert.match(worker, /const \{ TRANSPORT_PROFILES \} = await import\("\.\/transport-profiles"\)/);
+  assert.match(worker, /const \{ resolveWorkerIPv4s \} = await import\("\.\/dns-resolver"\)/);
+  assert.match(worker, /protocols:\["VLESS","Trojan"\]/);
   assert.match(worker, /buildTransportConfigs\(clientUuid, endpoint\.host, \[profile\], 443, route, index, endpoint\.address\)/);
   assert.match(worker, /buildTrojanConfigs\(clientUuid, endpoint\.host, \[profile\], 443, route, index \+ 4, endpoint\.address\)/);
   assert.match(worker, /selectProfileEndpoint\(targets, index \+ TRANSPORT_PROFILES\.length, 1\)/);
