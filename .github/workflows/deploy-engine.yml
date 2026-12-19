@@ -472,15 +472,8 @@ jobs:
           echo "WORKER_BASE_URL=https://zerynx-config-engine-v8.${CF_WORKERS_SUBDOMAIN}.workers.dev" >> "$GITHUB_ENV"
           echo "EDGE_WORKER_BASE_URLS=https://zerynx-config-edge-2.${CF_WORKERS_SUBDOMAIN}.workers.dev,https://zerynx-config-edge-3.${CF_WORKERS_SUBDOMAIN}.workers.dev,https://zerynx-config-edge-4.${CF_WORKERS_SUBDOMAIN}.workers.dev" >> "$GITHUB_ENV"
 
-      - name: Remove legacy v6 only after all gateways are rebound to v7
-        shell: bash
-        run: |
-          set -euo pipefail
-          response=$(curl -sS -X DELETE "https://api.cloudflare.com/client/v4/accounts/$CF_ACCOUNT_ID/workers/scripts/zerynx-config-engine-v6" -H "Authorization: Bearer $CF_API_TOKEN")
-          printf '%s' "$response" | jq '{success, errors}'
-          printf '%s' "$response" | jq -e '.success == true or any(.errors[]?; .code == 10007)' >/dev/null
-
       - name: Verify Worker health and capacity
+        id: verify-health-capacity
         run: |
           node --input-type=module <<'NODE'
           import assert from 'node:assert/strict';
@@ -531,7 +524,7 @@ jobs:
           NODE
 
       - name: Collect Cloudflare runtime exception details
-        if: failure() && steps.verify-core-postsecret.outcome == 'failure'
+        if: failure() && (steps.verify-core-postsecret.outcome == 'failure' || steps.verify-health-capacity.outcome == 'failure')
         working-directory: engine
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
@@ -649,6 +642,15 @@ jobs:
               if [ "$status" != "200" ]; then echo "::error::Rollback probe still unhealthy for $url"; fi
             done
           done
+
+      - name: Remove legacy v6 after all production data-path checks pass
+        if: success()
+        shell: bash
+        run: |
+          set -euo pipefail
+          response=$(curl -sS -X DELETE "https://api.cloudflare.com/client/v4/accounts/$CF_ACCOUNT_ID/workers/scripts/zerynx-config-engine-v6" -H "Authorization: Bearer $CF_API_TOKEN")
+          printf '%s' "$response" | jq '{success, errors}'
+          printf '%s' "$response" | jq -e '.success == true or any(.errors[]?; .code == 10007)' >/dev/null
 
       - name: Deployment summary
         if: always()
