@@ -183,10 +183,10 @@ jobs:
           set -euo pipefail
           cat > src/module-isolation-probe.template.ts <<'TS'
           // @ts-ignore -- the import path is replaced with one real module before Wrangler bundles this probe.
-          import * as target from "__MODULE_PATH__";
+          import "__MODULE_PATH__";
           export default {
             async fetch(): Promise<Response> {
-              return Response.json({ ok: true, boot: "module-probe", module: "__MODULE_PATH__", exports: Object.keys(target) }, {
+              return Response.json({ ok: true, boot: "module-probe", module: "__MODULE_PATH__" }, {
                 headers: { "cache-control": "no-store" }
               });
             }
