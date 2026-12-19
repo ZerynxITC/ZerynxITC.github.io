@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { TRANSPORT_PROFILES, getTransportProfile } from "../src/transport-profiles.ts";
+import { TRANSPORT_PROFILES, getTransportProfile, getPrimaryTransportProfile } from "../src/transport-profiles.ts";
 import { buildTransportConfigs, buildTrojanConfigs } from "../src/config-generator.ts";
 
 test("generator exposes eight named transport profiles", () => {
@@ -56,4 +56,13 @@ test("stable profile raises throughput buffers without exceeding Worker frame ca
   assert.equal(stable.clientBufferHighWaterBytes, 2 * 1024 * 1024);
   assert.equal(stable.maxFrameBytes, 4 * 1024 * 1024);
   assert.ok(stable.maxFrameBytes <= 4 * 1024 * 1024);
+});
+
+test("primary profile is the single high-throughput option with the maximum bounded timeouts", () => {
+  const primary = getPrimaryTransportProfile();
+  assert.equal(primary.id, "stable");
+  assert.equal(primary.handshakeTimeoutMs, 30000);
+  assert.equal(primary.connectTimeoutMs, 15000);
+  assert.equal(primary.clientBufferHighWaterBytes, 2 * 1024 * 1024);
+  assert.equal(primary.maxFrameBytes, 4 * 1024 * 1024);
 });
