@@ -343,6 +343,30 @@ jobs:
           printf '%s' "$WORKER_ADMIN_API_TOKEN" | npx wrangler secret put ADMIN_API_TOKEN --config wrangler.toml
           printf '%s' "$WORKER_USAGE_INGEST_TOKEN" | npx wrangler secret put USAGE_INGEST_TOKEN --config wrangler.toml
 
+      - name: Verify core Worker after binding secrets
+        shell: bash
+        run: |
+          set -euo pipefail
+          BASE="https://zerynx-config-engine-v5.$CF_WORKERS_SUBDOMAIN.workers.dev"
+          sleep 5
+          for path in "/__boot" "/api/v1/health"; do
+            status="000"
+            body=""
+            for attempt in 1 2 3 4 5 6 7 8; do
+              body_file=$(mktemp)
+              status=$(curl -sS --max-time 12 -o "$body_file" -w '%{http_code}' "$BASE$path" || true)
+              body=$(cat "$body_file" 2>/dev/null || true)
+              rm -f "$body_file"
+              echo "Post-secret $path attempt $attempt => HTTP $status; response: ${body:0:1000}"
+              if [ "$status" = "200" ] && ! printf '%s' "$body" | grep -Eiq 'error code: *1101|worker threw exception'; then break; fi
+              [ "$attempt" -eq 8 ] || sleep 2
+            done
+            if [ "$status" != "200" ] || printf '%s' "$body" | grep -Eiq 'error code: *1101|worker threw exception'; then
+              echo "::error::Core Worker failed after secrets were bound, before edge deployment."
+              exit 1
+            fi
+          done
+
       - name: Deploy three additional free Cloudflare edge Workers
         id: deploy-backups
         working-directory: engine
