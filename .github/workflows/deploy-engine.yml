@@ -249,6 +249,12 @@ jobs:
           WORKER_BASE_URL: ${{ env.WORKER_BASE_URL }}
         run: node scripts/smoke-trojan.mjs
 
+      - name: Report YouTube, Instagram and Telegram TCP reachability
+        working-directory: engine
+        env:
+          WORKER_BASE_URL: ${{ env.WORKER_BASE_URL }}
+        run: node scripts/smoke-sites.mjs
+
       - name: Verify all three backup gateways and their TCP data paths
         working-directory: engine
         shell: bash
