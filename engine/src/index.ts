@@ -40,9 +40,16 @@ export function resolveVipTypeFromDigest(digest: string): "unlimited" | "expiry_
 }
 export function extractClientUuidFromStoredProfiles(rows: Array<{ protocol?: unknown; config_uri?: unknown }>): string {
   for (const row of rows) {
-    const uri = typeof row.config_uri === "string" ? row.config_uri : "";
-    const match = uri.match(/(?:vless|trojan):\/\/([0-9a-f-]{36})@/i);
-    if (match) return match[1];
+    const protocol = String(row.protocol || "").toLowerCase();
+    if (!protocol.startsWith("vless") && !protocol.startsWith("trojan")) continue;
+    try {
+      const parsed = new URL(String(row.config_uri || ""));
+      if (parsed.protocol !== "vless:" && parsed.protocol !== "trojan:") continue;
+      const credential = decodeURIComponent(parsed.username).toLowerCase();
+      if (/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(credential)) return credential;
+    } catch {
+      // A malformed legacy row must not prevent recovery from another protocol row.
+    }
   }
   return "";
 }
