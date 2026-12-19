@@ -53,7 +53,7 @@ test("public issuance lock permits a new request after the previous subscription
 });
 
 test("US and TR issuance preserve the legacy DE/GB country_code constraint",()=>{
-  const source=readFileSync(resolve(root,"src/index.ts"),"utf8");
+  const source=readFileSync(resolve(root,"src/app.ts"),"utf8");
   assert.match(source,/const countryCode=serverCode==="DE"\?"DE":"GB"/);
   const db=makeDb();
   for(const server of ["US","TR"]){
