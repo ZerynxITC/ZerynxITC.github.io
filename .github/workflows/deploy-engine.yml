@@ -177,7 +177,7 @@ jobs:
           NODE
 
       - name: Isolate application dependencies one module at a time
-        if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.modified, 'engine/src/') || contains(github.event.head_commit.added, 'engine/src/') || contains(github.event.head_commit.removed, 'engine/src/')
+        if: github.event_name == 'workflow_dispatch' || contains(join(github.event.head_commit.modified, ','), 'engine/src/') || contains(join(github.event.head_commit.added, ','), 'engine/src/') || contains(join(github.event.head_commit.removed, ','), 'engine/src/')
         working-directory: engine
         shell: bash
         run: |
@@ -265,7 +265,7 @@ jobs:
             exit 1
           fi
 
-      - name: Deploy a clean v3 Worker without deleting the previous version
+      - name: Deploy a clean v4 Worker without deleting the previous version
         run: |
           echo "Creating an isolated v3 Worker; the previous v2 Worker is retained as a fallback."
           echo "The new v3 Worker reuses the existing D1/KV resources; the previous Worker remains untouched."
