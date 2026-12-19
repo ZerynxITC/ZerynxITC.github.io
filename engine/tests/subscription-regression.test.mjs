@@ -36,7 +36,10 @@ test("new subscriptions expose one canonical URL for dashboard navigation and cl
   assert.match(dashboard, /API\+"\/api\/v1\/subscriptions\/"\+encodeURIComponent\(token\)/);
 });
 
-test("new subscriptions generate all eight tuning profiles", () => {
-  assert.match(worker, /const \{ TRANSPORT_PROFILES \} = await import\("\.\/transport-profiles"\)/);
-  assert.match(worker, /buildTransportConfigs\(clientUuid, hosts\[0\], TRANSPORT_PROFILES, 443, route\)/);
+test("new subscriptions generate 16 multi-protocol profiles across Worker and DNS pools", () => {
+  assert.match(worker, /const \{ TRANSPORT_PROFILES \} = await import\("\.\/transport-profiles"\)/);\n  assert.match(worker, /const \{ resolveWorkerIPv4s \} = await import\("\.\/dns-resolver"\)/);\n  assert.match(worker, /protocols:\["VLESS","Trojan"\]/);
+  assert.match(worker, /buildTransportConfigs\(clientUuid, endpoint\.host, \[profile\], 443, route, index, endpoint\.address\)/);
+  assert.match(worker, /buildTrojanConfigs\(clientUuid, endpoint\.host, \[profile\], 443, route, index \+ 4, endpoint\.address\)/);
+  assert.match(worker, /selectProfileEndpoint\(targets, index \+ TRANSPORT_PROFILES\.length, 1\)/);
+  assert.match(worker, /const routeTargets = String\(route \|\| ""\)\.toLowerCase\(\) === "de" \? hosts\.slice\(0, 1\) : hosts\.slice\(0, 4\)/);
 });
