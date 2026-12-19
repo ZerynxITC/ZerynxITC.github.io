@@ -255,7 +255,7 @@ jobs:
             fi
           done
 
-      - name: Test full core application module under a fresh Worker identity
+      - name: Test full core application module and isolate secret bindings
         working-directory: engine
         shell: bash
         run: |
@@ -263,21 +263,26 @@ jobs:
           APP_PROBE_NAME="zerynx-config-engine-app-probe-${GITHUB_RUN_ID}"
           sed -e "s/name = \"zerynx-config-engine-v6\"/name = \"$APP_PROBE_NAME\"/" -e '/^\[triggers\]/,+1d' wrangler.toml > wrangler.app-probe.toml
           npx wrangler deploy --config wrangler.app-probe.toml
-          printf '%s' "$WORKER_ADMIN_API_TOKEN" | npx wrangler secret put ADMIN_API_TOKEN --config wrangler.app-probe.toml
-          printf '%s' "$WORKER_USAGE_INGEST_TOKEN" | npx wrangler secret put USAGE_INGEST_TOKEN --config wrangler.app-probe.toml
           route_body=$(curl -sS --fail-with-body -X POST "https://api.cloudflare.com/client/v4/accounts/$CF_ACCOUNT_ID/workers/scripts/$APP_PROBE_NAME/subdomain" -H "Authorization: Bearer $CF_API_TOKEN" -H "Content-Type: application/json" --data '{"enabled":true}')
-          echo "App probe route: $route_body"
           printf '%s' "$route_body" | jq -e '.success == true and .result.enabled == true' >/dev/null
-          sleep 5
-          body_file=$(mktemp)
-          status=$(curl -sS --max-time 15 -o "$body_file" -w '%{http_code}' "https://$APP_PROBE_NAME.$CF_WORKERS_SUBDOMAIN.workers.dev/__boot" || true)
-          body=$(cat "$body_file" 2>/dev/null || true)
-          rm -f "$body_file"
-          echo "Fresh full-core application probe => HTTP $status; response: ${body:0:3000}"
-          if [ "$status" != "200" ] || ! printf '%s' "$body" | grep -q '"boot":"entrypoint"'; then
-            echo "::error::Full core application module failed under a fresh Worker identity"
-            exit 1
-          fi
+          probe_app() {
+            local status body_file body
+            sleep 5
+            body_file=$(mktemp)
+            status=$(curl -sS --max-time 15 -o "$body_file" -w '%{http_code}' "https://$APP_PROBE_NAME.$CF_WORKERS_SUBDOMAIN.workers.dev/__boot" || true)
+            body=$(cat "$body_file" 2>/dev/null || true)
+            rm -f "$body_file"
+            echo "App probe => HTTP $status; response: ${body:0:1200}"
+            [ "$status" = "200" ] && printf '%s' "$body" | grep -q '"boot":"entrypoint"'
+          }
+          echo "Checking application before secrets"
+          probe_app
+          echo "Binding ADMIN_API_TOKEN only"
+          printf '%s' "$WORKER_ADMIN_API_TOKEN" | npx wrangler secret put ADMIN_API_TOKEN --config wrangler.app-probe.toml
+          probe_app
+          echo "Binding USAGE_INGEST_TOKEN"
+          printf '%s' "$WORKER_USAGE_INGEST_TOKEN" | npx wrangler secret put USAGE_INGEST_TOKEN --config wrangler.app-probe.toml
+          probe_app
 
       - name: Deploy a clean v5 Worker without deleting the previous version
         run: |
