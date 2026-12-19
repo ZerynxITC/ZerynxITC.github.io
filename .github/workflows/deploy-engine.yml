@@ -137,6 +137,7 @@ jobs:
           npx wrangler d1 migrations apply DB --remote --config wrangler.toml
 
       - name: Isolate Cloudflare runtime and D1/KV bindings before engine release
+        if: false # Superseded by the full application probe; this standalone D1/KV probe is unstable on workers.dev.
         working-directory: engine
         shell: bash
         run: |
