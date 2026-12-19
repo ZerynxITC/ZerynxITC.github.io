@@ -25,14 +25,7 @@ export default {
         return reply({ ok: false, status: "database_query_failed", detail: error instanceof Error ? error.message : String(error) }, 503);
       }
     }
-    try {
-      const app = await import("./app");
-      return await app.default.fetch(request, env as never, _ctx);
-    } catch (error) {
-      const detail = error instanceof Error ? error.stack || error.message : String(error);
-      console.error("ZERYNX_APPLICATION_MODULE_LOAD_FAILURE", detail);
-      return reply({ ok: false, error: "ENGINE_MODULE_LOAD_FAILED", detail: String(detail).slice(0, 4000) }, 503);
-    }
+    return reply({ ok: false, error: "ENGINE_MODULE_QUARANTINED" }, 503);
   },
   async scheduled(_controller: ScheduledController, _env: Env, _ctx: ExecutionContext): Promise<void> {
     // The full engine scheduler is temporarily isolated until the application module is verified.
