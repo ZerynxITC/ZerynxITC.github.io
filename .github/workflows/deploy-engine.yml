@@ -249,7 +249,7 @@ jobs:
         run: |
           set -euo pipefail
           APP_PROBE_NAME="zerynx-config-engine-app-probe-${GITHUB_RUN_ID}"
-          sed -e "s/name = \"zerynx-config-engine-v4\"/name = \"$APP_PROBE_NAME\"/" -e 's#main = "src/app-import-probe.ts"#main = "src/app-core-probe.ts"#' -e '/^\[triggers\]/,+1d' wrangler.toml > wrangler.app-probe.toml
+          sed -e "s/name = \"zerynx-config-engine-v4\"/name = \"$APP_PROBE_NAME\"/" -e 's#main = "src/app-import-probe.ts"#main = "src/app-import-probe.ts"#' -e '/^\[triggers\]/,+1d' wrangler.toml > wrangler.app-probe.toml
           npx wrangler deploy --config wrangler.app-probe.toml
           route_body=$(curl -sS --fail-with-body -X POST "https://api.cloudflare.com/client/v4/accounts/$CF_ACCOUNT_ID/workers/scripts/$APP_PROBE_NAME/subdomain" -H "Authorization: Bearer $CF_API_TOKEN" -H "Content-Type: application/json" --data '{"enabled":true}')
           echo "App probe route: $route_body"
