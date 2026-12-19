@@ -247,9 +247,13 @@ jobs:
           const headers = { 'cache-control': 'no-store', 'user-agent': 'ZERYNX-Deployment-Smoke/2.0' };
           const bootResponse = await fetch(base + '/__boot', { headers, signal: AbortSignal.timeout(10000) });
           const bootBody = await bootResponse.text();
+          console.log('BOOT PROBE:', bootResponse.status, bootBody);
           assert.ok(bootResponse.ok && bootBody.includes('"boot":"entrypoint"'), 'Worker boot failed: ' + bootBody.slice(0, 400));
           const healthResponse = await fetch(base + '/api/v1/health', { headers, signal: AbortSignal.timeout(15000) });
-          const health = await healthResponse.json();
+          const healthBody = await healthResponse.text();
+          console.log('APPLICATION HEALTH PROBE:', healthResponse.status, healthBody.slice(0, 5000));
+          let health;
+          try { health = JSON.parse(healthBody); } catch { throw new Error('Worker health returned non-JSON: ' + healthBody.slice(0, 1000)); }
           assert.ok(healthResponse.ok && health.ok === true, 'Worker health failed: ' + JSON.stringify(health));
           assert.equal(health.status, 'ready');
           const capacityResponse = await fetch(base + '/api/v1/capacity', { headers, signal: AbortSignal.timeout(15000) });
