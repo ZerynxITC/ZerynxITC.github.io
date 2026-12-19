@@ -468,7 +468,7 @@ jobs:
             }
             await writeFile("wrangler." + worker + ".toml", config, { mode: 0o600 });
             console.log("Generated full engine config for", worker);
-            NODE
+          NODE
             npx wrangler deploy --config "wrangler.$worker.toml"
             printf '%s' "$WORKER_INTERNAL_TOKENS_JSON" | npx wrangler secret put INTERNAL_TOKENS_JSON --config "wrangler.$worker.toml"
           done
@@ -526,7 +526,7 @@ jobs:
               if (probe.status !== 426) throw new Error("Engine protocol route failed: " + expectedHost + protocolPath + " HTTP " + probe.status);
             }
             console.log(JSON.stringify({ engine: expectedHost, boot: "ok", d1: "ready", kv: "bound", vless: "ready", trojan: "ready" }));
-            NODE
+          NODE
           done
 
       - name: Verify Worker health and capacity
