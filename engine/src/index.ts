@@ -207,10 +207,9 @@ let radarRefreshPromise: Promise<void> | null = null;
 async function ensureRadarFresh(env: Env): Promise<void> {
   if (Date.now() < radarFreshUntil) return;
   if (!radarRefreshPromise) {
-    radarRefreshPromise = probeNodes(env).finally(() => {
-      radarFreshUntil = Date.now() + RADAR_CACHE_MS;
-      radarRefreshPromise = null;
-    });
+    radarRefreshPromise = probeNodes(env)
+      .then(() => { radarFreshUntil = Date.now() + RADAR_CACHE_MS; })
+      .finally(() => { radarRefreshPromise = null; });
   }
   await radarRefreshPromise;
 }
@@ -465,12 +464,12 @@ async function getEdgeWorkerHosts(request: Request, env: Env): Promise<string[]>
   // Refresh node health before selecting hosts. A background-only refresh here
   // caused stale node rows to be ignored and silently collapsed every profile
   // onto the core Worker host.
+  let radarReady = true;
   if (env.DB) {
     try {
       await ensureRadarFresh(env);
     } catch (error) {
-      // A failed radar refresh must not abort subscription issuance/status.
-      // The selector below will safely fall back to the request's own Worker.
+      radarReady = false;
       console.error("ZERYNX_EDGE_RADAR_REFRESH_FAILURE", error instanceof Error ? error.message : "unknown");
     }
   }
@@ -480,6 +479,7 @@ async function getEdgeWorkerHosts(request: Request, env: Env): Promise<string[]>
     /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)*\.workers\.dev$/.test(host)
   );
   if (!hosts.length) return [];
+  if (!radarReady) return hosts.includes(requestHost) ? [requestHost] : [];
   if (!env.DB) return hosts.includes(requestHost) ? [requestHost] : [hosts[0]];
 
   try {
