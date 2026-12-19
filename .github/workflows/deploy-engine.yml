@@ -287,11 +287,11 @@ jobs:
         run: |
           set +e
           rm -f /tmp/zerynx-worker-tail.log
-          timeout 25s npx wrangler tail zerynx-config-engine-v3 --format json --sampling-rate 1.0 > /tmp/zerynx-worker-tail.log 2>&1 &
+          timeout 25s npx wrangler tail zerynx-config-engine-app-probe --format json --sampling-rate 0.99 > /tmp/zerynx-worker-tail.log 2>&1 &
           TAIL_PID=$!
           sleep 5
-          echo "Triggering a clean diagnostic request against the deployed Worker."
-          curl -sS --max-time 12 -D /tmp/zerynx-probe-headers.txt -o /tmp/zerynx-probe-body.txt "${WORKER_BASE_URL:-https://zerynx-config-engine-v3.${CF_WORKERS_SUBDOMAIN}.workers.dev}/__boot" || true
+          echo "Triggering a clean diagnostic request against the isolated application module."
+          curl -sS --max-time 12 -D /tmp/zerynx-probe-headers.txt -o /tmp/zerynx-probe-body.txt "https://zerynx-config-engine-app-probe.${CF_WORKERS_SUBDOMAIN}.workers.dev/__boot" || true
           sleep 5
           kill "$TAIL_PID" 2>/dev/null || true
           wait "$TAIL_PID" 2>/dev/null || true
