@@ -39,13 +39,13 @@ test("shared edge routes are probed through distinct configured worker gateways"
   assert.ok(!source.includes("existingOrigin !== canonicalOrigin"));
 });
 
-test("subscription feed chooses exactly one lowest-latency fresh healthy gateway", () => {
-  assert.ok(source.includes("async function getEdgeWorkerHosts(request: Request, env: Env): Promise<string[]>"));
+test("subscription feed prefers the selected country gateway when it is freshly healthy", () => {
+  assert.ok(source.includes("async function getEdgeWorkerHosts(request: Request, env: Env, preferredRoute = ""): Promise<string[]>"));
   assert.ok(source.includes('row.status === "online"'));
   assert.ok(source.includes("Date.now() - checkedAt <= 120_000"));
-  assert.ok(source.includes("await getEdgeWorkerHosts(request, env)") || source.includes("await getEdgeWorkerHosts(request,env)"));
+  assert.ok(source.includes("await getEdgeWorkerHosts(request, env, serverCode)"));
   assert.match(source, /candidates.sort\(\(a, b\) => a.latency - b.latency/);
-  assert.match(source, /return \[candidates\[0\]\.host\]/);
+  assert.match(source, /return \[selected\.host\]/);
   assert.match(source, /buildTransportConfigs\(clientUuid, hosts\[0\], TRANSPORT_PROFILES, 443, route\)/);
   assert.match(source, /preferred_route: preferredRoute \|\| null/);
 });
