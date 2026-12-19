@@ -20,7 +20,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: zerynx-config-engine-production-v13
+  group: zerynx-config-engine-production-v14
   cancel-in-progress: false
 
 jobs:
@@ -136,10 +136,10 @@ jobs:
           export CLOUDFLARE_ACCOUNT_ID="$CF_ACCOUNT_ID"
           npx wrangler d1 migrations apply DB --remote --config wrangler.toml
 
-      - name: Preserve the existing Worker; repair in place only
+      - name: Deploy a clean v3 Worker without deleting the previous version
         run: |
-          echo "No Worker deletion or recreation is permitted in the normal deployment path."
-          echo "The existing zerynx-config-engine-v2 script and its D1/KV bindings are retained."
+          echo "Creating an isolated v3 Worker; the previous v2 Worker is retained as a fallback."
+          echo "The new v3 Worker reuses the existing D1/KV resources; the previous Worker remains untouched."
 
       - name: Deploy Config Engine Worker in place with bounded retries
         id: deploy-main
@@ -152,7 +152,7 @@ jobs:
           echo "Wrangler entrypoint: $(grep '^main' wrangler.toml)"
           deployed=0
           for attempt in 1 2 3; do
-            echo "In-place Worker repair/deploy attempt $attempt/3"
+            echo "Fresh v3 Worker deployment attempt $attempt/3"
             if npx wrangler deploy --config wrangler.toml; then
               deployed=1
               break
@@ -164,7 +164,7 @@ jobs:
             fi
           done
           if [ "$deployed" -ne 1 ]; then
-            echo "::error::In-place repair failed after three attempts. Existing Worker was NOT deleted or recreated."
+            echo "::error::Fresh v3 deployment failed after three attempts. The previous Worker remains available."
             exit 1
           fi
 
@@ -199,7 +199,7 @@ jobs:
 
           [[services]]
           binding = "CORE"
-          service = "zerynx-config-engine-v2"
+          service = "zerynx-config-engine-v3"
           EOF
             npx wrangler deploy --config "wrangler.$worker.toml"
           done
@@ -207,7 +207,7 @@ jobs:
       - name: Enable workers.dev routes for all four gateways
         run: |
           node --input-type=module <<'NODE'
-          const workers = ['zerynx-config-engine-v2', 'zerynx-config-edge-2', 'zerynx-config-edge-3', 'zerynx-config-edge-4'];
+          const workers = ['zerynx-config-engine-v3', 'zerynx-config-edge-2', 'zerynx-config-edge-3', 'zerynx-config-edge-4'];
           for (const worker of workers) {
             const response = await fetch('https://api.cloudflare.com/client/v4/accounts/' + process.env.CF_ACCOUNT_ID + '/workers/scripts/' + worker + '/subdomain', {
               method: 'POST',
@@ -219,7 +219,7 @@ jobs:
             if (!response.ok || !payload.success || payload.result?.enabled !== true) throw new Error('Could not enable workers.dev route for ' + worker);
           }
           NODE
-          echo "WORKER_BASE_URL=https://zerynx-config-engine-v2.${CF_WORKERS_SUBDOMAIN}.workers.dev" >> "$GITHUB_ENV"
+          echo "WORKER_BASE_URL=https://zerynx-config-engine-v3.${CF_WORKERS_SUBDOMAIN}.workers.dev" >> "$GITHUB_ENV"
           echo "EDGE_WORKER_BASE_URLS=https://zerynx-config-edge-2.${CF_WORKERS_SUBDOMAIN}.workers.dev,https://zerynx-config-edge-3.${CF_WORKERS_SUBDOMAIN}.workers.dev,https://zerynx-config-edge-4.${CF_WORKERS_SUBDOMAIN}.workers.dev" >> "$GITHUB_ENV"
 
       - name: Verify Worker health and capacity
@@ -252,11 +252,11 @@ jobs:
         run: |
           set +e
           rm -f /tmp/zerynx-worker-tail.log
-          timeout 25s npx wrangler tail zerynx-config-engine-v2 --format json --sampling-rate 0.1 > /tmp/zerynx-worker-tail.log 2>&1 &
+          timeout 25s npx wrangler tail zerynx-config-engine-v3 --format json --sampling-rate 0.1 > /tmp/zerynx-worker-tail.log 2>&1 &
           TAIL_PID=$!
           sleep 5
           echo "Triggering a clean diagnostic request against the deployed Worker."
-          curl -sS --max-time 12 -D /tmp/zerynx-probe-headers.txt -o /tmp/zerynx-probe-body.txt "${WORKER_BASE_URL:-https://zerynx-config-engine-v2.${CF_WORKERS_SUBDOMAIN}.workers.dev}/__boot" || true
+          curl -sS --max-time 12 -D /tmp/zerynx-probe-headers.txt -o /tmp/zerynx-probe-body.txt "${WORKER_BASE_URL:-https://zerynx-config-engine-v3.${CF_WORKERS_SUBDOMAIN}.workers.dev}/__boot" || true
           sleep 5
           kill "$TAIL_PID" 2>/dev/null || true
           wait "$TAIL_PID" 2>/dev/null || true
