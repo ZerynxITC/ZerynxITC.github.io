@@ -20,4 +20,6 @@ test("edge host selection waits for a fresh radar health result", () => {
   assert.match(worker, /const EDGE_NODE_INDEX[^\n]*TR: 3/);
   assert.match(worker, /await ensureRadarFresh\(env\);[\s\S]*?const routeFresh=/);
   assert.doesNotMatch(worker, /edgeHosts\[routeIndex\] \|\| edgeHosts\[0\]/);
+  assert.match(worker, /probeNodes\(env\)[\s\S]*?\.then\(\(\) => \{ radarFreshUntil = Date\.now\(\) \+ RADAR_CACHE_MS; \}\)/);
+  assert.match(worker, /if \(!radarReady\) return hosts\.includes\(requestHost\) \? \[requestHost\] : \[\];/);
 });
