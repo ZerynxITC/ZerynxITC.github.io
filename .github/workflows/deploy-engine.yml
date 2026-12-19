@@ -199,6 +199,22 @@ jobs:
           if (!response.ok) throw new Error('Engine static module graph failed: ' + body.slice(0, 3000));
           NODE
 
+      - name: Isolate application dependencies one module at a time
+        working-directory: engine
+        shell: bash
+        run: |
+          set -euo pipefail
+          sed -e 's/name = "zerynx-config-engine-v3"/name = "zerynx-config-engine-app-probe"/' -e 's#main = "src/index.ts"#main = "src/module-graph-probe.ts"#' -e '/^\[triggers\]/,+1d' wrangler.toml > wrangler.app-probe.toml
+          npx wrangler deploy --config wrangler.app-probe.toml
+          node --input-type=module <<'NODE'
+          const url = 'https://zerynx-config-engine-app-probe.' + process.env.CF_WORKERS_SUBDOMAIN + '.workers.dev/';
+          await new Promise(resolve => setTimeout(resolve, 5000));
+          const response = await fetch(url, { signal: AbortSignal.timeout(15000), headers: { 'cache-control': 'no-store' } });
+          const body = await response.text();
+          console.log('Application dependency isolation:', response.status, body.slice(0, 3000));
+          if (!response.ok || !body.includes('"boot":"module-graph"')) throw new Error('An application dependency failed to load: ' + body.slice(0, 3000));
+          NODE
+
       - name: Isolate full application module from the minimal Worker shell
         working-directory: engine
         shell: bash
