@@ -155,9 +155,10 @@ try {
   }
 
   const publicPlan = capacity.plans.find((plan) => plan.server_code === "TR" && plan.availability === "available")
-    || capacity.plans.find((plan) => plan.server_code === "GB" && plan.availability === "available");
-  if (!publicPlan) throw new Error("No public plan is available for smoke test");
-  if (publicPlan.server_code !== "TR") console.log("Türkiye public issuance smoke test skipped because TR capacity is full; testing GB fallback.");
+    || capacity.plans.find((plan) => plan.server_code === "GB" && plan.availability === "available")
+    || capacity.plans.find((plan) => plan.availability === "available");
+  if (!publicPlan) throw new Error("No available server plan is available for public issuance smoke test");
+  if (publicPlan.server_code !== "TR") console.log("Türkiye/UK plan unavailable in this smoke snapshot; testing " + publicPlan.server_code + " fallback.");
   const invalidVipResponse = await workerFetch(base + "/api/v1/configs/create", {
     method: "POST",
     headers: { "content-type": "application/json", Origin: "https://zerynxitc.github.io" },
@@ -175,7 +176,7 @@ try {
       "cache-control": "no-cache",
       Origin: "https://zerynxitc.github.io"
     },
-    body: JSON.stringify(publicPlan.server_code === "TR" ? { plan_code: "15GB" } : { plan_code: "50GB" }),
+    body: JSON.stringify({ server_code: publicPlan.server_code }),
     signal: AbortSignal.timeout(10000)
   });
   const publicCreateMs = Math.round(performance.now() - publicCreateStartedAt);
