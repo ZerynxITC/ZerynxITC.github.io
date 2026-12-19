@@ -54,13 +54,14 @@ try {
     headers: {
       Origin: "https://zerynxitc.github.io",
       "Access-Control-Request-Method": "POST",
-      "Access-Control-Request-Headers": "content-type"
+      "Access-Control-Request-Headers": "content-type,x-zerynx-subscription-mode"
     }
   });
   assert.equal(preflight.status, 204);
   assert.equal(preflight.headers.get("access-control-allow-origin"), "https://zerynxitc.github.io");
   assert.ok((preflight.headers.get("access-control-allow-methods") || "").includes("POST"));
   assert.ok((preflight.headers.get("access-control-allow-headers") || "").toLowerCase().includes("content-type"));
+  assert.ok((preflight.headers.get("access-control-allow-headers") || "").toLowerCase().includes("x-zerynx-subscription-mode"));
 
   if (adminToken) {
   const requestBody = JSON.stringify({ server_code: availablePlan.server_code });
@@ -96,10 +97,12 @@ try {
   assert.equal(created.ok, true);
   assert.equal(created.subscription.quota_bytes, expectedQuota);
   assert.equal(created.subscription.validity_days, 7);
-  assert.ok(created.subscription_url.startsWith("https://zerynxitc.github.io/subscription.html?token="));
+  assert.ok(created.subscription_url.startsWith(base + "/api/v1/subscriptions/"));
+  assert.equal(created.subscription_feed_url, created.subscription_url, "dashboard and client must share one canonical URL");
+  assert.ok(created.dashboard_url.startsWith("https://zerynxitc.github.io/subscription.html?token="));
   assert.ok(created.config_uri.startsWith("vless://"));
-  assert.equal(created.config_count, 1);
-  assert.ok(created.subscription_feed_url.endsWith("/feed"));
+  assert.equal(created.config_count, 8);
+  assert.ok(!created.subscription_feed_url.endsWith("/feed"));
   assert.ok(created.token);
   assert.equal(new URL(created.config_uri).port, "443", "VLESS URI must target TLS port 443");
 
@@ -117,15 +120,15 @@ try {
   assert.match(initialUserinfo, /download=0/);
   assert.ok(initialUserinfo.includes("total=" + expectedQuota), "subscription feed total must match the selected plan quota");
   const feedText = Buffer.from(await feedResponse.text(), "base64").toString("utf8").trim().split(/\r?\n/);
-  assert.equal(feedText.length, 1, "client subscription must contain one optimized profile");
+  assert.equal(feedText.length, 8, "client subscription must contain all eight validated tuning profiles");
   const edgeHosts = (wrangler.match(/EDGE_WORKER_HOSTS\s*=\s*"([^"]+)"/)?.[1] || "").split(",").filter(Boolean);
   assert.ok(edgeHosts.length >= 4, "four production route gateways must remain configured for latency selection");
   assert.ok(edgeHosts.includes(new URL(feedText[0]).hostname), "the selected profile must use one configured production gateway");
 
   assert.ok(feedText.every(uri => uri.startsWith("vless://") || uri.startsWith("trojan://")), "every feed line must be VLESS or Trojan");
   assert.ok(feedText[0].startsWith("vless://"), "the selected primary profile must be VLESS");
-  assert.equal(new URL(feedText[0]).searchParams.get("path"), "/api/v1/connect/" + availablePlan.server_code.toLowerCase() + "-stable");
-  assert.equal(new Set(feedText).size, 1, "the feed must contain exactly one selected profile");
+  assert.equal(new URL(feedText[0]).searchParams.get("path"), "/api/v1/connect/" + availablePlan.server_code.toLowerCase() + "-balanced");
+  assert.equal(new Set(feedText).size, 8, "the feed must contain eight unique profile URIs");
   // Existing subscription links must receive the latest generated profiles.
   const legacyTrojanId = randomUUID();
   await d1("INSERT INTO config_profiles (id,subscription_id,protocol,display_name,config_uri,enabled) VALUES (?,?,?,?,?,1)", [legacyTrojanId, subscriptionId, "trojan-ws-tls", "Legacy Trojan", "trojan://legacy-profile-marker"]);
