@@ -3,12 +3,22 @@ name: ZERYNX Config Engine — Provision & Deploy
 on:
   # Production deployment is deliberately manual. Pushes to main run CI only.
   workflow_dispatch:
+    inputs:
+      bootstrap_resources:
+        description: "Create missing D1/KV resources in the selected Cloudflare account"
+        required: true
+        default: false
+        type: boolean
+      workers_subdomain:
+        description: "Target account workers.dev subdomain (leave empty to read it from Cloudflare)"
+        required: false
+        type: string
 
 permissions:
   contents: read
 
 concurrency:
-  group: zerynx-config-engine-production-v12
+  group: zerynx-config-engine-production-v13
   cancel-in-progress: true
 
 jobs:
@@ -18,7 +28,7 @@ jobs:
     env:
       CF_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
       CF_ACCOUNT_ID_INPUT: ${{ vars.CF_ACCOUNT_ID || secrets.CF_ACCOUNT_ID }}
-      CF_ALLOW_RESOURCE_CREATE: "false"
+      CF_ALLOW_RESOURCE_CREATE: ${{ inputs.bootstrap_resources }}\n      CF_WORKERS_SUBDOMAIN_INPUT: ${{ inputs.workers_subdomain }}
       WORKER_ADMIN_API_TOKEN: ${{ secrets.WORKER_ADMIN_API_TOKEN }}
       WORKER_USAGE_INGEST_TOKEN: ${{ secrets.WORKER_USAGE_INGEST_TOKEN }}
     steps:
@@ -87,13 +97,14 @@ jobs:
             exit 1
           fi
           echo "CF_ACCOUNT_ID=$ACCOUNT_ID" >> "$GITHUB_ENV"
-          WORKERS_SUBDOMAIN_RESPONSE=$(curl -sS -H "Authorization: Bearer $CF_API_TOKEN" "https://api.cloudflare.com/client/v4/accounts/$ACCOUNT_ID/workers/subdomain")
-          WORKERS_SUBDOMAIN=$(printf '%s' "$WORKERS_SUBDOMAIN_RESPONSE" | jq -r 'if .success == true then .result.subdomain // empty else empty end')
+          WORKERS_SUBDOMAIN="$CF_WORKERS_SUBDOMAIN_INPUT"
+          if [ -z "$WORKERS_SUBDOMAIN" ]; then
+            WORKERS_SUBDOMAIN_RESPONSE=$(curl -sS -H "Authorization: Bearer $CF_API_TOKEN" "https://api.cloudflare.com/client/v4/accounts/$ACCOUNT_ID/workers/subdomain")
+            WORKERS_SUBDOMAIN=$(printf '%s' "$WORKERS_SUBDOMAIN_RESPONSE" | jq -r 'if .success == true then .result.subdomain // empty else empty end')
+          fi
           if [ -z "$WORKERS_SUBDOMAIN" ] || ! [[ "$WORKERS_SUBDOMAIN" =~ ^[a-zA-Z0-9-]+$ ]]; then
-            # This is the already-verified subdomain for the existing ZERYNX account.
-            # These are identifiers, not credentials; this avoids requiring Account Read.
-            WORKERS_SUBDOMAIN="zerynxitc-edge-20261217"
-            echo "Using the previously verified workers.dev subdomain for the existing account."
+            echo "::error::Could not determine the target account workers.dev subdomain. Grant Workers Scripts Read or provide the workers_subdomain workflow input."
+            exit 1
           fi
           echo "CF_WORKERS_SUBDOMAIN=$WORKERS_SUBDOMAIN" >> "$GITHUB_ENV"
           echo "Cloudflare account ID and workers.dev subdomain resolved: $WORKERS_SUBDOMAIN"
@@ -141,7 +152,7 @@ jobs:
             exit 1
           fi
 
-      - name: Deploy two additional free Cloudflare edge Workers
+      - name: Deploy three additional free Cloudflare edge Workers
         id: deploy-backups
         working-directory: engine
         shell: bash
@@ -149,7 +160,7 @@ jobs:
           set -euo pipefail
           export CLOUDFLARE_API_TOKEN="$CF_API_TOKEN"
           export CLOUDFLARE_ACCOUNT_ID="$CF_ACCOUNT_ID"
-          for worker in zerynx-config-edge-2 zerynx-config-edge-3; do
+          for worker in zerynx-config-edge-2 zerynx-config-edge-3 zerynx-config-edge-4; do
             echo "Deploying isolated lightweight edge gateway: $worker"
             cat > "wrangler.$worker.toml" <<EOF
           name = "$worker"
@@ -169,10 +180,10 @@ jobs:
             npx wrangler deploy --config "wrangler.$worker.toml"
           done
 
-      - name: Enable workers.dev routes for all three gateways
+      - name: Enable workers.dev routes for all four gateways
         run: |
           node --input-type=module <<'NODE'
-          const workers = ['zerynx-config-engine-v2', 'zerynx-config-edge-2', 'zerynx-config-edge-3'];
+          const workers = ['zerynx-config-engine-v2', 'zerynx-config-edge-2', 'zerynx-config-edge-3', 'zerynx-config-edge-4'];
           for (const worker of workers) {
             const response = await fetch('https://api.cloudflare.com/client/v4/accounts/' + process.env.CF_ACCOUNT_ID + '/workers/scripts/' + worker + '/subdomain', {
               method: 'POST',
@@ -185,7 +196,7 @@ jobs:
           }
           NODE
           echo "WORKER_BASE_URL=https://zerynx-config-engine-v2.${CF_WORKERS_SUBDOMAIN}.workers.dev" >> "$GITHUB_ENV"
-          echo "EDGE_WORKER_BASE_URLS=https://zerynx-config-edge-2.${CF_WORKERS_SUBDOMAIN}.workers.dev,https://zerynx-config-edge-3.${CF_WORKERS_SUBDOMAIN}.workers.dev" >> "$GITHUB_ENV"
+          echo "EDGE_WORKER_BASE_URLS=https://zerynx-config-edge-2.${CF_WORKERS_SUBDOMAIN}.workers.dev,https://zerynx-config-edge-3.${CF_WORKERS_SUBDOMAIN}.workers.dev,https://zerynx-config-edge-4.${CF_WORKERS_SUBDOMAIN}.workers.dev" >> "$GITHUB_ENV"
 
       - name: Verify Worker health and capacity
         run: |
@@ -225,7 +236,7 @@ jobs:
           WORKER_BASE_URL: ${{ env.WORKER_BASE_URL }}
         run: node scripts/smoke-trojan.mjs
 
-      - name: Verify both backup gateways and their TCP data paths
+      - name: Verify all three backup gateways and their TCP data paths
         working-directory: engine
         shell: bash
         run: |
