@@ -175,10 +175,14 @@ export async function connectWithRace<T extends OpenableSocket>(
       socket = connector(candidate, port);
       sockets.add(socket);
       await waitForSocket(socket, timeoutMs);
-      if (winner && winner !== socket) {
+      // Claim the winner inside the candidate task, not after Promise.any.
+      // Otherwise two sockets resolving in the same turn can both escape the
+      // race, and a late loser may remain open after the outer finally runs.
+      if (winner) {
         try { socket.close(); } catch {}
         throw new Error("TCP_DIAL_LOST_RACE");
       }
+      winner = socket;
       return socket;
     } catch (error) {
       try { socket?.close(); } catch {}
