@@ -118,11 +118,14 @@ jobs:
           USAGE_TOKEN="$(openssl rand -hex 32)"
           echo "::add-mask::$ADMIN_TOKEN"
           echo "::add-mask::$USAGE_TOKEN"
+          TOKEN_SET=$(node -e 'process.stdout.write(JSON.stringify({admin:process.env.ADMIN_TOKEN,usage:process.env.USAGE_TOKEN}))')
+          echo "::add-mask::$TOKEN_SET"
           {
             echo "WORKER_ADMIN_API_TOKEN=$ADMIN_TOKEN"
             echo "WORKER_USAGE_INGEST_TOKEN=$USAGE_TOKEN"
+            echo "WORKER_INTERNAL_TOKENS_JSON=$TOKEN_SET"
           } >> "$GITHUB_ENV"
-          unset ADMIN_TOKEN USAGE_TOKEN
+          unset ADMIN_TOKEN USAGE_TOKEN TOKEN_SET
           echo "Generated independent internal Worker secrets; values are not printed."
 
       - name: Provision fresh D1 and KV resources
@@ -165,11 +168,8 @@ jobs:
           }
           echo "Checking D1, KV and sockets module before secrets"
           probe_runtime
-          printf '%s' "$WORKER_ADMIN_API_TOKEN" | npx wrangler secret put ADMIN_API_TOKEN --config wrangler.probe.toml
-          echo "Checking after ADMIN_API_TOKEN"
-          probe_runtime
-          printf '%s' "$WORKER_USAGE_INGEST_TOKEN" | npx wrangler secret put USAGE_INGEST_TOKEN --config wrangler.probe.toml
-          echo "Checking after USAGE_INGEST_TOKEN"
+          printf '%s' "$WORKER_INTERNAL_TOKENS_JSON" | npx wrangler secret put INTERNAL_TOKENS_JSON --config wrangler.probe.toml
+          echo "Checking after combined internal auth secret"
           probe_runtime
 
       - name: Capture temporary runtime probe exception
@@ -239,11 +239,8 @@ jobs:
           }
           echo "Checking application before secrets"
           probe_app
-          echo "Binding ADMIN_API_TOKEN only"
-          printf '%s' "$WORKER_ADMIN_API_TOKEN" | npx wrangler secret put ADMIN_API_TOKEN --config wrangler.app-probe.toml
-          probe_app
-          echo "Binding USAGE_INGEST_TOKEN"
-          printf '%s' "$WORKER_USAGE_INGEST_TOKEN" | npx wrangler secret put USAGE_INGEST_TOKEN --config wrangler.app-probe.toml
+          echo "Binding one combined internal auth secret"
+          printf '%s' "$WORKER_INTERNAL_TOKENS_JSON" | npx wrangler secret put INTERNAL_TOKENS_JSON --config wrangler.app-probe.toml
           probe_app
 
       - name: Capture application probe exception
@@ -341,8 +338,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          printf '%s' "$WORKER_ADMIN_API_TOKEN" | npx wrangler secret put ADMIN_API_TOKEN --config wrangler.toml
-          printf '%s' "$WORKER_USAGE_INGEST_TOKEN" | npx wrangler secret put USAGE_INGEST_TOKEN --config wrangler.toml
+          printf '%s' "$WORKER_INTERNAL_TOKENS_JSON" | npx wrangler secret put INTERNAL_TOKENS_JSON --config wrangler.toml
 
       - name: Verify core Worker after binding secrets
         shell: bash
