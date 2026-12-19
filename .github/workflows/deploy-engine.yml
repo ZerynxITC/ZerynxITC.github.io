@@ -143,7 +143,7 @@ jobs:
           set -euo pipefail
           PROBE_NAME="zerynx-config-engine-probe-${GITHUB_RUN_ID}"
           export PROBE_NAME
-          sed -e "s/name = \"zerynx-config-engine-v5\"/name = \"$PROBE_NAME\"/" -e 's#main = "src/app.ts"#main = "src/boot-probe.ts"#' -e '/^\[triggers\]/,+1d' wrangler.toml > wrangler.probe.toml
+          sed -e "s/name = \"zerynx-config-engine-v6\"/name = \"$PROBE_NAME\"/" -e 's#main = "src/app.ts"#main = "src/boot-probe.ts"#' -e '/^\[triggers\]/,+1d' wrangler.toml > wrangler.probe.toml
           npx wrangler deploy --config wrangler.probe.toml
           node --input-type=module <<'NODE'
           const url = 'https://' + process.env.PROBE_NAME + '.' + process.env.CF_WORKERS_SUBDOMAIN + '.workers.dev';
@@ -170,7 +170,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          sed -e 's/name = "zerynx-config-engine-v5"/name = "zerynx-config-engine-sockets-probe"/' -e 's#main = "src/app.ts"#main = "src/sockets-probe.ts"#' -e '/^\[triggers\]/,+1d' wrangler.toml > wrangler.sockets-probe.toml
+          sed -e 's/name = "zerynx-config-engine-v6"/name = "zerynx-config-engine-sockets-probe"/' -e 's#main = "src/app.ts"#main = "src/sockets-probe.ts"#' -e '/^\[triggers\]/,+1d' wrangler.toml > wrangler.sockets-probe.toml
           npx wrangler deploy --config wrangler.sockets-probe.toml
           node --input-type=module <<'NODE'
           const route = await fetch('https://api.cloudflare.com/client/v4/accounts/' + process.env.CF_ACCOUNT_ID + '/workers/scripts/zerynx-config-engine-sockets-probe/subdomain', {
@@ -223,7 +223,7 @@ jobs:
             if [ "$safe_name" = "embedded-vpn-panel-worker-src-index" ]; then safe_name="panel"; fi
             worker_name="zerynx-config-engine-mod-$safe_name"
             config_file="wrangler.module-probe.$safe_name.toml"
-            sed -e "s/name = \"zerynx-config-engine-v5\"/name = \"$worker_name\"/" -e 's#main = "src/app.ts"#main = "src/module-isolation-probe.ts"#' -e '/^\[triggers\]/,+1d' wrangler.toml > "$config_file"
+            sed -e "s/name = \"zerynx-config-engine-v6\"/name = \"$worker_name\"/" -e 's#main = "src/app.ts"#main = "src/module-isolation-probe.ts"#' -e '/^\[triggers\]/,+1d' wrangler.toml > "$config_file"
             sed "s#__MODULE_PATH__#$module#g" src/module-isolation-probe.template.ts > src/module-isolation-probe.ts
             npx wrangler deploy --config "$config_file"
             route_body=$(curl -sS --fail-with-body -X POST "https://api.cloudflare.com/client/v4/accounts/$CF_ACCOUNT_ID/workers/scripts/$worker_name/subdomain" -H "Authorization: Bearer $CF_API_TOKEN" -H "Content-Type: application/json" --data '{"enabled":true}')
@@ -261,7 +261,7 @@ jobs:
         run: |
           set -euo pipefail
           APP_PROBE_NAME="zerynx-config-engine-app-probe-${GITHUB_RUN_ID}"
-          sed -e "s/name = \"zerynx-config-engine-v5\"/name = \"$APP_PROBE_NAME\"/" -e '/^\[triggers\]/,+1d' wrangler.toml > wrangler.app-probe.toml
+          sed -e "s/name = \"zerynx-config-engine-v6\"/name = \"$APP_PROBE_NAME\"/" -e '/^\[triggers\]/,+1d' wrangler.toml > wrangler.app-probe.toml
           npx wrangler deploy --config wrangler.app-probe.toml
           printf '%s' "$WORKER_ADMIN_API_TOKEN" | npx wrangler secret put ADMIN_API_TOKEN --config wrangler.app-probe.toml
           printf '%s' "$WORKER_USAGE_INGEST_TOKEN" | npx wrangler secret put USAGE_INGEST_TOKEN --config wrangler.app-probe.toml
@@ -315,7 +315,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          BASE="https://zerynx-config-engine-v5.$CF_WORKERS_SUBDOMAIN.workers.dev"
+          BASE="https://zerynx-config-engine-v6.$CF_WORKERS_SUBDOMAIN.workers.dev"
           sleep 5
           for path in "/__boot" "/api/v1/health"; do
             status="000"
@@ -347,7 +347,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          BASE="https://zerynx-config-engine-v5.$CF_WORKERS_SUBDOMAIN.workers.dev"
+          BASE="https://zerynx-config-engine-v6.$CF_WORKERS_SUBDOMAIN.workers.dev"
           sleep 5
           for path in "/__boot" "/api/v1/health"; do
             status="000"
@@ -390,7 +390,7 @@ jobs:
 
           [[services]]
           binding = "CORE"
-          service = "zerynx-config-engine-v5"
+          service = "zerynx-config-engine-v6"
           EOF
             npx wrangler deploy --config "wrangler.$worker.toml"
           done
@@ -398,7 +398,7 @@ jobs:
       - name: Enable workers.dev routes for all four gateways
         run: |
           node --input-type=module <<'NODE'
-          const workers = ['zerynx-config-engine-v5', 'zerynx-config-edge-2', 'zerynx-config-edge-3', 'zerynx-config-edge-4'];
+          const workers = ['zerynx-config-engine-v6', 'zerynx-config-edge-2', 'zerynx-config-edge-3', 'zerynx-config-edge-4'];
           for (const worker of workers) {
             const response = await fetch('https://api.cloudflare.com/client/v4/accounts/' + process.env.CF_ACCOUNT_ID + '/workers/scripts/' + worker + '/subdomain', {
               method: 'POST',
@@ -410,7 +410,7 @@ jobs:
             if (!response.ok || !payload.success || payload.result?.enabled !== true) throw new Error('Could not enable workers.dev route for ' + worker);
           }
           NODE
-          echo "WORKER_BASE_URL=https://zerynx-config-engine-v5.${CF_WORKERS_SUBDOMAIN}.workers.dev" >> "$GITHUB_ENV"
+          echo "WORKER_BASE_URL=https://zerynx-config-engine-v6.${CF_WORKERS_SUBDOMAIN}.workers.dev" >> "$GITHUB_ENV"
           echo "EDGE_WORKER_BASE_URLS=https://zerynx-config-edge-2.${CF_WORKERS_SUBDOMAIN}.workers.dev,https://zerynx-config-edge-3.${CF_WORKERS_SUBDOMAIN}.workers.dev,https://zerynx-config-edge-4.${CF_WORKERS_SUBDOMAIN}.workers.dev" >> "$GITHUB_ENV"
 
       - name: Verify Worker health and capacity
@@ -473,11 +473,11 @@ jobs:
         run: |
           set +e
           rm -f /tmp/zerynx-worker-tail.log
-          timeout 25s npx wrangler tail zerynx-config-engine-v5 --format json --sampling-rate 0.99 > /tmp/zerynx-worker-tail.log 2>&1 &
+          timeout 25s npx wrangler tail zerynx-config-engine-v6 --format json --sampling-rate 0.99 > /tmp/zerynx-worker-tail.log 2>&1 &
           TAIL_PID=$!
           sleep 5
           echo "Triggering a clean diagnostic request against the exact production Worker."
-          curl -sS --max-time 12 -D /tmp/zerynx-probe-headers.txt -o /tmp/zerynx-probe-body.txt "https://zerynx-config-engine-v5.${CF_WORKERS_SUBDOMAIN}.workers.dev/__boot" || true
+          curl -sS --max-time 12 -D /tmp/zerynx-probe-headers.txt -o /tmp/zerynx-probe-body.txt "https://zerynx-config-engine-v6.${CF_WORKERS_SUBDOMAIN}.workers.dev/__boot" || true
           sleep 5
           kill "$TAIL_PID" 2>/dev/null || true
           wait "$TAIL_PID" 2>/dev/null || true
