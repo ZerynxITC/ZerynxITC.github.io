@@ -1,0 +1,20 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+
+const worker = readFileSync(new URL("../src/index.ts", import.meta.url), "utf8");
+const dashboard = readFileSync(new URL("../../subscription.html", import.meta.url), "utf8");
+
+test("subscription status header is permitted by Worker CORS preflight", () => {
+  assert.match(worker, /Access-Control-Allow-Headers[^\n]*X-Zerynx-Subscription-Mode/);
+  assert.match(dashboard, /X-Zerynx-Subscription-Mode/);
+});
+
+test("subscription dashboard always publishes the canonical single subscription URL", () => {
+  assert.match(dashboard, /\$\("feed"\)\.textContent=API\+"\/api\/v1\/subscriptions\/"+encodeURIComponent\(token\);/);
+  assert.doesNotMatch(dashboard, /unified\?"":"\/feed"/);
+});
+
+test("edge host selection waits for a fresh radar health result", () => {
+  assert.match(worker, /async function getEdgeWorkerHosts[\s\S]*?await ensureRadarFresh\(env\)/);
+});
