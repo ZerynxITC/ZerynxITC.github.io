@@ -96,7 +96,7 @@ test("deployment bootstraps four gateway hosts only when explicitly selected", a
 
 test("1101 watchdog scans every Worker and uses a bounded, opt-in repair budget", async () => {
   const watchdog = await readFile(new URL("../../.github/workflows/worker-1101-watchdog.yml", import.meta.url), "utf8");
-  for (const worker of ["zerynx-config-engine-v2", "zerynx-config-edge-2", "zerynx-config-edge-3", "zerynx-config-edge-4"]) assert.ok(watchdog.includes(worker));
+  for (const worker of ["zerynx-config-engine-v3", "zerynx-config-edge-2", "zerynx-config-edge-3", "zerynx-config-edge-4"]) assert.ok(watchdog.includes(worker));
   assert.match(watchdog, /cron: "\*\/5 \* \* \* \*"/);
   assert.match(watchdog, /WORKER_1101_AUTOREPAIR_ENABLED/);
   assert.match(watchdog, /recent_count/);
