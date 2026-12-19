@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { CRITICAL_SERVICES, probeCriticalServices } from "../src/connectivity-diagnostics.ts";
 
-test("probes only the three fixed critical services over TCP 443", async () => {
+test("probes fixed video, social, messaging and search endpoints over TCP 443", async () => {
   const opened = [];
   const closed = [];
   const connector = (hostname, port) => {
@@ -12,8 +12,8 @@ test("probes only the three fixed critical services over TCP 443", async () => {
   const result = await probeCriticalServices(connector, 1500);
   assert.deepEqual(opened.map(item => item.hostname), [...CRITICAL_SERVICES]);
   assert.ok(opened.every(item => item.port === 443));
-  assert.equal(result.reachable, 3);
-  assert.equal(result.total, 3);
+  assert.equal(result.reachable, CRITICAL_SERVICES.length);
+  assert.equal(result.total, CRITICAL_SERVICES.length);
   assert.ok(result.results.every(item => item.ok && item.tcp_connect_ms >= 0));
   assert.deepEqual(closed, [...CRITICAL_SERVICES]);
 });
@@ -25,8 +25,8 @@ test("reports a failed destination without aborting other service probes", async
     return { opened: Promise.resolve(), close: () => undefined };
   };
   const result = await probeCriticalServices(connector, 1500);
-  assert.equal(result.reachable, 2);
-  assert.equal(result.total, 3);
+  assert.equal(result.reachable, CRITICAL_SERVICES.length - 1);
+  assert.equal(result.total, CRITICAL_SERVICES.length);
   assert.deepEqual(result.results.find(item => item.host === "api.telegram.org"), {
     host: "api.telegram.org",
     port: 443,
