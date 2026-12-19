@@ -8,7 +8,11 @@ export type SocketConnector<T extends OpenableSocket> = (hostname: string, port:
 type DnsAnswer = { type?: number; data?: string; TTL?: number; ttl?: number };
 type DnsResponse = { Status?: number; Answer?: DnsAnswer[] };
 
-const DNS_ENDPOINT = "https://cloudflare-dns.com/dns-query";
+const DNS_ENDPOINTS = [
+  "https://cloudflare-dns.com/dns-query",
+  "https://dns.google/resolve",
+  "https://dns.adguard-dns.com/resolve"
+] as const;
 const DNS_TIMEOUT_MS = 1800;
 const DNS_CACHE_MAX = 256;
 const DNS_CACHE_MIN_TTL_SECONDS = 5;
@@ -64,8 +68,8 @@ function normalizePublicAddress(value: string): string | null {
   return expanded;
 }
 
-async function queryDns(hostname: string, type: "A" | "AAAA", fetcher: typeof fetch): Promise<{ addresses: string[]; ttl: number }> {
-  const url = new URL(DNS_ENDPOINT);
+async function queryDns(hostname: string, type: "A" | "AAAA", fetcher: typeof fetch, endpoint: string): Promise<{ addresses: string[]; ttl: number }> {
+  const url = new URL(endpoint);
   url.searchParams.set("name", hostname);
   url.searchParams.set("type", type);
   const response = await fetcher(url.toString(), {
@@ -110,10 +114,12 @@ export async function resolvePublicAddresses(
   if (pending) return [...await pending];
 
   const task = (async () => {
-    const answers = await Promise.allSettled([
-      queryDns(host, "A", fetcher),
-      queryDns(host, "AAAA", fetcher)
-    ]);
+    const answers = await Promise.allSettled(
+      DNS_ENDPOINTS.flatMap((endpoint) => [
+        queryDns(host, "A", fetcher, endpoint),
+        queryDns(host, "AAAA", fetcher, endpoint)
+      ])
+    );
     const results = answers.filter((item): item is PromiseFulfilledResult<{ addresses: string[]; ttl: number }> => item.status === "fulfilled");
     const addresses = [...new Set(results.flatMap(item => item.value.addresses))].slice(0, 8);
     const ttl = addresses.length
