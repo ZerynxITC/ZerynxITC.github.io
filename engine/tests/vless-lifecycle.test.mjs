@@ -11,14 +11,15 @@ test("VLESS relay has bounded handshake timeout", () => {
   assert.match(source, /clearTimeout\(handshakeTimer\)/);
 });
 
-test("VLESS outbound TCP connect uses the shared bounded TCP race dialer", () => {
+test("VLESS outbound TCP connect uses one bounded native-resolver dial", () => {
   assert.match(source, /CONNECT_TIMEOUT_MS/);
-  assert.match(source, /connectWithRace/);
+  assert.match(source, /connectOnce/);
   assert.match(source, /timeoutMs:\s*connectTimeoutMs/);
-  assert.match(source, /maxCandidates:\s*2/);
+  assert.doesNotMatch(source, /maxCandidates/);
   assert.match(optimizer, /TCP_DIAL_TIMEOUT/);
   assert.match(optimizer, /Promise\.race\(/);
-  assert.match(optimizer, /TCP_CONNECT_ALL_CANDIDATES_FAILED/);
+  assert.match(optimizer, /TCP_DESTINATION_NOT_ALLOWED/);
+  assert.match(optimizer, /exactly one TCP socket/);
 });
 
 test("VLESS WebSocket frames are bounded before processing", () => {
