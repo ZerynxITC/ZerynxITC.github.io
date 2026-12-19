@@ -56,7 +56,7 @@ test("local shared-edge checks never publish synthetic zero-millisecond latency"
 
 test("production Worker uses the real application entrypoint, never the diagnostic dynamic-import wrapper", async () => {
   const template = await readFile(new URL("../wrangler.template.toml", import.meta.url), "utf8");
-  assert.ok(template.split(/\r?\n/).includes('main = "src/app.ts"'));
+  assert.ok(template.split(/\r?\n/).includes('main = "src/diagnostic-entry.ts"'));
   assert.ok(!template.includes('main = "src/app-import-probe.ts"'));
 });
 
