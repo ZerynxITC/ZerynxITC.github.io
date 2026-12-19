@@ -1,16 +1,23 @@
-// Diagnostic entrypoint: statically import the exact production application module.
-import application from "./app";
-
+// Diagnostic entrypoint: dynamically load the exact production application module
+// inside fetch so module-evaluation failures are returned as structured diagnostics.
 export default {
   async fetch(request: Request, env: unknown, ctx: ExecutionContext): Promise<Response> {
     try {
+      const loaded = await import("./app");
+      const application = loaded.default;
+      if (!application || typeof application.fetch !== "function") {
+        return Response.json({ ok: false, diagnostic: "APP_EXPORT_INVALID" }, {
+          status: 500,
+          headers: { "cache-control": "no-store" }
+        });
+      }
       return await application.fetch(request, env as never, ctx);
     } catch (error) {
       const value = error instanceof Error
         ? { name: error.name, message: error.message, stack: error.stack || "" }
         : { name: "UnknownError", message: String(error), stack: "" };
-      console.error("ZERYNX_APP_FETCH_FAILURE", JSON.stringify(value));
-      return Response.json({ ok: false, diagnostic: "APP_FETCH_FAILURE", ...value }, {
+      console.error("ZERYNX_APP_MODULE_LOAD_FAILURE", JSON.stringify(value));
+      return Response.json({ ok: false, diagnostic: "APP_MODULE_LOAD_FAILURE", ...value }, {
         status: 500,
         headers: { "cache-control": "no-store" }
       });
