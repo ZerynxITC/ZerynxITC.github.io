@@ -15,11 +15,13 @@ test("subscription dashboard always publishes the canonical single subscription 
   assert.doesNotMatch(dashboard, /unified\?"":"\/feed"/);
 });
 
-test("edge host selection waits for a fresh radar health result", () => {
+test("edge host selection waits for fresh health and chooses one lowest-latency route", () => {
   assert.match(worker, /async function getEdgeWorkerHosts[\s\S]*?await ensureRadarFresh\(env\)/);
   assert.match(worker, /const EDGE_NODE_INDEX[^\n]*TR: 3/);
-  assert.match(worker, /await ensureRadarFresh\(env\);[\s\S]*?const routeFresh=/);
-  assert.doesNotMatch(worker, /edgeHosts\[routeIndex\] \|\| edgeHosts\[0\]/);
-  assert.match(worker, /probeNodes\(env\)[\s\S]*?\.then\(\(\) => \{ radarFreshUntil = Date\.now\(\) \+ RADAR_CACHE_MS; \}\)/);
-  assert.match(worker, /if \(!radarReady\) return hosts\.includes\(requestHost\) \? \[requestHost\] : \[\];/);
+  assert.match(worker, /const checkedAt = Date\.parse\(String\(row\?\.last_check_at/);
+  assert.match(worker, /Date\.now\(\) - checkedAt <= 120_000/);
+  assert.match(worker, /candidates\.sort\(\(a, b\) => a\.latency - b\.latency/);
+  assert.match(worker, /return \[candidates\[0\]\.host\]/);
+  assert.match(worker, /if \(!radarReady \|\| !env\.DB\) return hosts\.includes\(requestHost\)/);
+  assert.doesNotMatch(worker, /selectProfileEndpoint\(hostTargets/);
 });
