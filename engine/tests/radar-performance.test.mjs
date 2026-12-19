@@ -98,6 +98,13 @@ test("deployment bootstraps four gateway hosts only when explicitly selected", a
   assert.ok(template.includes('EDGE_WORKER_HOSTS = "__EDGE_WORKER_HOSTS__"'));
   assert.match(workflow, /bootstrap_resources:/);
   assert.match(workflow, /EDGE_WORKER_BASE_URLS=.*zerynx-config-edge-4/);
+  assert.ok(provision.includes('"zerynx-config-engine-v7"'), "radar host list must target the v7 core");
+  assert.ok(!provision.includes('"zerynx-config-engine-v6"'), "radar host list must not retain the legacy v6 core");
+  const deployMainIndex = workflow.indexOf("Deploy Config Engine Worker in place with bounded retries");
+  const deployEdgesIndex = workflow.indexOf("Deploy three additional Cloudflare route gateways");
+  const cleanupLegacyIndex = workflow.indexOf("Remove legacy v6 only after all gateways are rebound to v7");
+  assert.ok(deployMainIndex >= 0 && deployEdgesIndex > deployMainIndex && cleanupLegacyIndex > deployEdgesIndex,
+    "legacy core must only be deleted after v7 core and all gateway bindings are deployed");
   const rollbackStart = workflow.indexOf("Automatic rollback if release verification fails");
   assert.ok(workflow.slice(rollbackStart).includes("for worker in zerynx-config-edge-2 zerynx-config-edge-3 zerynx-config-edge-4"));
   assert.match(workflow, /wrangler secret put INTERNAL_TOKENS_JSON/);
