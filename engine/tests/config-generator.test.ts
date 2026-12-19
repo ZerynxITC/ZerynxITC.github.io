@@ -57,3 +57,20 @@ test("builds Trojan names with the same country flag and continues numbering aft
   assert.deepEqual(configs.map(item => item.display_name), ["ZERYNX-🇩🇪-5", "ZERYNX-🇩🇪-6", "ZERYNX-🇩🇪-7", "ZERYNX-🇩🇪-8"]);
   assert.ok(configs.every(item => decodeURIComponent(new URL(item.uri).hash.slice(1)) === item.display_name));
 });
+
+
+test("pins connection to a public IPv4 while preserving the Worker hostname for TLS and WebSocket", () => {
+  const ip = "104.21.88.10";
+  const [vless] = buildTransportConfigs(uuid, host, [TRANSPORT_PROFILES[0]], 443, "de", 0, ip);
+  const parsedVless = new URL(vless.uri);
+  assert.equal(parsedVless.hostname, ip);
+  assert.equal(parsedVless.searchParams.get("sni"), host);
+  assert.equal(parsedVless.searchParams.get("host"), host);
+  assert.equal(validateTransportConfig(vless.uri, uuid, host, vless.profile_id, 443, ip), true);
+
+  const [trojan] = buildTrojanConfigs(uuid, host, [TRANSPORT_PROFILES[4]], 443, "de", 0, ip);
+  const parsedTrojan = new URL(trojan.uri);
+  assert.equal(parsedTrojan.hostname, ip);
+  assert.equal(parsedTrojan.searchParams.get("sni"), host);
+  assert.equal(parsedTrojan.searchParams.get("host"), host);
+});
