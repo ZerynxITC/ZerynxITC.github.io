@@ -19,7 +19,7 @@ interface Env {
 const JSON_HEADERS = { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" };
 const MAX_BODY_BYTES = 16_384;
 const SERVER_PLANS = [
-  { server_code: "DE", name: "سرور آلمان", quota_gb: 500, capacity: 5, route_id: "route-de", route_path_prefix: "de", protocol: "VLESS + Trojan", transport: "WebSocket + TLS", profile_count: 9, validity_days: 7 },
+  { server_code: "DE", name: "سرور آلمان", quota_gb: 100, capacity: 5, route_id: "route-de", route_path_prefix: "de", protocol: "VLESS + Trojan", transport: "WebSocket + TLS", profile_count: 9, validity_days: 7 },
   { server_code: "GB", name: "سرور انگلیس", quota_gb: 50, capacity: 5, route_id: "route-gb", route_path_prefix: "gb", protocol: "VLESS + Trojan", transport: "WebSocket + TLS", profile_count: 9, validity_days: 7 },
   { server_code: "US", name: "سرور آمریکا", quota_gb: 30, capacity: 10, route_id: "route-us", route_path_prefix: "us", protocol: "VLESS + Trojan", transport: "WebSocket + TLS", profile_count: 9, validity_days: 7 },
   { server_code: "TR", name: "سرور ترکیه", quota_gb: 15, capacity: 20, route_id: "route-tr", route_path_prefix: "tr", protocol: "VLESS + Trojan", transport: "WebSocket + TLS", profile_count: 9, validity_days: 7 }
