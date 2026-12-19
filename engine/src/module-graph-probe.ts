@@ -11,8 +11,10 @@ const modules: Array<[string, () => Promise<unknown>]> = [
   ["vless", () => import("./vless")],
   ["admin-dashboard", () => import("./admin-dashboard")],
   ["embedded-panel-assets", () => import("./embedded-panel-assets")],
-  // @ts-ignore -- vendored JavaScript Worker source is bundled with Wrangler.
-  ["embedded-vpn-panel-worker", () => import("../embedded/vpn-panel/worker/src/index.js")]
+  ["embedded-vpn-panel-worker", () => {
+    // @ts-ignore -- vendored JavaScript Worker source is bundled with Wrangler.
+    return import("../embedded/vpn-panel/worker/src/index.js");
+  }]
 ];
 
 export default {
