@@ -52,7 +52,7 @@ function corsHeaders(request: Request, env: Env): Record<string, string> {
   return {
     "Access-Control-Allow-Origin": origin,
     "Access-Control-Allow-Methods": "GET,POST,OPTIONS",
-    "Access-Control-Allow-Headers": "Content-Type,Authorization",
+    "Access-Control-Allow-Headers": "Content-Type,Authorization,X-Zerynx-Subscription-Mode",
     "Access-Control-Max-Age": "86400",
     "Vary": "Origin"
   };
@@ -462,6 +462,10 @@ async function revokeAdminSubscription(request: Request, env: Env, id: string): 
 }
 
 async function getEdgeWorkerHosts(request: Request, env: Env): Promise<string[]> {
+  // Refresh node health before selecting hosts. A background-only refresh here
+  // caused stale node rows to be ignored and silently collapsed every profile
+  // onto the core Worker host.
+  if (env.DB) await ensureRadarFresh(env);
   const requestHost = new URL(request.url).hostname.toLowerCase();
   const configured = getConfiguredEdgeHosts(env);
   const hosts = [...new Set([...configured, requestHost])].filter((host) =>
