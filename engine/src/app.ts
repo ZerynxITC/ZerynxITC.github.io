@@ -983,7 +983,7 @@ export default {
       if (normalizedPath === "/__ping" && request.method === "GET") {
         return json({ ok: true, probe: "edge-rtt", timestamp: Date.now() }, 200, corsHeaders(request, env));
       }
-      if (normalizedPath === "/__boot") return json({ ok: true, boot: "entrypoint", bindings: { DB: Boolean(env.DB), RATE_LIMIT: Boolean(env.RATE_LIMIT), BOT_STATE: Boolean(env.BOT_STATE) } });
+      if (normalizedPath === "/__boot") return json({ ok: true, boot: "entrypoint", runtime_host: url.hostname, bindings: { DB: Boolean(env.DB), RATE_LIMIT: Boolean(env.RATE_LIMIT), BOT_STATE: Boolean(env.BOT_STATE) } });
       if (normalizedPath.startsWith("/panel/api/") || normalizedPath.startsWith("/panel/sub/") ||
           normalizedPath === "/panel/vless" || normalizedPath.startsWith("/panel/vless/")) {
         // The VPN panel is isolated from the core module graph to prevent a
