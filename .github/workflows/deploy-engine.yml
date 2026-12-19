@@ -145,12 +145,22 @@ jobs:
           npx wrangler deploy --config wrangler.probe.toml
           node --input-type=module <<'NODE'
           const url = 'https://zerynx-config-engine-probe.' + process.env.CF_WORKERS_SUBDOMAIN + '.workers.dev';
-          const response = await fetch(url, { signal: AbortSignal.timeout(15000), headers: { 'cache-control': 'no-store' } });
-          const body = await response.text();
-          console.log('Isolated runtime probe:', response.status, body);
-          if (!response.ok) throw new Error('Minimal Worker runtime probe failed: ' + body.slice(0, 500));
-          const result = JSON.parse(body);
-          if (!result.boot || !result.d1_binding || !result.rate_limit_kv || !result.bot_state_kv || !result.d1_query || result.rate_limit_write !== 'ok' || result.bot_state_write !== 'ok') throw new Error('D1/KV binding probe failed: ' + body);
+          let ready = false;
+          let lastBody = '';
+          for (let attempt = 1; attempt <= 8; attempt++) {
+            const response = await fetch(url, { signal: AbortSignal.timeout(15000), headers: { 'cache-control': 'no-store' } });
+            lastBody = await response.text();
+            console.log('Isolated runtime probe attempt', attempt, ':', response.status, lastBody.slice(0, 1000));
+            if (response.ok) {
+              const result = JSON.parse(lastBody);
+              if (result.boot && result.d1_binding && result.rate_limit_kv && result.bot_state_kv && result.d1_query && result.rate_limit_write === 'ok' && result.bot_state_write === 'ok') {
+                ready = true;
+                break;
+              }
+            }
+            if (attempt < 8) await new Promise(resolve => setTimeout(resolve, 2000));
+          }
+          if (!ready) throw new Error('D1/KV runtime probe did not become ready after retries: ' + lastBody.slice(0, 1000));
           NODE
 
       - name: Isolate Cloudflare sockets module from application code
