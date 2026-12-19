@@ -16,5 +16,5 @@ test("subscription dashboard always publishes the canonical single subscription 
 });
 
 test("edge host selection waits for a fresh radar health result", () => {
-  assert.match(worker, /async function getEdgeWorkerHosts[\s\S]*?await ensureRadarFresh\(env\)/);
+  assert.match(worker, /async function getEdgeWorkerHosts[\s\S]*?await ensureRadarFresh\(env\)/);\n  assert.match(worker, /const EDGE_NODE_INDEX[^\\n]*TR: 3/);\n  assert.match(worker, /await ensureRadarFresh\\(env\\);[\\s\\S]*?const routeFresh=/);\n  assert.doesNotMatch(worker, /edgeHosts\\[routeIndex\\] \\|\\| edgeHosts\\[0\\]/);
 });
