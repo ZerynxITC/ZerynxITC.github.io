@@ -54,6 +54,7 @@ test("production deployment is manual-only and includes automatic rollback", asy
   assert.match(workflow, /wrangler rollback/);
   assert.match(workflow, /CF_ALLOW_RESOURCE_CREATE: \$\{\{ inputs\.bootstrap_resources \}\}/);
   assert.match(workflow, /workers_subdomain:/);
+  assert.match(workflow, /EDGE_WORKER_BASE_URLS=.*zerynx-config-edge-4/);
 });
 
 test("deployment bootstraps four gateway hosts only when explicitly selected", async () => {
