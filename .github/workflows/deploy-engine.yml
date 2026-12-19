@@ -141,10 +141,12 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          sed -e 's/name = "zerynx-config-engine-v4"/name = "zerynx-config-engine-probe"/' -e 's#main = "src/app.ts"#main = "src/boot-probe.ts"#' -e '/^\[triggers\]/,+1d' wrangler.toml > wrangler.probe.toml
+          PROBE_NAME="zerynx-config-engine-probe-${GITHUB_RUN_ID}"
+          export PROBE_NAME
+          sed -e "s/name = \"zerynx-config-engine-v4\"/name = \"$PROBE_NAME\"/" -e 's#main = "src/app.ts"#main = "src/boot-probe.ts"#' -e '/^\[triggers\]/,+1d' wrangler.toml > wrangler.probe.toml
           npx wrangler deploy --config wrangler.probe.toml
           node --input-type=module <<'NODE'
-          const url = 'https://zerynx-config-engine-probe.' + process.env.CF_WORKERS_SUBDOMAIN + '.workers.dev';
+          const url = 'https://' + process.env.PROBE_NAME + '.' + process.env.CF_WORKERS_SUBDOMAIN + '.workers.dev';
           let ready = false;
           let lastBody = '';
           for (let attempt = 1; attempt <= 8; attempt++) {
