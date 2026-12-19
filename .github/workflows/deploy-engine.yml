@@ -1,7 +1,7 @@
 name: ZERYNX Config Engine — Provision & Deploy
 
 on:
-  # Push deployment is gated to an explicit one-shot marker; ordinary pushes are inert.
+  # Push deployment is gated to an explicit one-shot marker; ordinary pushes are inert.\n  # The marker is consumed by this approved bootstrap commit only.
   push:
     branches: [main]
   workflow_dispatch:
