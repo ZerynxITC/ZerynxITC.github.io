@@ -101,7 +101,7 @@ test("deployment bootstraps four gateway hosts only when explicitly selected", a
   assert.ok(!provision.includes('"zerynx-config-engine-v6"'), "radar host list must not retain the legacy v6 core");
   const deployMainIndex = workflow.indexOf("Recreate Config Engine Worker from a clean script");
   const deployEdgesIndex = workflow.indexOf("Deploy three additional Cloudflare route gateways");
-  const cleanupLegacyIndex = workflow.indexOf("Remove legacy v6 after all production data-path checks pass");
+  const cleanupLegacyIndex = workflow.indexOf("Remove legacy v6 and v7 after all production data-path checks pass");
   assert.ok(deployMainIndex >= 0 && deployEdgesIndex > deployMainIndex && cleanupLegacyIndex > deployEdgesIndex,
     "legacy core must only be deleted after v8 core and all gateway bindings and data-path checks are deployed");
   const appSource = await readFile(new URL("../src/app.ts", import.meta.url), "utf8");
