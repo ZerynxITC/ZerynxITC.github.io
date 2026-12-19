@@ -492,6 +492,7 @@ jobs:
           echo "EDGE_WORKER_BASE_URLS=https://zerynx-config-edge-2.${CF_WORKERS_SUBDOMAIN}.workers.dev,https://zerynx-config-edge-3.${CF_WORKERS_SUBDOMAIN}.workers.dev,https://zerynx-config-edge-4.${CF_WORKERS_SUBDOMAIN}.workers.dev" >> "$GITHUB_ENV"
 
       - name: Verify all four independent engine replicas
+        id: verify-engine-replicas
         working-directory: engine
         shell: bash
         run: |
@@ -671,6 +672,33 @@ jobs:
             WORKER_BASE_URL="$edge_url" node scripts/smoke-vless.mjs
             WORKER_BASE_URL="$edge_url" node scripts/smoke-trojan.mjs
           done
+
+      - name: Capture replica runtime exceptions
+        if: failure() && steps.verify-engine-replicas.outcome == 'failure'
+        working-directory: engine
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ env.CF_ACCOUNT_ID }}
+        shell: bash
+        continue-on-error: true
+        run: |
+          set +e
+          export CLOUDFLARE_API_TOKEN="$CF_API_TOKEN"
+          export CLOUDFLARE_ACCOUNT_ID="$CF_ACCOUNT_ID"
+          for worker in zerynx-config-edge-2 zerynx-config-edge-3 zerynx-config-edge-4; do
+            echo "Capturing runtime logs for $worker"
+            timeout 18s npx wrangler tail "$worker" --format json --sampling-rate 1.0 > "/tmp/$worker-tail.log" 2>&1 &
+            tail_pid=$!
+            sleep 4
+            curl -sS --max-time 10 "https://$worker.$CF_WORKERS_SUBDOMAIN.workers.dev/__boot" > "/tmp/$worker-response.txt" 2>&1 || true
+            sleep 4
+            kill "$tail_pid" 2>/dev/null || true
+            wait "$tail_pid" 2>/dev/null || true
+            tail -n 140 "/tmp/$worker-tail.log" 2>/dev/null || true
+            head -c 1000 "/tmp/$worker-response.txt" 2>/dev/null || true
+            echo
+          done
+          exit 0
 
       - name: Automatic rollback if release verification fails
         if: failure() && steps.deploy-main.outcome == 'success'
