@@ -388,20 +388,46 @@ jobs:
           import assert from 'node:assert/strict';
           const base = process.env.WORKER_BASE_URL;
           const headers = { 'cache-control': 'no-store', 'user-agent': 'ZERYNX-Deployment-Smoke/2.0' };
-          const bootResponse = await fetch(base + '/__boot', { headers, signal: AbortSignal.timeout(10000) });
-          const bootBody = await bootResponse.text();
-          console.log('BOOT PROBE:', bootResponse.status, bootBody);
-          assert.ok(bootResponse.ok && bootBody.includes('"boot":"entrypoint"'), 'Worker boot failed: ' + bootBody.slice(0, 400));
-          const healthResponse = await fetch(base + '/api/v1/health', { headers, signal: AbortSignal.timeout(15000) });
-          const healthBody = await healthResponse.text();
-          console.log('APPLICATION HEALTH PROBE:', healthResponse.status, healthBody.slice(0, 5000));
-          let health;
-          try { health = JSON.parse(healthBody); } catch { throw new Error('Worker health returned non-JSON: ' + healthBody.slice(0, 1000)); }
-          assert.ok(healthResponse.ok && health.ok === true, 'Worker health failed: ' + JSON.stringify(health));
+          const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
+          // Cloudflare workers.dev route activation can lag behind the API's
+          // successful enable response. Retry the first requests instead of
+          // misclassifying propagation as an application 1101.
+          await delay(5000);
+          let bootResponse, bootBody = '';
+          for (let attempt = 1; attempt <= 8; attempt++) {
+            try {
+              bootResponse = await fetch(base + '/__boot', { headers, signal: AbortSignal.timeout(10000) });
+              bootBody = await bootResponse.text();
+              console.log('BOOT PROBE attempt', attempt, ':', bootResponse.status, bootBody.slice(0, 1000));
+              if (bootResponse.ok && bootBody.includes('"boot":"entrypoint"')) break;
+            } catch (error) { bootBody = String(error); }
+            if (attempt < 8) await delay(2000);
+          }
+          assert.ok(bootResponse?.ok && bootBody.includes('"boot":"entrypoint"'), 'Worker boot failed after retries: ' + bootBody.slice(0, 1000));
+          let healthResponse, health, healthBody = '';
+          for (let attempt = 1; attempt <= 8; attempt++) {
+            try {
+              healthResponse = await fetch(base + '/api/v1/health', { headers, signal: AbortSignal.timeout(15000) });
+              healthBody = await healthResponse.text();
+              console.log('APPLICATION HEALTH PROBE attempt', attempt, ':', healthResponse.status, healthBody.slice(0, 1500));
+              try { health = JSON.parse(healthBody); } catch { health = null; }
+              if (healthResponse.ok && health?.ok === true && health.status === 'ready') break;
+            } catch (error) { healthBody = String(error); }
+            if (attempt < 8) await delay(2000);
+          }
+          assert.ok(healthResponse?.ok && health?.ok === true, 'Worker health failed after retries: ' + healthBody.slice(0, 1500));
           assert.equal(health.status, 'ready');
-          const capacityResponse = await fetch(base + '/api/v1/capacity', { headers, signal: AbortSignal.timeout(15000) });
-          const capacity = await capacityResponse.json();
-          assert.ok(capacityResponse.ok && capacity.ok === true, 'Capacity failed: ' + JSON.stringify(capacity));
+          let capacityResponse, capacity, capacityBody = '';
+          for (let attempt = 1; attempt <= 5; attempt++) {
+            try {
+              capacityResponse = await fetch(base + '/api/v1/capacity', { headers, signal: AbortSignal.timeout(15000) });
+              capacityBody = await capacityResponse.text();
+              try { capacity = JSON.parse(capacityBody); } catch { capacity = null; }
+              if (capacityResponse.ok && capacity?.ok === true) break;
+            } catch (error) { capacityBody = String(error); }
+            if (attempt < 5) await delay(2000);
+          }
+          assert.ok(capacityResponse?.ok && capacity?.ok === true, 'Capacity failed after retries: ' + capacityBody.slice(0, 1500));
           assert.deepEqual(capacity.plans.map(p => p.server_code), ['DE', 'GB', 'US', 'TR']);
           console.log(JSON.stringify({ boot: 'ok', health: 'ok', plans: capacity.plans.length }));
           NODE
