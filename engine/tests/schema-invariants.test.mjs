@@ -6,7 +6,7 @@ import { dirname, resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 
 const root=resolve(dirname(fileURLToPath(import.meta.url)),"..");
-const plans={DE:{quota:500*1024**3,country:"DE",limit:5},GB:{quota:50*1024**3,country:"GB",limit:5},US:{quota:30*1024**3,country:"GB",limit:10},TR:{quota:15*1024**3,country:"GB",limit:20}};
+const plans={DE:{quota:100*1024**3,country:"DE",limit:5},GB:{quota:50*1024**3,country:"GB",limit:5},US:{quota:30*1024**3,country:"GB",limit:10},TR:{quota:15*1024**3,country:"GB",limit:20}};
 function makeDb(){const db=new DatabaseSync(":memory:");const migrations=readdirSync(resolve(root,"migrations")).filter(name=>/^\d+_.+\.sql$/.test(name)).sort();for(const migration of migrations)db.exec(readFileSync(resolve(root,"migrations",migration),"utf8"));return db;}
 function insertSubscription(db,id,server,overrides={}){const created=new Date().toISOString(),unlimited=!!overrides.unlimited,expires=unlimited?"9999-12-31T23:59:59.000Z":new Date(Date.parse(created)+7*86400000).toISOString(),quota=overrides.unlimitedQuota?null:(overrides.quota_bytes??plans[server].quota);db.prepare("INSERT INTO subscriptions (id,user_id,token_hash,country_code,server_code,status,expires_at,quota_bytes,unlimited_expiry,created_at) VALUES (?,?,?,?,?,'active',?,?,?,?)").run(id,"test-user","hash-"+id,plans[server].country,server,expires,quota,unlimited?1:0,created);}
 
