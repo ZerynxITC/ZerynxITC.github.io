@@ -477,22 +477,29 @@ jobs:
         shell: bash
         run: |
           set +e
-          rm -f /tmp/zerynx-worker-tail.log
+          APP_PROBE_NAME="zerynx-config-engine-app-probe-${GITHUB_RUN_ID}"
+          rm -f /tmp/zerynx-worker-tail.log /tmp/zerynx-app-probe-tail.log
+          timeout 25s npx wrangler tail "$APP_PROBE_NAME" --format json --sampling-rate 0.99 > /tmp/zerynx-app-probe-tail.log 2>&1 &
+          APP_TAIL_PID=$!
           timeout 25s npx wrangler tail zerynx-config-engine-v6 --format json --sampling-rate 0.99 > /tmp/zerynx-worker-tail.log 2>&1 &
           TAIL_PID=$!
           sleep 5
-          echo "Triggering a clean diagnostic request against the exact production Worker."
+          echo "Triggering diagnostic requests against the isolated app probe and production Worker."
+          curl -sS --max-time 12 -D /tmp/zerynx-app-probe-headers.txt -o /tmp/zerynx-app-probe-body.txt "https://$APP_PROBE_NAME.${CF_WORKERS_SUBDOMAIN}.workers.dev/__boot" || true
           curl -sS --max-time 12 -D /tmp/zerynx-probe-headers.txt -o /tmp/zerynx-probe-body.txt "https://zerynx-config-engine-v6.${CF_WORKERS_SUBDOMAIN}.workers.dev/__boot" || true
           sleep 5
-          kill "$TAIL_PID" 2>/dev/null || true
+          kill "$APP_TAIL_PID" "$TAIL_PID" 2>/dev/null || true
+          wait "$APP_TAIL_PID" 2>/dev/null || true
           wait "$TAIL_PID" 2>/dev/null || true
-          echo "=== Worker tail diagnostics (secrets and request headers are not printed) ==="
-          if [ -f /tmp/zerynx-worker-tail.log ]; then
-            cat /tmp/zerynx-worker-tail.log | tail -n 200
-          else
-            echo "Wrangler tail did not create a log file."
-          fi
-          echo "=== Boot probe response ==="
+          echo "=== Isolated app-probe tail diagnostics ==="
+          cat /tmp/zerynx-app-probe-tail.log 2>/dev/null | tail -n 200 || true
+          echo "=== Production Worker tail diagnostics ==="
+          cat /tmp/zerynx-worker-tail.log 2>/dev/null | tail -n 200 || true
+          echo "=== Isolated app-probe response ==="
+          head -n 1 /tmp/zerynx-app-probe-headers.txt 2>/dev/null || true
+          head -c 1000 /tmp/zerynx-app-probe-body.txt 2>/dev/null || true
+          echo
+          echo "=== Production boot probe response ==="
           head -n 1 /tmp/zerynx-probe-headers.txt 2>/dev/null || true
           head -c 500 /tmp/zerynx-probe-body.txt 2>/dev/null || true
           echo
