@@ -10,8 +10,10 @@ test('private admin overview endpoint is explicitly authenticated', () => {
   const end = source.indexOf('async function upsertNode(', start);
   assert.ok(start >= 0 && end > start);
   const implementation = source.slice(start, end);
-  assert.match(implementation, /authorized\(request, env\.ADMIN_API_TOKEN\)/);
+  assert.match(implementation, /authorized\(request, internalToken\(env, "admin"\)\)/);
   assert.match(implementation, /UNAUTHORIZED/);
+  assert.match(source, /function internalToken\(env: Env, scope: InternalTokenScope\)/);
+  assert.match(source, /const token = \(parsed as Record<string, unknown>\)\[scope\]/);
 });
 
 test('admin telemetry returns aggregate counters and labels recent activity accurately', () => {
