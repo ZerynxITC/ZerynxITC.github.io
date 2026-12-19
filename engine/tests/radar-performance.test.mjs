@@ -6,7 +6,6 @@ const source = await readFile(new URL("../src/app.ts", import.meta.url), "utf8")
 
 test("Capacity returns immediately while radar refresh runs in the background", async () => {
   assert.match(source, /const RADAR_CACHE_MS = 30_000/);
-  assert.match(source, /async scheduled\(_controller: ScheduledController/);
   const template = await readFile(new URL("../wrangler.template.toml", import.meta.url), "utf8");
   // Keep the production Worker free of scheduled triggers while isolating
   // the 1101 startup failure. Radar refresh is request-driven via waitUntil.
