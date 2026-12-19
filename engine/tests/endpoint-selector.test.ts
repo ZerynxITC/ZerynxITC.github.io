@@ -29,3 +29,12 @@ test("rejects empty or invalid endpoint selection inputs", () => {
   assert.throws(() => selectProfileEndpoint([], 0), /NO_PROFILE_HOST_TARGETS/);
   assert.throws(() => selectProfileEndpoint(targets, -1), /INVALID_PROFILE_INDEX/);
 });
+
+
+test("falls back to the Worker hostname when DNS has no public IP candidates", () => {
+  const target = { host: "edge-fallback.workers.dev", addresses: [] };
+  assert.deepEqual(selectProfileEndpoint([target], 0, 1), {
+    host: "edge-fallback.workers.dev",
+    address: "edge-fallback.workers.dev"
+  });
+});
