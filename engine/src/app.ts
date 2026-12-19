@@ -18,10 +18,10 @@ interface Env {
 const JSON_HEADERS = { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" };
 const MAX_BODY_BYTES = 16_384;
 const SERVER_PLANS = [
-  { server_code: "DE", name: "سرور آلمان", quota_gb: 100, capacity: 5, route_id: "route-de", route_path_prefix: "de", protocol: "VLESS", transport: "WebSocket + TLS", profile_count: 8, validity_days: 7 },
-  { server_code: "GB", name: "سرور انگلیس", quota_gb: 50, capacity: 5, route_id: "route-gb", route_path_prefix: "gb", protocol: "VLESS", transport: "WebSocket + TLS", profile_count: 8, validity_days: 7 },
-  { server_code: "US", name: "سرور آمریکا", quota_gb: 30, capacity: 10, route_id: "route-us", route_path_prefix: "us", protocol: "VLESS", transport: "WebSocket + TLS", profile_count: 8, validity_days: 7 },
-  { server_code: "TR", name: "سرور ترکیه", quota_gb: 15, capacity: 20, route_id: "route-tr", route_path_prefix: "tr", protocol: "VLESS", transport: "WebSocket + TLS", profile_count: 8, validity_days: 7 }
+  { server_code: "DE", name: "مسیر اختصاصی ۰۱", quota_gb: 100, capacity: 5, route_id: "route-01", route_path_prefix: "de", protocol: "VLESS + Trojan", transport: "WebSocket + TLS", profile_count: 16, validity_days: 7 },
+  { server_code: "GB", name: "مسیر چنددرگاهی ۰۲", quota_gb: 50, capacity: 5, route_id: "route-02", route_path_prefix: "gb", protocol: "VLESS + Trojan", transport: "WebSocket + TLS", profile_count: 16, validity_days: 7 },
+  { server_code: "US", name: "مسیر چنددرگاهی ۰۳", quota_gb: 30, capacity: 10, route_id: "route-03", route_path_prefix: "us", protocol: "VLESS + Trojan", transport: "WebSocket + TLS", profile_count: 16, validity_days: 7 },
+  { server_code: "TR", name: "مسیر چنددرگاهی ۰۴", quota_gb: 15, capacity: 20, route_id: "route-04", route_path_prefix: "tr", protocol: "VLESS + Trojan", transport: "WebSocket + TLS", profile_count: 16, validity_days: 7 }
 ] as const;
 export function getServerPlanLimits() {
   return SERVER_PLANS.map(({ server_code, capacity }) => ({ server_code, capacity }));
@@ -488,48 +488,82 @@ async function getEdgeWorkerHosts(request: Request, env: Env, preferredRoute = "
     /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)*\.workers\.dev$/.test(host)
   );
   if (!hosts.length) return [];
-  if (!radarReady || !env.DB) return hosts.includes(requestHost) ? [requestHost] : [hosts[0]];
+  const preferredIndex = EDGE_NODE_INDEX[String(preferredRoute || "").toUpperCase()];
+  const preferredHost = preferredIndex === undefined ? "" : configured[preferredIndex] || "";
+  const fallbackPool = () => [...new Set([preferredHost, ...configured, requestHost])]
+    .filter((host) => host && hosts.includes(host))
+    .slice(0, 4);
+  if (!radarReady || !env.DB) return fallbackPool();
 
   try {
     const result = await env.DB.prepare(
       "SELECT id, enabled, status, last_check_at, last_latency_ms FROM nodes WHERE id IN ('DE','GB','US','TR')"
     ).all<Record<string, unknown>>();
     const rows = new Map((result.results || []).map((row) => [String(row.id).toUpperCase(), row]));
-    const candidates: Array<{ host: string; latency: number }> = [];
+    const candidates: Array<{ host: string; route: string; latency: number }> = [];
     for (const [route, routeIndex] of Object.entries(EDGE_NODE_INDEX)) {
       const row = rows.get(route);
       const checkedAt = Date.parse(String(row?.last_check_at || ""));
       const fresh = Number.isFinite(checkedAt) && Date.now() - checkedAt <= 120_000;
       const host = configured[routeIndex];
-      const isOnline = Boolean(row && row.status === "online");
-      if (!host || !hosts.includes(host) || !row || Number(row.enabled) !== 1 || !isOnline || !fresh) continue;
+      if (!host || !hosts.includes(host) || !row || Number(row.enabled) !== 1 || row.status !== "online" || !fresh) continue;
       const measured = row.last_latency_ms === null || row.last_latency_ms === undefined
         ? Number.MAX_SAFE_INTEGER
         : Math.max(0, Number(row.last_latency_ms));
-      candidates.push({ host, latency: Number.isFinite(measured) ? measured : Number.MAX_SAFE_INTEGER });
+      candidates.push({ host, route, latency: Number.isFinite(measured) ? measured : Number.MAX_SAFE_INTEGER });
     }
     candidates.sort((a, b) => a.latency - b.latency || a.host.localeCompare(b.host));
-    const preferredIndex = EDGE_NODE_INDEX[String(preferredRoute || "").toUpperCase()];
-    const preferredHost = preferredIndex === undefined ? "" : configured[preferredIndex] || "";
-    const selected = (preferredHost && candidates.find((candidate) => candidate.host === preferredHost)) || candidates[0];
-    if (selected) {
-      console.log("ZERYNX_ROUTE_SELECTED", JSON.stringify({ host: selected.host, preferred_route: preferredRoute || null, latency_ms: Number.isFinite(selected.latency) ? selected.latency : null, healthy_candidates: candidates.length }));
-      return [selected.host];
+    const preferred = candidates.find((candidate) => candidate.host === preferredHost);
+    const ordered = [...(preferred ? [preferred] : []), ...candidates.filter((candidate) => candidate !== preferred)];
+    const pool = [...new Set(ordered.map((candidate) => candidate.host))].slice(0, 4);
+    if (pool.length) {
+      console.log("ZERYNX_ROUTE_POOL_SELECTED", JSON.stringify({
+        preferred_route: preferredRoute || null,
+        preferred_host: preferredHost || null,
+        gateways: pool,
+        latency_ms: ordered.map((candidate) => Number.isFinite(candidate.latency) ? candidate.latency : null)
+      }));
+      return pool;
     }
-    return hosts.includes(requestHost) ? [requestHost] : [hosts[0]];
+    return fallbackPool();
   } catch (error) {
     console.error("ZERYNX_EDGE_HEALTH_LOOKUP_FAILURE", error instanceof Error ? error.message : "unknown");
-    return hosts.includes(requestHost) ? [requestHost] : [hosts[0]];
+    return fallbackPool();
   }
 }
 
 async function generateEdgeTransportProfiles(clientUuid: string, hosts: string[], route: string) {
   const { TRANSPORT_PROFILES } = await import("./transport-profiles");
-  const { buildTransportConfigs } = await import("./config-generator");
+  const { buildTransportConfigs, buildTrojanConfigs } = await import("./config-generator");
+  const { selectProfileEndpoint } = await import("./endpoint-selector");
+  const { resolveWorkerIPv4s } = await import("./dns-resolver");
   if (!hosts.length) throw new Error("NO_HEALTHY_EDGE_HOST");
-  // Publish all eight validated tuning profiles on the healthiest gateway for
-  // the selected country. They share one subscription credential and one feed URL.
-  return buildTransportConfigs(clientUuid, hosts[0], TRANSPORT_PROFILES, 443, route);
+
+  // Route 01 is deliberately isolated on its own Worker hostname/IP pool.
+  // Routes 02-04 distribute profiles across every freshly healthy gateway.
+  const routeTargets = String(route || "").toLowerCase() === "de" ? hosts.slice(0, 1) : hosts.slice(0, 4);
+  const targets = await Promise.all(routeTargets.map(async (host) => ({
+    host,
+    addresses: await resolveWorkerIPv4s(host).catch((error) => {
+      console.warn("ZERYNX_DNS_POOL_FALLBACK", host, error instanceof Error ? error.message : "unknown");
+      return [];
+    })
+  })));
+  if (!targets.length) throw new Error("NO_HEALTHY_EDGE_TARGETS");
+
+  const vless = TRANSPORT_PROFILES.map((profile, index) => {
+    const endpoint = selectProfileEndpoint(targets, index, 0);
+    return buildTransportConfigs(clientUuid, endpoint.host, [profile], 443, route, index, endpoint.address)[0];
+  });
+  const trojan = TRANSPORT_PROFILES.map((profile, index) => {
+    const endpoint = selectProfileEndpoint(targets, index + TRANSPORT_PROFILES.length, 1);
+    return buildTrojanConfigs(clientUuid, endpoint.host, [profile], 443, route, index + 4, endpoint.address)[0];
+  });
+  const generated = [...vless, ...trojan];
+  if (generated.length !== 16 || new Set(generated.map((item) => item.uri)).size !== 16) {
+    throw new Error("MULTI_ROUTE_PROFILE_SET_INVALID");
+  }
+  return generated;
 }
 
 async function createSubscription(request: Request, env: Env, publicRequest = false, ctx?: ExecutionContext): Promise<Response> {
@@ -596,7 +630,7 @@ async function createSubscription(request: Request, env: Env, publicRequest = fa
   }
   const token=crypto.randomUUID().replaceAll("-","")+crypto.randomUUID().replaceAll("-","");
   const clientUuid=crypto.randomUUID(),tokenHash=await sha256(token),uuidHash=await sha256(clientUuid.toLowerCase());
-  const hosts=await getEdgeWorkerHosts(request,env,serverCode),tag=({DE:"Germany",GB:"UK",US:"USA",TR:"Türkiye"} as const)[serverCode as "DE"|"GB"|"US"|"TR"];
+  const hosts=await getEdgeWorkerHosts(request,env,serverCode),tag=({DE:"Route 01",GB:"Route 02",US:"Route 03",TR:"Route 04"} as const)[serverCode as "DE"|"GB"|"US"|"TR"];
   const baseConfigs=await generateEdgeTransportProfiles(clientUuid,hosts,serverCode.toLowerCase());
   const { sha224Hex } = await import("./sha224");
   const trojanHash=sha224Hex(clientUuid);
@@ -616,7 +650,7 @@ async function createSubscription(request: Request, env: Env, publicRequest = fa
     await env.DB!.batch(statements);
     const subscriptionUrl=new URL("/api/v1/subscriptions/"+token,request.url).toString();
     const dashboardUrl="https://zerynxitc.github.io/subscription.html?token="+token;
-    return json({ok:true,subscription:{id,server_code:serverCode,plan_code:planCode,plan_name:"ZERYNX "+tag+" "+(vipUnlimited?"Unlimited":planCode),quota_gb:vipUnlimited?null:selectedQuotaGb,quota_bytes:quotaBytes,unlimited_expiry:unlimitedExpiry,validity_days:unlimitedExpiry?null:7,expires_at:unlimitedExpiry?null:expiresAt},subscription_url:subscriptionUrl,dashboard_url:dashboardUrl,subscription_feed_url:subscriptionUrl,config_uri:configUris[0],config_count:configUris.length,config_validation:{uri_structure:"passed",protocols:["VLESS"],transport:"WebSocket + TLS",profiles:generatedConfigs.map(({profile_id,display_name,protocol})=>({id:profile_id,name:display_name,protocol}))},transport_profiles:generatedConfigs.map(({profile_id,display_name,protocol})=>({id:profile_id,label:display_name,protocol})),token},201);
+    return json({ok:true,subscription:{id,server_code:serverCode,plan_code:planCode,plan_name:"ZERYNX "+tag+" "+(vipUnlimited?"Unlimited":planCode),quota_gb:vipUnlimited?null:selectedQuotaGb,quota_bytes:quotaBytes,unlimited_expiry:unlimitedExpiry,validity_days:unlimitedExpiry?null:7,expires_at:unlimitedExpiry?null:expiresAt},subscription_url:subscriptionUrl,dashboard_url:dashboardUrl,subscription_feed_url:subscriptionUrl,config_uri:configUris[0],config_count:configUris.length,config_validation:{uri_structure:"passed",protocols:["VLESS","Trojan"],transport:"WebSocket + TLS",profiles:generatedConfigs.map(({profile_id,display_name,protocol})=>({id:profile_id,name:display_name,protocol}))},transport_profiles:generatedConfigs.map(({profile_id,display_name,protocol})=>({id:profile_id,label:display_name,protocol})),token},201);
   }catch(error){
     if(publicRequest){
       try{await env.DB!.prepare("DELETE FROM ip_issue_limits WHERE owner_ip_hash=? AND subscription_id=?").bind(ownerIpHash,id).run();}
@@ -627,7 +661,7 @@ async function createSubscription(request: Request, env: Env, publicRequest = fa
     if(message.includes("SERVER_CAPACITY_REACHED")||message.includes("COUNTRY_CAPACITY_REACHED"))
       return json({ok:false,error:"SERVER_CAPACITY_REACHED",diagnostic_id:diagnosticId},409);
     const errorCode=message.includes("SERVER_PLAN_QUOTA_MISMATCH")?"SUBSCRIPTION_PLAN_CONSTRAINT_FAILED"
-      :message.includes("MAX_EIGHT_CONFIG_PROFILES")?"SUBSCRIPTION_PROFILE_LIMIT_FAILED"
+      :(message.includes("MAX_EIGHT_CONFIG_PROFILES")||message.includes("MAX_32_CONFIG_PROFILES"))?"SUBSCRIPTION_PROFILE_LIMIT_FAILED"
       :message.includes("SERVER_CAPACITY_REACHED")||message.includes("COUNTRY_CAPACITY_REACHED")?"SERVER_CAPACITY_REACHED"
       :message.includes("CHECK constraint failed")?"SUBSCRIPTION_DATA_CONSTRAINT_FAILED"
       :message.includes("no such column")?"SUBSCRIPTION_SCHEMA_COLUMN_MISSING"
@@ -779,7 +813,7 @@ async function subscription(request: Request, env: Env, token: string): Promise<
         unlimited_connections: unlimitedConnections,
         country_code: row.country_code,
         server_code: row.server_code,
-        plan_name: "ZERYNX " + (({ DE: "Germany", GB: "United Kingdom", US: "United States", TR: "Türkiye" } as Record<string,string>)[String(row.server_code || row.country_code)] || "Global") + " " + (quota === null ? "Unlimited" : Math.round(quota / 1024**3) + "GB"),
+        plan_name: "ZERYNX " + (({ DE: "Route 01", GB: "Route 02", US: "Route 03", TR: "Route 04" } as Record<string,string>)[String(row.server_code || row.country_code)] || "Global") + " " + (quota === null ? "Unlimited" : Math.round(quota / 1024**3) + "GB"),
         configs: profiles
       }
     }, 200, { "X-Zerynx-Subscription-Mode": "status" });
