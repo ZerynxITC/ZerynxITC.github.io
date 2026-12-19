@@ -1,4 +1,3 @@
-import { connect } from "cloudflare:sockets";
 // @ts-ignore -- vendored JavaScript Worker source is bundled with Wrangler.
 interface Env {
   DB?: D1Database;
@@ -20,10 +19,10 @@ interface Env {
 const JSON_HEADERS = { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" };
 const MAX_BODY_BYTES = 16_384;
 const SERVER_PLANS = [
-  { server_code: "DE", name: "سرور آلمان", quota_gb: 100, capacity: 5, route_id: "route-de", route_path_prefix: "de", protocol: "VLESS + Trojan", transport: "WebSocket + TLS", profile_count: 9, validity_days: 7 },
-  { server_code: "GB", name: "سرور انگلیس", quota_gb: 50, capacity: 5, route_id: "route-gb", route_path_prefix: "gb", protocol: "VLESS + Trojan", transport: "WebSocket + TLS", profile_count: 9, validity_days: 7 },
-  { server_code: "US", name: "سرور آمریکا", quota_gb: 30, capacity: 10, route_id: "route-us", route_path_prefix: "us", protocol: "VLESS + Trojan", transport: "WebSocket + TLS", profile_count: 9, validity_days: 7 },
-  { server_code: "TR", name: "سرور ترکیه", quota_gb: 15, capacity: 20, route_id: "route-tr", route_path_prefix: "tr", protocol: "VLESS + Trojan", transport: "WebSocket + TLS", profile_count: 9, validity_days: 7 }
+  { server_code: "DE", name: "سرور آلمان", quota_gb: 100, capacity: 5, route_id: "route-de", route_path_prefix: "de", protocol: "VLESS + Trojan", transport: "WebSocket + TLS", profile_count: 1, validity_days: 7 },
+  { server_code: "GB", name: "سرور انگلیس", quota_gb: 50, capacity: 5, route_id: "route-gb", route_path_prefix: "gb", protocol: "VLESS + Trojan", transport: "WebSocket + TLS", profile_count: 1, validity_days: 7 },
+  { server_code: "US", name: "سرور آمریکا", quota_gb: 30, capacity: 10, route_id: "route-us", route_path_prefix: "us", protocol: "VLESS + Trojan", transport: "WebSocket + TLS", profile_count: 1, validity_days: 7 },
+  { server_code: "TR", name: "سرور ترکیه", quota_gb: 15, capacity: 20, route_id: "route-tr", route_path_prefix: "tr", protocol: "VLESS + Trojan", transport: "WebSocket + TLS", profile_count: 1, validity_days: 7 }
 ] as const;
 export function getServerPlanLimits() {
   return SERVER_PLANS.map(({ server_code, capacity }) => ({ server_code, capacity }));
@@ -462,9 +461,6 @@ async function revokeAdminSubscription(request: Request, env: Env, id: string): 
 }
 
 async function getEdgeWorkerHosts(request: Request, env: Env): Promise<string[]> {
-  // Refresh node health before selecting hosts. A background-only refresh here
-  // caused stale node rows to be ignored and silently collapsed every profile
-  // onto the core Worker host.
   let radarReady = true;
   if (env.DB) {
     try {
@@ -480,27 +476,31 @@ async function getEdgeWorkerHosts(request: Request, env: Env): Promise<string[]>
     /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)*\.workers\.dev$/.test(host)
   );
   if (!hosts.length) return [];
-  if (!radarReady) return hosts.includes(requestHost) ? [requestHost] : [];
-  if (!env.DB) return hosts.includes(requestHost) ? [requestHost] : [hosts[0]];
+  if (!radarReady || !env.DB) return hosts.includes(requestHost) ? [requestHost] : [hosts[0]];
 
   try {
     const result = await env.DB.prepare(
-      "SELECT id, enabled, status, last_check_at FROM nodes WHERE id IN ('DE','GB','US','TR')"
+      "SELECT id, enabled, status, last_check_at, last_latency_ms FROM nodes WHERE id IN ('DE','GB','US','TR')"
     ).all<Record<string, unknown>>();
     const rows = new Map((result.results || []).map((row) => [String(row.id).toUpperCase(), row]));
-    const healthy = new Set<string>();
+    const candidates: Array<{ host: string; latency: number }> = [];
     for (const [route, routeIndex] of Object.entries(EDGE_NODE_INDEX)) {
       const row = rows.get(route);
       const checkedAt = Date.parse(String(row?.last_check_at || ""));
       const fresh = Number.isFinite(checkedAt) && Date.now() - checkedAt <= 120_000;
-      if (row && Number(row.enabled) === 1 && row.status === "online" && fresh) {
-        const host = configured[routeIndex];
-        if (host) healthy.add(host);
-      }
+      const host = configured[routeIndex];
+      if (!host || !hosts.includes(host) || !row || Number(row.enabled) !== 1 || row.status !== "online" || !fresh) continue;
+      const measured = row.last_latency_ms === null || row.last_latency_ms === undefined
+        ? Number.MAX_SAFE_INTEGER
+        : Math.max(0, Number(row.last_latency_ms));
+      candidates.push({ host, latency: Number.isFinite(measured) ? measured : Number.MAX_SAFE_INTEGER });
     }
-    if (hosts.includes(requestHost)) healthy.add(requestHost);
-    const selected = hosts.filter((host) => healthy.has(host));
-    return selected.length ? selected : (hosts.includes(requestHost) ? [requestHost] : [hosts[0]]);
+    candidates.sort((a, b) => a.latency - b.latency || a.host.localeCompare(b.host));
+    if (candidates.length) {
+      console.log("ZERYNX_ROUTE_SELECTED", JSON.stringify({ host: candidates[0].host, latency_ms: Number.isFinite(candidates[0].latency) ? candidates[0].latency : null, healthy_candidates: candidates.length }));
+      return [candidates[0].host];
+    }
+    return hosts.includes(requestHost) ? [requestHost] : [hosts[0]];
   } catch (error) {
     console.error("ZERYNX_EDGE_HEALTH_LOOKUP_FAILURE", error instanceof Error ? error.message : "unknown");
     return hosts.includes(requestHost) ? [requestHost] : [hosts[0]];
@@ -508,31 +508,12 @@ async function getEdgeWorkerHosts(request: Request, env: Env): Promise<string[]>
 }
 
 async function generateEdgeTransportProfiles(clientUuid: string, hosts: string[], route: string) {
-  const { TRANSPORT_PROFILES } = await import("./transport-profiles");
-  const { buildTransportConfigs, buildTrojanConfigs } = await import("./config-generator");
-  const { resolveWorkerIPv4s } = await import("./dns-resolver");
+  const { getPrimaryTransportProfile } = await import("./transport-profiles");
+  const { buildTransportConfigs } = await import("./config-generator");
   if (!hosts.length) throw new Error("NO_HEALTHY_EDGE_HOST");
-  // Keep the hostname for TLS SNI/Host while distributing connection endpoints
-  // across independently resolved public IPv4 answers from multiple DoH providers.
-  const hostTargets = await Promise.all(hosts.map(async (host) => ({
-    host,
-    addresses: await resolveWorkerIPv4s(host)
-  })));
-  const { selectProfileEndpoint } = await import("./endpoint-selector");
-  const vless = TRANSPORT_PROFILES.slice(0, 4);
-  const trojan = TRANSPORT_PROFILES.slice(4, 8);
-  const generated = [];
-  // One profile per healthy gateway for each protocol. A second protocol can
-  // use a resolved IP while preserving the original hostname as TLS SNI/Host.
-  for (let index = 0; index < vless.length; index++) {
-    const endpoint = selectProfileEndpoint(hostTargets, index, 0);
-    generated.push(...buildTransportConfigs(clientUuid, endpoint.host, [vless[index]], 443, route, index, endpoint.address));
-  }
-  for (let index = 0; index < trojan.length; index++) {
-    const endpoint = selectProfileEndpoint(hostTargets, index, 1);
-    generated.push(...buildTrojanConfigs(clientUuid, endpoint.host, [trojan[index]], 443, route, index, endpoint.address));
-  }
-  return generated;
+  // Issue one VLESS profile through the gateway with the lowest recent measured
+  // health latency. The other seven tuning profiles remain accepted for legacy URLs.
+  return buildTransportConfigs(clientUuid, hosts[0], [getPrimaryTransportProfile()], 443, route);
 }
 
 async function createSubscription(request: Request, env: Env, publicRequest = false, ctx?: ExecutionContext): Promise<Response> {
@@ -599,15 +580,9 @@ async function createSubscription(request: Request, env: Env, publicRequest = fa
   const clientUuid=crypto.randomUUID(),tokenHash=await sha256(token),uuidHash=await sha256(clientUuid.toLowerCase());
   const hosts=await getEdgeWorkerHosts(request,env),tag=({DE:"Germany",GB:"UK",US:"USA",TR:"Türkiye"} as const)[serverCode as "DE"|"GB"|"US"|"TR"];
   const baseConfigs=await generateEdgeTransportProfiles(clientUuid,hosts,serverCode.toLowerCase());
-  const { TRANSPORT_PROFILES } = await import("./transport-profiles");
+  const { getPrimaryTransportProfile } = await import("./transport-profiles");
   const { sha224Hex } = await import("./sha224");
-  const freeProfile = { ...baseConfigs[0], profile_id: serverCode.toLowerCase() + "-free", display_name: "کانفیگ رایگان زرینیکس غیر قابل فروش" };
-  const freeUri = new URL(freeProfile.uri);
-  freeUri.searchParams.set("path", "/api/v1/connect/" + freeProfile.profile_id);
-  freeUri.hash = encodeURIComponent(freeProfile.display_name);
-  freeProfile.uri = freeUri.toString();
-  const generatedConfigs = [...baseConfigs, freeProfile];
-  const trojanHash=sha224Hex(clientUuid);
+  const generatedConfigs = baseConfigs;
   const configUris=generatedConfigs.map((item)=>item.uri);
   // country_code is a legacy column constrained by the original schema to DE/GB.
   // server_code is the authoritative field for all four current plans.
@@ -623,7 +598,7 @@ async function createSubscription(request: Request, env: Env, publicRequest = fa
     await env.DB!.batch(statements);
     const feedUrl=new URL("/api/v1/subscriptions/"+token,request.url).toString();
     const dashboardUrl="https://zerynxitc.github.io/subscription.html?token="+token;
-    return json({ok:true,subscription:{id,server_code:serverCode,plan_code:planCode,plan_name:"ZERYNX "+tag+" "+(vipUnlimited?"Unlimited":planCode),quota_gb:vipUnlimited?null:selectedQuotaGb,quota_bytes:quotaBytes,unlimited_expiry:unlimitedExpiry,validity_days:unlimitedExpiry?null:7,expires_at:unlimitedExpiry?null:expiresAt},subscription_url:feedUrl,dashboard_url:dashboardUrl,subscription_feed_url:feedUrl,config_uri:configUris[0],config_count:configUris.length,config_validation:{uri_structure:"passed",protocols:["VLESS","Trojan"],transport:"WebSocket + TLS",profiles:generatedConfigs.map(({profile_id,display_name,protocol})=>({id:profile_id,name:display_name,protocol}))},transport_profiles:TRANSPORT_PROFILES.map(({id,label})=>({id,label})),token},201);
+    return json({ok:true,subscription:{id,server_code:serverCode,plan_code:planCode,plan_name:"ZERYNX "+tag+" "+(vipUnlimited?"Unlimited":planCode),quota_gb:vipUnlimited?null:selectedQuotaGb,quota_bytes:quotaBytes,unlimited_expiry:unlimitedExpiry,validity_days:unlimitedExpiry?null:7,expires_at:unlimitedExpiry?null:expiresAt},subscription_url:feedUrl,dashboard_url:dashboardUrl,subscription_feed_url:feedUrl,config_uri:configUris[0],config_count:configUris.length,config_validation:{uri_structure:"passed",protocols:["VLESS","Trojan"],transport:"WebSocket + TLS",profiles:generatedConfigs.map(({profile_id,display_name,protocol})=>({id:profile_id,name:display_name,protocol}))},transport_profiles:[{id:getPrimaryTransportProfile().id,label:getPrimaryTransportProfile().label}],token},201);
   }catch(error){
     if(publicRequest){
       try{await env.DB!.prepare("DELETE FROM ip_issue_limits WHERE owner_ip_hash=? AND subscription_id=?").bind(ownerIpHash,id).run();}
@@ -694,13 +669,7 @@ async function latestSubscriptionProfiles(
   try {
     const route = String(serverCode || "global").toLowerCase();
     const hosts = await getEdgeWorkerHosts(request, env);
-    const baseGenerated = await generateEdgeTransportProfiles(clientUuid, hosts, route);
-    const freeProfile = { ...baseGenerated[0], profile_id: route + "-free", display_name: "کانفیگ رایگان زرینیکس غیر قابل فروش" };
-    const freeUri = new URL(freeProfile.uri);
-    freeUri.searchParams.set("path", "/api/v1/connect/" + freeProfile.profile_id);
-    freeUri.hash = encodeURIComponent(freeProfile.display_name);
-    freeProfile.uri = freeUri.toString();
-    const generated = [...baseGenerated, freeProfile];
+    const generated = await generateEdgeTransportProfiles(clientUuid, hosts, route);
     return generated.map((profile) => ({
       id: profile.profile_id,
       protocol: profile.protocol,
@@ -905,6 +874,7 @@ async function handle(request: Request, env: Env, ctx?: ExecutionContext): Promi
     const limited = await enforceRateLimit(request, env, "admin-connectivity-probe", 3, 60);
     if (limited) return limited;
     const { probeCriticalServices } = await import("./connectivity-diagnostics");
+    const { connect } = await import("cloudflare:sockets");
     const connector = (hostname: string, port: number) => connect({ hostname, port });
     const result = await probeCriticalServices(connector);
     return json({ ok: true, ...result });
