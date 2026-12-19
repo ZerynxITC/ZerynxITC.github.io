@@ -1,7 +1,6 @@
 // Load each production dependency inside its own try/catch so the first
 // module-evaluation failure is reported instead of collapsing into Cloudflare 1101.
 const modules: Array<[string, () => Promise<unknown>]> = [
-  ["cloudflare:sockets", () => import("cloudflare:sockets")],
   ["transport-profiles", () => import("./transport-profiles")],
   ["config-generator", () => import("./config-generator")],
   ["dns-resolver", () => import("./dns-resolver")],
