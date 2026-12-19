@@ -52,10 +52,24 @@ test("production deployment is manual-only and includes automatic rollback", asy
   assert.doesNotMatch(workflow, /^\s+push:/m);
   assert.match(workflow, /Automatic rollback if release verification fails/);
   assert.match(workflow, /wrangler rollback/);
-  assert.match(workflow, /CF_ALLOW_RESOURCE_CREATE: \$\{\{ inputs\.bootstrap_resources \}\}/);\n  assert.match(workflow, /workers_subdomain:/);
+  assert.match(workflow, /CF_ALLOW_RESOURCE_CREATE: \$\{\{ inputs\.bootstrap_resources \}\}/);
+  assert.match(workflow, /workers_subdomain:/);
 });
 
-test("deployment bootstraps four gateway hosts only when explicitly selected", async () => {\n  const workflow = await readFile(new URL("../../.github/workflows/deploy-engine.yml", import.meta.url), "utf8");\n  const provision = await readFile(new URL("../scripts/provision-cloudflare.mjs", import.meta.url), "utf8");\n  const template = await readFile(new URL("../wrangler.template.toml", import.meta.url), "utf8");\n  for (const worker of ["zerynx-config-edge-2", "zerynx-config-edge-3", "zerynx-config-edge-4"]) {\n    assert.ok(workflow.includes(worker));\n    assert.ok(provision.includes(worker));\n    assert.ok(template.includes(worker));\n  }\n  assert.match(workflow, /bootstrap_resources:/);\n  assert.match(workflow, /CF_ALLOW_RESOURCE_CREATE: \\$\\{\\{ inputs\\.bootstrap_resources \\}\\}/);\n});\n\ntest("1101 watchdog scans every Worker and uses a bounded, opt-in repair budget", async () => {
+test("deployment bootstraps four gateway hosts only when explicitly selected", async () => {
+  const workflow = await readFile(new URL("../../.github/workflows/deploy-engine.yml", import.meta.url), "utf8");
+  const provision = await readFile(new URL("../scripts/provision-cloudflare.mjs", import.meta.url), "utf8");
+  const template = await readFile(new URL("../wrangler.template.toml", import.meta.url), "utf8");
+  for (const worker of ["zerynx-config-edge-2", "zerynx-config-edge-3", "zerynx-config-edge-4"]) {
+    assert.ok(workflow.includes(worker));
+    assert.ok(provision.includes(worker));
+    assert.ok(template.includes(worker));
+  }
+  assert.match(workflow, /bootstrap_resources:/);
+  assert.match(workflow, /CF_ALLOW_RESOURCE_CREATE: \\$\\{\\{ inputs\\.bootstrap_resources \\}\\}/);
+});
+
+test("1101 watchdog scans every Worker and uses a bounded, opt-in repair budget", async () => {
   const watchdog = await readFile(new URL("../../.github/workflows/worker-1101-watchdog.yml", import.meta.url), "utf8");
   for (const worker of ["zerynx-config-engine-v2", "zerynx-config-edge-2", "zerynx-config-edge-3", "zerynx-config-edge-4"]) assert.ok(watchdog.includes(worker));
   assert.match(watchdog, /cron: "\*\/5 \* \* \* \*"/);
