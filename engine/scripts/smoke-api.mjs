@@ -96,7 +96,7 @@ try {
   assert.equal(created.subscription.validity_days, 7);
   assert.ok(created.subscription_url.startsWith("https://zerynxitc.github.io/subscription.html?token="));
   assert.ok(created.config_uri.startsWith("vless://"));
-  assert.equal(created.config_count, 9);
+  assert.equal(created.config_count, 1);
   assert.ok(created.subscription_feed_url.endsWith("/feed"));
   assert.ok(created.token);
   assert.ok(created.config_uri.includes("@" + workerHost + ":443"), "VLESS URI must target the deployed Worker host");
@@ -115,18 +115,15 @@ try {
   assert.match(initialUserinfo, /download=0/);
   assert.ok(initialUserinfo.includes("total=" + expectedQuota), "subscription feed total must match the selected plan quota");
   const feedText = Buffer.from(await feedResponse.text(), "base64").toString("utf8").trim().split(/\r?\n/);
-  assert.equal(feedText.length, 9, "client subscription must contain nine profiles");
+  assert.equal(feedText.length, 1, "client subscription must contain one optimized profile");
   const edgeHosts = (wrangler.match(/EDGE_WORKER_HOSTS\s*=\s*"([^"]+)"/)?.[1] || "").split(",").filter(Boolean);
   assert.ok(edgeHosts.length >= 4, "four independently deployed Worker hostnames must be configured");
   for (const edgeHost of edgeHosts) assert.ok(feedText.some(uri => new URL(uri).hostname === edgeHost), "subscription feed must include a profile on " + edgeHost);
 
   assert.ok(feedText.every(uri => uri.startsWith("vless://") || uri.startsWith("trojan://")), "every feed line must be VLESS or Trojan");
-  assert.ok(feedText.some(uri => decodeURIComponent(new URL(uri).hash.slice(1)) === "کانفیگ رایگان زرینیکس غیر قابل فروش"), "feed must include the named non-resale free profile");
-  assert.equal(feedText.filter(uri => uri.startsWith("vless://")).length, 4, "feed must contain four VLESS profiles");
-  assert.equal(feedText.filter(uri => uri.startsWith("trojan://")).length, 4, "feed must contain four Trojan profiles");
-  const profilePaths = feedText.map(uri => new URL(uri).searchParams.get("path"));
-  assert.equal(new Set(profilePaths).size, 9, "all nine profiles must have unique route paths");
-  assert.equal(new Set(feedText).size, 9, "all nine client profiles must have unique transport paths");
+  assert.ok(feedText[0].startsWith("vless://"), "the selected primary profile must be VLESS");
+  assert.equal(new URL(feedText[0]).searchParams.get("path"), "/api/v1/connect/" + availablePlan.server_code.toLowerCase() + "-stable");
+  assert.equal(new Set(feedText).size, 1, "the feed must contain exactly one selected profile");
   // Existing subscription links must receive the latest generated profiles.
   const legacyTrojan = await d1("SELECT id FROM config_profiles WHERE subscription_id=? AND protocol LIKE 'trojan%' LIMIT 1", [subscriptionId]);
   assert.equal(legacyTrojan.length, 1, "a legacy Trojan profile must exist for the update test");
@@ -145,10 +142,10 @@ try {
   assert.equal(details.subscription.access_enabled, true);
   assert.equal(details.subscription.quota_bytes, expectedQuota);
   assert.ok(details.subscription.seconds_remaining > 6 * 86400);
-  assert.equal(details.subscription.configs.length, 9);
-  assert.equal(details.subscription.configs.filter(profile => profile.protocol === "vless-ws-tls").length, 5);
-  assert.equal(details.subscription.configs.filter(profile => profile.protocol === "trojan-ws-tls").length, 4);
-  assert.ok(details.subscription.configs.some(profile => profile.name === "کانفیگ رایگان زرینیکس غیر قابل فروش"));
+  assert.equal(details.subscription.configs.length, 1);
+  assert.equal(details.subscription.configs.filter(profile => profile.protocol === "vless-ws-tls").length, 1);
+  assert.equal(details.subscription.configs.filter(profile => profile.protocol === "trojan-ws-tls").length, 0);
+  assert.equal(details.subscription.configs[0].name, "ZERYNX-" + ({DE:"🇩🇪",GB:"🇬🇧",US:"🇺🇸",TR:"🇹🇷"}[availablePlan.server_code]) + "-1");
   assert.ok(details.subscription.configs.some(profile => profile.uri === created.config_uri));
 
   }
@@ -194,10 +191,10 @@ try {
   assert.equal(publicCreated.ok, true);
   assert.equal(publicCreated.subscription.server_code, publicPlan.server_code);
   assert.equal(publicCreated.subscription.quota_bytes, publicPlan.quota_gb * 1024 ** 3);
-  assert.equal(publicCreated.config_count, 9);
+  assert.equal(publicCreated.config_count, 1);
   const publicFeed = await workerFetch(publicCreated.subscription_feed_url, { cache: "no-store" });
   assert.equal(publicFeed.status, 200);
-  assert.equal(Buffer.from(await publicFeed.text(), "base64").toString("utf8").trim().split(/\r?\n/).length, 9);
+  assert.equal(Buffer.from(await publicFeed.text(), "base64").toString("utf8").trim().split(/\r?\n/).length, 1);
   assert.equal(publicCreated.subscription.validity_days, 7);
   assert.ok(publicCreated.subscription_url.startsWith("https://zerynxitc.github.io/subscription.html?token="));
   assert.ok(publicCreated.config_uri.startsWith("vless://"));
@@ -239,14 +236,14 @@ try {
     assert.equal(planCreated.ok, true);
     assert.equal(planCreated.subscription.server_code, serverCode);
     assert.equal(planCreated.subscription.quota_bytes, plan.quota_gb * 1024 ** 3);
-    assert.equal(planCreated.config_count, 9);
+    assert.equal(planCreated.config_count, 1);
     const hash = createHash("sha256").update(planCreated.token).digest("hex");
     const createdRows = await d1("SELECT id FROM subscriptions WHERE token_hash=? LIMIT 1", [hash]);
     assert.equal(createdRows.length, 1);
     additionalSubscriptionIds.push(String(createdRows[0].id));
   }
   }
-  console.log("Public Config Center issuance, one-link retrieval, nine unique subscription profiles, quotas and seven-day expiry passed.");
+  console.log("Public Config Center issuance, one optimized stable profile, quotas and seven-day expiry passed.");
 } finally {
   for (const id of [subscriptionId, publicSubscriptionId, ...additionalSubscriptionIds].filter(Boolean)) {
     await d1("DELETE FROM usage_events WHERE subscription_id=?", [id]);
