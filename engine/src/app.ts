@@ -963,9 +963,9 @@ export default {
       }
       if (normalizedPath.startsWith("/panel/api/") || normalizedPath.startsWith("/panel/sub/") ||
           normalizedPath === "/panel/vless" || normalizedPath.startsWith("/panel/vless/")) {
-        // @ts-ignore -- vendored JavaScript Worker source is bundled with Wrangler.
-        const panelModule = await import("../embedded/vpn-panel/worker/src/index.js");
-        return await panelModule.default.fetch(request, env, ctx);
+        // The VPN panel is isolated from the core module graph to prevent a
+        // Cloudflare runtime 1101. A separate Worker service binding will own these routes.
+        return json({ ok: false, error: "PANEL_WORKER_NOT_BOUND" }, 503);
       }
       if (normalizedPath === "/api/v1/connect" || /^\/api\/v1\/connect\/[a-z0-9-]+$/.test(normalizedPath)) {
         const { handleVlessWebSocket } = await import("./vless");
