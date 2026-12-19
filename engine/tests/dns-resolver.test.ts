@@ -8,7 +8,7 @@ test("accepts public IPv4 addresses returned by DNS", () => {
 });
 
 test("rejects private, reserved, malformed and non-IPv4 DNS answers", () => {
-  for (const ip of ["10.0.0.1", "127.0.0.1", "192.168.1.1", "169.254.1.1", "172.20.1.1", "100.64.0.1", "224.0.0.1", "8.8.8.999", "::1", "example.com"]) {
+  for (const ip of ["10.0.0.1", "127.0.0.1", "192.168.1.1", "169.254.1.1", "172.20.1.1", "100.64.0.1", "224.0.0.1", "8.8.8.999", "192.0.2.1", "198.51.100.10", "203.0.113.5", "::1", "example.com"]) {
     assert.equal(isPublicIPv4(ip), false, ip);
   }
 });
