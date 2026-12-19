@@ -76,10 +76,12 @@ test("Config Center no longer advertises a 500 GB Germany plan", async () => {
 });
 
 
-test("one subscription URL serves browser status mode and client feed mode", async () => {
+test("subscription response separates dashboard URL from client feed endpoint", async () => {
   const source = await readFile(new URL("../src/app.ts", import.meta.url), "utf8");
   assert.match(source, /X-Zerynx-Subscription-Mode/);
   assert.match(source, /Sec-Fetch-Dest/);
   assert.match(source, /return subscriptionFeed\(request, env, match\[1\]\)/);
-  assert.match(source, /subscription_url:feedUrl/);
+  assert.match(source, /subscription_url:dashboardUrl/);
+  assert.match(source, /subscription_feed_url:feedUrl/);
+  assert.match(source, /new URL\("\/api\/v1\/subscriptions\/".*\/feed/);
 });
