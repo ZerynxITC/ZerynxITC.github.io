@@ -8,9 +8,6 @@ minify = false
 enabled = true
 head_sampling_rate = 1.0
 
-[triggers]
-crons = ["*/1 * * * *"]
-
 [vars]
 APP_ENV = "production"
 ALLOWED_ORIGINS = "https://zerynxitc.github.io"
