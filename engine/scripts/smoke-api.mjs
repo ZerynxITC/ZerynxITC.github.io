@@ -138,7 +138,7 @@ try {
   assert.ok(!refreshedFeedText.includes("legacy-profile-marker"), "old subscription feeds must rebuild with the current generator");
   assert.equal(refreshedFeedText.split(/\r?\n/).length, 1, "existing subscription links must rebuild to one optimized profile");
 
-  const detailsResponse = await workerFetch(base + "/api/v1/subscriptions/" + token);
+  const detailsResponse = await workerFetch(base + "/api/v1/subscriptions/" + token, { headers: { "X-Zerynx-Subscription-Mode": "status" } });
   const details = await detailsResponse.json();
   assert.equal(detailsResponse.status, 200);
   assert.equal(details.ok, true);
@@ -208,7 +208,7 @@ try {
   assert.equal(publicRows.length, 1);
   publicSubscriptionId = String(publicRows[0].id);
   const publicToken = new URL(publicCreated.subscription_url).searchParams.get("token");
-  const publicDetailsResponse = await workerFetch(base + "/api/v1/subscriptions/" + publicToken);
+  const publicDetailsResponse = await workerFetch(base + "/api/v1/subscriptions/" + publicToken, { headers: { "X-Zerynx-Subscription-Mode": "status" } });
   const publicDetails = await publicDetailsResponse.json();
   assert.equal(publicDetailsResponse.status, 200);
   assert.equal(publicDetails.subscription.server_code, publicPlan.server_code);
