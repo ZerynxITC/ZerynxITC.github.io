@@ -1,20 +1,19 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const db = new DatabaseSync(":memory:");
-for (const migration of [
-  "0001_init.sql","0002_subscription_capacity.sql","0002_usage_counter_triggers.sql",
-  "0003_fix_usage_delete_trigger.sql","0003_plan_invariants.sql","0004_vless_credentials.sql",
-  "0005_capacity_metering_guard.sql","0006_server_plans_vip.sql","0007_germany_display_capacity.sql","0008_germany_capacity_four_issuable.sql","0009_germany_capacity_full.sql"
-]) db.exec(readFileSync(resolve(root, "migrations", migration), "utf8"));
+const migrations = readdirSync(resolve(root, "migrations"))
+  .filter(name => /^\d+_.+\.sql$/.test(name))
+  .sort();
+for (const migration of migrations) db.exec(readFileSync(resolve(root, "migrations", migration), "utf8"));
 
 const plans = {
-  DE: { quota: 500 * 1024 ** 3, country: "DE" },
+  DE: { quota: 100 * 1024 ** 3, country: "DE" },
   GB: { quota: 50 * 1024 ** 3, country: "GB" },
   US: { quota: 30 * 1024 ** 3, country: "GB" },
   TR: { quota: 15 * 1024 ** 3, country: "GB" }
