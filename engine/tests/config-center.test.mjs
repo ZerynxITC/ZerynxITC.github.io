@@ -91,7 +91,8 @@ test("subscription response uses one canonical URL for browser dashboard and cli
 test("each server plan advertises eight validated subscription profiles", async () => {
   const source = await readFile(new URL("../src/app.ts", import.meta.url), "utf8");
   assert.equal((source.match(/profile_count: 16/g) || []).length, 4);
-  assert.match(source, /buildTransportConfigs\(clientUuid, endpoint\.host, \[profile\], 443, route, index, endpoint\.address\)/);\n  assert.match(source, /buildTrojanConfigs\(clientUuid, endpoint\.host, \[profile\], 443, route, index \+ 4, endpoint\.address\)/);
+  assert.match(source, /buildTransportConfigs\(clientUuid, endpoint\.host, \[profile\], 443, route, index, endpoint\.address\)/);
+  assert.match(source, /buildTrojanConfigs\(clientUuid, endpoint\.host, \[profile\], 443, route, index \+ 4, endpoint\.address\)/);
 });
 
 
