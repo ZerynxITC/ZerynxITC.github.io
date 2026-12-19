@@ -45,8 +45,11 @@ test("subscription feed returns a latency-ranked multi-gateway pool with a route
   assert.ok(source.includes("Date.now() - checkedAt <= 120_000"));
   assert.ok(source.includes("await getEdgeWorkerHosts(request, env, serverCode)"));
   assert.match(source, /candidates.sort\(\(a, b\) => a.latency - b.latency/);
-  assert.match(source, /const pool = \[\.\.\.new Set\(ordered\.map\(\(candidate\) => candidate\.host\)\)\]\.slice\(0, 4\)/);\n  assert.match(source, /return pool/);
-  assert.match(source, /const routeTargets = String\(route \|\| ""\)\.toLowerCase\(\) === "de" \? hosts\.slice\(0, 1\) : hosts\.slice\(0, 4\)/);\n  assert.match(source, /resolveWorkerIPv4s\(host\)/);\n  assert.match(source, /buildTrojanConfigs/);
+  assert.match(source, /const pool = \[\.\.\.new Set\(ordered\.map\(\(candidate\) => candidate\.host\)\)\]\.slice\(0, 4\)/);
+  assert.match(source, /return pool/);
+  assert.match(source, /const routeTargets = String\(route \|\| ""\)\.toLowerCase\(\) === "de" \? hosts\.slice\(0, 1\) : hosts\.slice\(0, 4\)/);
+  assert.match(source, /resolveWorkerIPv4s\(host\)/);
+  assert.match(source, /buildTrojanConfigs/);
   assert.match(source, /preferred_route: preferredRoute \|\| null/);
 });
 
