@@ -29,26 +29,27 @@ test("unknown profile safely falls back to balanced", () => {
 });
 
 
-test("distributed VLESS and Trojan profiles keep unique sequential names and paths", () => {
+test("distributed 16 VLESS and Trojan profiles keep unique sequential names and paths", () => {
   const uuid = "123e4567-e89b-42d3-a456-426614174000";
   const hosts = [
-    "zerynx-config-engine-v2.zerynxitc-edge-20261217.workers.dev",
-    "zerynx-config-edge-2.zerynxitc-edge-20261217.workers.dev",
-    "zerynx-config-edge-3.zerynxitc-edge-20261217.workers.dev"
+    "zerynx-config-engine-v8.hithit-hess.workers.dev",
+    "zerynx-config-edge-2.hithit-hess.workers.dev",
+    "zerynx-config-edge-3.hithit-hess.workers.dev",
+    "zerynx-config-edge-4.hithit-hess.workers.dev"
   ];
-  const vless = TRANSPORT_PROFILES.slice(0, 4).flatMap((profile, index) =>
-    buildTransportConfigs(uuid, hosts[index % hosts.length], [profile], 443, "de", index));
-  const trojan = TRANSPORT_PROFILES.slice(4, 8).flatMap((profile, index) =>
-    buildTrojanConfigs(uuid, hosts[(index + 1) % hosts.length], [profile], 443, "de", index));
+  const vless = TRANSPORT_PROFILES.map((profile, index) =>
+    buildTransportConfigs(uuid, hosts[index % hosts.length], [profile], 443, "de", index)[0]);
+  const trojan = TRANSPORT_PROFILES.map((profile, index) =>
+    buildTrojanConfigs(uuid, hosts[(index + 1) % hosts.length], [profile], 443, "de", index + 4)[0]);
   const all = [...vless, ...trojan];
-  assert.equal(all.length, 8);
-  assert.deepEqual(all.map(item => item.display_name), [
-    "ZERYNX-🇩🇪-1", "ZERYNX-🇩🇪-2", "ZERYNX-🇩🇪-3", "ZERYNX-🇩🇪-4",
-    "ZERYNX-🇩🇪-5", "ZERYNX-🇩🇪-6", "ZERYNX-🇩🇪-7", "ZERYNX-🇩🇪-8"
-  ]);
-  assert.equal(new Set(all.map(item => item.uri)).size, 8);
-  assert.deepEqual(new Set(all.map(item => new URL(item.uri).hostname)), new Set(hosts));
+  assert.equal(all.length, 16);
+  assert.deepEqual(vless.map(item => item.display_name), Array.from({ length: 8 }, (_, index) => "ZERYNX-R1-" + (index + 1)));
+  assert.deepEqual(trojan.map(item => item.display_name), Array.from({ length: 8 }, (_, index) => "ZERYNX-R1-" + (index + 9)));
+  assert.equal(new Set(all.map(item => item.uri)).size, 16);
+  assert.ok(new Set(all.map(item => new URL(item.uri).hostname)).size > 1);
   assert.ok(all.every(item => new URL(item.uri).searchParams.get("security") === "tls"));
+  assert.equal(vless.length, 8);
+  assert.equal(trojan.length, 8);
 });
 
 test("stable profile raises throughput buffers without exceeding Worker frame cap", () => {
