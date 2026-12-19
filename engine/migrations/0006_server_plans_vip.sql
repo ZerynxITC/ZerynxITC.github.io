@@ -21,7 +21,7 @@ CREATE TRIGGER trg_subscription_plan_quota_insert
 BEFORE INSERT ON subscriptions
 WHEN (NEW.unlimited_expiry = 0 AND NEW.expires_at > strftime('%Y-%m-%dT%H:%M:%fZ','now')
       AND NEW.quota_bytes IS NULL)
-  OR (NEW.unlimited_expiry = 0 AND NEW.server_code = 'DE' AND NEW.quota_bytes <> 536870912000)
+  OR (NEW.unlimited_expiry = 0 AND NEW.server_code = 'DE' AND NEW.quota_bytes <> 107374182400)
   OR (NEW.unlimited_expiry = 0 AND NEW.server_code = 'GB' AND NEW.quota_bytes <> 53687091200)
   OR (NEW.unlimited_expiry = 0 AND NEW.server_code = 'US' AND NEW.quota_bytes <> 32212254720)
   OR (NEW.unlimited_expiry = 0 AND NEW.server_code = 'TR' AND NEW.quota_bytes <> 16106127360)
@@ -33,7 +33,7 @@ END;
 CREATE TRIGGER trg_subscription_plan_quota_update
 BEFORE UPDATE OF server_code, quota_bytes, unlimited_expiry, expires_at ON subscriptions
 WHEN (NEW.unlimited_expiry = 0 AND NEW.quota_bytes IS NULL)
-  OR (NEW.unlimited_expiry = 0 AND NEW.server_code = 'DE' AND NEW.quota_bytes <> 536870912000)
+  OR (NEW.unlimited_expiry = 0 AND NEW.server_code = 'DE' AND NEW.quota_bytes <> 107374182400)
   OR (NEW.unlimited_expiry = 0 AND NEW.server_code = 'GB' AND NEW.quota_bytes <> 53687091200)
   OR (NEW.unlimited_expiry = 0 AND NEW.server_code = 'US' AND NEW.quota_bytes <> 32212254720)
   OR (NEW.unlimited_expiry = 0 AND NEW.server_code = 'TR' AND NEW.quota_bytes <> 16106127360)
