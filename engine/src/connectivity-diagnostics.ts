@@ -2,8 +2,11 @@ import { connectOnce, type OpenableSocket, type SocketConnector } from "./tcp-op
 
 export const CRITICAL_SERVICES = [
   "www.youtube.com",
+  "www.googlevideo.com",
   "www.instagram.com",
-  "api.telegram.org"
+  "api.telegram.org",
+  "web.whatsapp.com",
+  "www.google.com"
 ] as const;
 
 export interface ConnectivityResult {
