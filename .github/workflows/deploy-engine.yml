@@ -382,6 +382,7 @@ jobs:
           printf '%s' "$WORKER_INTERNAL_TOKENS_JSON" | npx wrangler secret put INTERNAL_TOKENS_JSON --config wrangler.toml
 
       - name: Verify core Worker after binding secrets
+        id: verify-core-postsecret
         shell: bash
         run: |
           set -euo pipefail
@@ -510,7 +511,7 @@ jobs:
           NODE
 
       - name: Collect Cloudflare runtime exception details
-        if: always() && steps.deploy-main.outcome == 'failure'
+        if: failure() && steps.verify-core-postsecret.outcome == 'failure'
         working-directory: engine
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
