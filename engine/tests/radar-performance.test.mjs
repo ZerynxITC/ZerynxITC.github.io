@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 
-const source = await readFile(new URL("../src/index.ts", import.meta.url), "utf8");
+const source = await readFile(new URL("../src/app.ts", import.meta.url), "utf8");
 
 test("Capacity returns immediately while radar refresh runs in the background", async () => {
   assert.match(source, /const RADAR_CACHE_MS = 30_000/);
@@ -64,7 +64,7 @@ test("production deployment is manual or explicitly one-shot gated and includes 
 
 test("admin connectivity diagnostics are fixed-target, authenticated and included in release smoke", async () => {
   const workflow = await readFile(new URL("../../.github/workflows/deploy-engine.yml", import.meta.url), "utf8");
-  const source = await readFile(new URL("../src/index.ts", import.meta.url), "utf8");
+  const source = await readFile(new URL("../src/app.ts", import.meta.url), "utf8");
   const smoke = await readFile(new URL("../scripts/smoke-sites.mjs", import.meta.url), "utf8");
   assert.match(source, /\/api\/v1\/admin\/connectivity/);
   assert.match(source, /authorized\(request, env\.ADMIN_API_TOKEN\)/);
