@@ -27,6 +27,8 @@ async function d1(sql, params = []) {
   return payload.result?.[0]?.results || [];
 }
 
+const planTriggers = await d1("SELECT name, sql FROM sqlite_master WHERE type='trigger' AND name LIKE 'trg_subscription_plan_quota%' ORDER BY name");
+console.log("Active subscription quota triggers:", JSON.stringify(planTriggers));
 let subscriptionId = "";
 let publicSubscriptionId = "";
 const additionalSubscriptionIds = [];
@@ -81,7 +83,7 @@ try {
     try {
       created = JSON.parse(responseText);
       if (response.status === 201 && created?.ok === true) break;
-      lastResponse = "HTTP " + response.status + " " + responseText.slice(0, 220);
+      lastResponse = "HTTP " + response.status + " " + responseText.slice(0, 1200);
       created = undefined;
       if (response.status !== 401 && response.status < 500) break;
     } catch {
