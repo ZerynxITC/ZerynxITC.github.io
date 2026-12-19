@@ -28,7 +28,7 @@ try{
  const prefix=Buffer.from("ZERYNX-TROJAN-E2E:"+randomUUID()+":");
  const payload=Buffer.concat([prefix,Buffer.from("x".repeat(4096-prefix.length-1)+"\n")]);
  const head=Buffer.from([...Buffer.from(trojanHash,"ascii"),13,10,1,3,domain.length,...domain,port>>8,port&255,13,10]);
- const socketUrl=base.replace(/^https:/,"wss:").replace(/\/+$/,"")+"/api/v1/trojan/"+code.toLowerCase()+"-balanced";
+ const socketUrl=base.replace(/^https:/,"wss:").replace(/\/+$/,"")+"/api/v1/trojan/"+code.toLowerCase()+"-stable";
  const echoed=await new Promise((resolve,reject)=>{
   const ws=new WebSocket(socketUrl,{headers:{"User-Agent":"ZERYNX-Trojan-Smoke/1.0"}});ws.binaryType="arraybuffer";
   let received=Buffer.alloc(0);const timer=setTimeout(()=>{try{ws.close()}catch{}reject(new Error("Trojan TCP tunnel timed out"))},20000);
