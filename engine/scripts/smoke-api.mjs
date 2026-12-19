@@ -134,7 +134,7 @@ try {
   assert.equal(refreshedFeedResponse.status, 200);
   const refreshedFeedText = Buffer.from(await refreshedFeedResponse.text(), "base64").toString("utf8").trim();
   assert.ok(!refreshedFeedText.includes("legacy-profile-marker"), "old subscription feeds must rebuild with the current generator");
-  assert.equal(refreshedFeedText.split(/\r?\n/).length, 9, "existing subscription feed must retain all nine current profiles");
+  assert.equal(refreshedFeedText.split(/\r?\n/).length, 1, "existing subscription links must rebuild to one optimized profile");
 
   const detailsResponse = await workerFetch(base + "/api/v1/subscriptions/" + token);
   const details = await detailsResponse.json();
