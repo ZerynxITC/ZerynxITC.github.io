@@ -282,14 +282,6 @@ jobs:
           if (!response.ok && response.status !== 404) throw new Error('Application probe cleanup failed: ' + JSON.stringify(payload.errors || response.status));
           NODE
 
-      - name: Delete failed v6 Worker before clean v7 recreation
-        shell: bash
-        run: |
-          set -euo pipefail
-          response=$(curl -sS -X DELETE "https://api.cloudflare.com/client/v4/accounts/$CF_ACCOUNT_ID/workers/scripts/zerynx-config-engine-v6" -H "Authorization: Bearer $CF_API_TOKEN")
-          printf '%s' "$response" | jq '{success, errors}'
-          printf '%s' "$response" | jq -e '.success == true or any(.errors[]?; .code == 10007)' >/dev/null
-
       - name: Deploy Config Engine Worker in place with bounded retries
         id: deploy-main
         working-directory: engine
@@ -458,6 +450,14 @@ jobs:
           NODE
           echo "WORKER_BASE_URL=https://zerynx-config-engine-v7.${CF_WORKERS_SUBDOMAIN}.workers.dev" >> "$GITHUB_ENV"
           echo "EDGE_WORKER_BASE_URLS=https://zerynx-config-edge-2.${CF_WORKERS_SUBDOMAIN}.workers.dev,https://zerynx-config-edge-3.${CF_WORKERS_SUBDOMAIN}.workers.dev,https://zerynx-config-edge-4.${CF_WORKERS_SUBDOMAIN}.workers.dev" >> "$GITHUB_ENV"
+
+      - name: Remove legacy v6 only after all gateways are rebound to v7
+        shell: bash
+        run: |
+          set -euo pipefail
+          response=$(curl -sS -X DELETE "https://api.cloudflare.com/client/v4/accounts/$CF_ACCOUNT_ID/workers/scripts/zerynx-config-engine-v6" -H "Authorization: Bearer $CF_API_TOKEN")
+          printf '%s' "$response" | jq '{success, errors}'
+          printf '%s' "$response" | jq -e '.success == true or any(.errors[]?; .code == 10007)' >/dev/null
 
       - name: Verify Worker health and capacity
         run: |
