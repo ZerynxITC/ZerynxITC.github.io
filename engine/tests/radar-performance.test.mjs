@@ -40,7 +40,7 @@ test("shared edge routes are probed through distinct configured worker gateways"
 });
 
 test("subscription feed prefers the selected country gateway when it is freshly healthy", () => {
-  assert.ok(source.includes("async function getEdgeWorkerHosts(request: Request, env: Env, preferredRoute = ""): Promise<string[]>"));
+  assert.ok(source.includes('async function getEdgeWorkerHosts(request: Request, env: Env, preferredRoute = ""): Promise<string[]>'));
   assert.ok(source.includes('row.status === "online"'));
   assert.ok(source.includes("Date.now() - checkedAt <= 120_000"));
   assert.ok(source.includes("await getEdgeWorkerHosts(request, env, serverCode)"));
