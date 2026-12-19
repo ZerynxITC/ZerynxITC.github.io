@@ -111,9 +111,22 @@ try {
   assert.equal(rows.length, 1);
   subscriptionId = String(rows[0].id);
 
-  const token = new URL(created.subscription_url).searchParams.get("token");
+  const token = new URL(created.subscription_url).pathname.split("/").pop();
   assert.equal(token, created.token);
-  const feedResponse = await workerFetch(created.subscription_feed_url, { cache: "no-store" });
+  const browserResponse = await workerFetch(created.subscription_url, {
+    redirect: "manual",
+    headers: { accept: "text/html", "sec-fetch-dest": "document" }
+  });
+  assert.equal(browserResponse.status, 302, "opening the canonical URL in a browser must redirect to the status dashboard");
+  assert.ok(browserResponse.headers.get("location")?.startsWith(created.dashboard_url));
+  const statusResponse = await workerFetch(created.subscription_url, {
+    cache: "no-store",
+    headers: { "X-Zerynx-Subscription-Mode": "status", Origin: "https://zerynxitc.github.io" }
+  });
+  assert.equal(statusResponse.status, 200, "the canonical URL must expose JSON status with the status mode header");
+  const statusPayload = await statusResponse.json();
+  assert.equal(statusPayload.subscription.configs.length, 8);
+  const feedResponse = await workerFetch(created.subscription_url, { cache: "no-store" });
   assert.equal(feedResponse.status, 200, "client subscription feed must be available");
   const initialUserinfo = feedResponse.headers.get("subscription-userinfo") || "";
   assert.match(initialUserinfo, /upload=0/);
