@@ -1,5 +1,5 @@
-// Diagnostic entrypoint: dynamically load the exact production application module
-// inside fetch so module-evaluation failures are returned as structured diagnostics.
+// Guarded production entrypoint: dynamically load the exact application module
+// inside fetch so module-evaluation failures are logged without crashing the isolate.
 export default {
   async fetch(request: Request, env: unknown, ctx: ExecutionContext): Promise<Response> {
     try {
@@ -17,7 +17,7 @@ export default {
         ? { name: error.name, message: error.message, stack: error.stack || "" }
         : { name: "UnknownError", message: String(error), stack: "" };
       console.error("ZERYNX_APP_MODULE_LOAD_FAILURE", JSON.stringify(value));
-      return Response.json({ ok: false, diagnostic: "APP_MODULE_LOAD_FAILURE", ...value }, {
+      return Response.json({ ok: false, diagnostic: "APP_MODULE_LOAD_FAILURE" }, {
         status: 500,
         headers: { "cache-control": "no-store" }
       });
