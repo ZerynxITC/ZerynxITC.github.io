@@ -1,4 +1,3 @@
-import { connect } from "cloudflare:sockets";
 import { connectWithRace, type OpenableSocket, type SocketConnector } from "./tcp-optimizer.ts";
 
 export const CRITICAL_SERVICES = [
@@ -15,10 +14,8 @@ export interface ConnectivityResult {
   error?: string;
 }
 
-const defaultConnector: SocketConnector<OpenableSocket> = (hostname, port) => connect({ hostname, port });
-
 export async function probeCriticalServices(
-  connector: SocketConnector<OpenableSocket> = defaultConnector,
+  connector: SocketConnector<OpenableSocket>,
   fetcher: typeof fetch = fetch,
   timeoutMs = 4000
 ): Promise<{ checked_at: string; reachable: number; total: number; results: ConnectivityResult[] }> {
