@@ -1,7 +1,7 @@
 const DNS_PROVIDERS = [
   { name: "cloudflare", url: "https://cloudflare-dns.com/dns-query" },
   { name: "google", url: "https://dns.google/resolve" },
-  { name: "quad9", url: "https://dns.adguard-dns.com/resolve" }
+  { name: "adguard", url: "https://dns.adguard-dns.com/resolve" }
 ] as const;
 
 type DnsAnswer = { type?: number; data?: string; TTL?: number; ttl?: number };
