@@ -293,7 +293,7 @@ jobs:
           echo "Wrangler entrypoint: $(grep '^main' wrangler.toml)"
           deployed=0
           for attempt in 1 2 3; do
-            echo "Fresh v5 Worker deployment attempt $attempt/3"
+            echo "Production Worker deployment attempt $attempt/3"
             if npx wrangler deploy --config wrangler.toml; then
               deployed=1
               break
@@ -305,11 +305,32 @@ jobs:
             fi
           done
           if [ "$deployed" -ne 1 ]; then
-            echo "::error::Fresh v5 deployment failed after three attempts. The previous Worker remains available."
+            echo "::error::Production deployment failed after three attempts. The previous Worker remains available."
             exit 1
           fi
 
+      - name: Enable the core workers.dev route immediately after deployment
+        id: enable-core-route
+        shell: bash
+        run: |
+          set -euo pipefail
+          node --input-type=module <<'NODE'
+          const name = "zerynx-config-engine-v6";
+          const url = "https://api.cloudflare.com/client/v4/accounts/" + process.env.CF_ACCOUNT_ID + "/workers/scripts/" + name + "/subdomain";
+          const response = await fetch(url, {
+            method: "POST",
+            headers: { authorization: "Bearer " + process.env.CF_API_TOKEN, "content-type": "application/json" },
+            body: JSON.stringify({ enabled: true })
+          });
+          const payload = await response.json().catch(() => ({}));
+          console.log(JSON.stringify({ worker: name, status: response.status, success: payload.success ?? false, enabled: payload.result?.enabled ?? false, errors: payload.errors || [] }));
+          if (!response.ok || !payload.success || payload.result?.enabled !== true) {
+            throw new Error("CORE_WORKERS_DEV_ROUTE_ENABLE_FAILED");
+          }
+          NODE
+
       - name: Verify core Worker before binding secrets
+        id: verify-core-presecret
         shell: bash
         run: |
           set -euo pipefail
@@ -332,6 +353,26 @@ jobs:
               exit 1
             fi
           done
+
+      - name: Capture main Worker runtime exception before rollback
+        if: failure() && steps.verify-core-presecret.outcome == 'failure'
+        working-directory: engine
+        env:
+          CLOUDFLARE_API_TOKEN: \${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: \${{ env.CF_ACCOUNT_ID }}
+        shell: bash
+        run: |
+          set +e
+          timeout 25s npx wrangler tail zerynx-config-engine-v6 --format json --sampling-rate 0.99 > /tmp/zerynx-main-tail.log 2>&1 &
+          TAIL_PID=$!
+          sleep 4
+          curl -sS --max-time 10 "https://zerynx-config-engine-v6.$CF_WORKERS_SUBDOMAIN.workers.dev/__boot" >/tmp/zerynx-main-response.txt 2>&1 || true
+          sleep 4
+          kill "$TAIL_PID" 2>/dev/null || true
+          wait "$TAIL_PID" 2>/dev/null || true
+          tail -n 180 /tmp/zerynx-main-tail.log 2>/dev/null || true
+          head -c 1200 /tmp/zerynx-main-response.txt 2>/dev/null || true
+          exit 0
 
       - name: Bind required production secrets to the core Worker
         working-directory: engine
