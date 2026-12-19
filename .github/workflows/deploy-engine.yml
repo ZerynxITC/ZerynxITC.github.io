@@ -244,68 +244,33 @@ jobs:
 
       - name: Collect Cloudflare runtime exception details
         if: always()
+        working-directory: engine
         env:
-          CF_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CF_ACCOUNT_ID: ${{ env.CF_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ env.CF_ACCOUNT_ID }}
+        shell: bash
         run: |
-          node --input-type=module <<'NODE'
-          const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
-          await sleep(20000);
-          const from = Date.now() - 10 * 60 * 1000;
-          const to = Date.now();
-          const payload = {
-            queryId: 'zerynx-boot-runtime-diagnostic',
-            timeframe: { from, to },
-            view: 'events',
-            limit: 100,
-            parameters: {
-              datasets: ['workers'],
-              filterCombination: 'and',
-              filters: [{
-                key: '$metadata.service',
-                operation: 'eq',
-                type: 'string',
-                value: 'zerynx-config-engine-v2'
-              }]
-            }
-          };
-          try {
-            const response = await fetch(`https://api.cloudflare.com/client/v4/accounts/${process.env.CF_ACCOUNT_ID}/workers/observability/telemetry/query`, {
-              method: 'POST',
-              headers: {
-                authorization: `Bearer ${process.env.CF_API_TOKEN}`,
-                'content-type': 'application/json'
-              },
-              body: JSON.stringify(payload),
-              signal: AbortSignal.timeout(20000)
-            });
-            const result = await response.json().catch(() => ({}));
-            if (!response.ok || result.success !== true) {
-              console.log('Cloudflare observability query unavailable:', JSON.stringify({ status: response.status, errors: result.errors || [] }));
-              process.exit(0);
-            }
-            const events = result.result?.events?.events || [];
-            console.log('Cloudflare runtime diagnostic events:', events.length);
-            for (const event of events.slice(-40)) {
-              const meta = event.$metadata || {};
-              const workers = event.$workers || {};
-              console.log(JSON.stringify({
-                timestamp: event.timestamp,
-                level: meta.level,
-                message: meta.message,
-                error: meta.error,
-                stackId: meta.stackId,
-                requestId: meta.requestId,
-                rayId: meta.rayId,
-                url: meta.url,
-                outcome: workers.outcome,
-                eventType: workers.eventType
-              }));
-            }
-          } catch (error) {
-            console.log('Cloudflare observability diagnostic failed:', error instanceof Error ? error.message : String(error));
-          }
-          NODE
+          set +e
+          rm -f /tmp/zerynx-worker-tail.log
+          timeout 25s npx wrangler tail zerynx-config-engine-v2 --format json --sampling-rate 1 > /tmp/zerynx-worker-tail.log 2>&1 &
+          TAIL_PID=$!
+          sleep 5
+          echo "Triggering a clean diagnostic request against the deployed Worker."
+          curl -sS --max-time 12 -D /tmp/zerynx-probe-headers.txt -o /tmp/zerynx-probe-body.txt "${WORKER_BASE_URL:-https://zerynx-config-engine-v2.${CF_WORKERS_SUBDOMAIN}.workers.dev}/__boot" || true
+          sleep 5
+          kill "$TAIL_PID" 2>/dev/null || true
+          wait "$TAIL_PID" 2>/dev/null || true
+          echo "=== Worker tail diagnostics (secrets and request headers are not printed) ==="
+          if [ -f /tmp/zerynx-worker-tail.log ]; then
+            grep -Ei 'exception|error|stack|ZERYNX_FETCH_ENTRY|outcome|boot|script|module|uncaught' /tmp/zerynx-worker-tail.log | tail -n 100 || cat /tmp/zerynx-worker-tail.log
+          else
+            echo "Wrangler tail did not create a log file."
+          fi
+          echo "=== Boot probe response ==="
+          head -n 1 /tmp/zerynx-probe-headers.txt 2>/dev/null || true
+          head -c 500 /tmp/zerynx-probe-body.txt 2>/dev/null || true
+          echo
+          exit 0
 
       - name: Verify real subscription creation and nine-profile feed
         working-directory: engine
