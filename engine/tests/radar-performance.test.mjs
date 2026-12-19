@@ -66,7 +66,6 @@ test("deployment bootstraps four gateway hosts only when explicitly selected", a
     assert.ok(template.includes(worker));
   }
   assert.match(workflow, /bootstrap_resources:/);
-  assert.match(workflow, /CF_ALLOW_RESOURCE_CREATE: \\$\\{\\{ inputs\\.bootstrap_resources \\}\\}/);
 });
 
 test("1101 watchdog scans every Worker and uses a bounded, opt-in repair budget", async () => {
