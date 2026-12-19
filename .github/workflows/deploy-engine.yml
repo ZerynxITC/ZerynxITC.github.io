@@ -204,16 +204,46 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          sed -e 's/name = "zerynx-config-engine-v3"/name = "zerynx-config-engine-app-probe"/' -e 's#main = "src/index.ts"#main = "src/module-graph-probe.ts"#' -e '/^\[triggers\]/,+1d' wrangler.toml > wrangler.app-probe.toml
-          npx wrangler deploy --config wrangler.app-probe.toml
-          node --input-type=module <<'NODE'
-          const url = 'https://zerynx-config-engine-app-probe.' + process.env.CF_WORKERS_SUBDOMAIN + '.workers.dev/';
-          await new Promise(resolve => setTimeout(resolve, 5000));
-          const response = await fetch(url, { signal: AbortSignal.timeout(15000), headers: { 'cache-control': 'no-store' } });
-          const body = await response.text();
-          console.log('Application dependency isolation:', response.status, body.slice(0, 3000));
-          if (!response.ok || !body.includes('"boot":"module-graph"')) throw new Error('An application dependency failed to load: ' + body.slice(0, 3000));
-          NODE
+          cat > src/module-isolation-probe.template.ts <<'TS'
+          // @ts-ignore -- the import path is replaced with one real module before Wrangler bundles this probe.
+          import * as target from "__MODULE_PATH__";
+          export default {
+            async fetch(): Promise<Response> {
+              return Response.json({ ok: true, boot: "module-probe", module: "__MODULE_PATH__", exports: Object.keys(target) }, {
+                headers: { "cache-control": "no-store" }
+              });
+            }
+          };
+          TS
+          sed -e 's/name = "zerynx-config-engine-v3"/name = "zerynx-config-engine-module-probe"/' -e 's#main = "src/index.ts"#main = "src/module-isolation-probe.ts"#' -e '/^\[triggers\]/,+1d' wrangler.toml > wrangler.module-probe.toml
+          modules=(
+            "./transport-profiles"
+            "./config-generator"
+            "./dns-resolver"
+            "./endpoint-selector"
+            "./sha224"
+            "./connectivity-diagnostics"
+            "./vless"
+            "./admin-dashboard"
+            "./embedded-panel-assets"
+            "../embedded/vpn-panel/worker/src/index.js"
+          )
+          url="https://zerynx-config-engine-module-probe.${CF_WORKERS_SUBDOMAIN}.workers.dev/"
+          for module in "${modules[@]}"; do
+            echo "=== Isolating module: $module ==="
+            sed "s#__MODULE_PATH__#$module#g" src/module-isolation-probe.template.ts > src/module-isolation-probe.ts
+            npx wrangler deploy --config wrangler.module-probe.toml
+            sleep 3
+            body_file=$(mktemp)
+            status=$(curl -sS --max-time 15 -o "$body_file" -w '%{http_code}' "$url" || true)
+            body=$(cat "$body_file" 2>/dev/null || true)
+            rm -f "$body_file"
+            echo "Module $module => HTTP $status; response: ${body:0:1800}"
+            if [ "$status" != "200" ] || ! printf '%s' "$body" | grep -q '"boot":"module-probe"'; then
+              echo "::error::Cloudflare runtime failed while loading module: $module"
+              exit 1
+            fi
+          done
 
       - name: Isolate full application module from the minimal Worker shell
         working-directory: engine
