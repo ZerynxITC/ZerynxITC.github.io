@@ -899,6 +899,14 @@ async function handle(request: Request, env: Env, ctx?: ExecutionContext): Promi
   if (revokeMatch && request.method === "POST") return revokeAdminSubscription(request, env, revokeMatch[1]);
   if (path === "/api/v1/capacity" && request.method === "GET") return capacity(env, ctx);
   if (path === "/api/v1/admin/nodes" && request.method === "POST") return upsertNode(request, env);
+  if (path === "/api/v1/admin/connectivity" && request.method === "GET") {
+    if (!authorized(request, env.ADMIN_API_TOKEN)) return json({ ok: false, error: "UNAUTHORIZED" }, 401);
+    const limited = await enforceRateLimit(request, env, "admin-connectivity-probe", 3, 60);
+    if (limited) return limited;
+    const { probeCriticalServices } = await import("./connectivity-diagnostics");
+    const result = await probeCriticalServices();
+    return json({ ok: true, ...result });
+  }
   if (path === "/api/v1/admin/subscriptions" && request.method === "POST") {
     if (!authorized(request, env.ADMIN_API_TOKEN)) return json({ ok: false, error: "UNAUTHORIZED" }, 401);
     return createSubscription(request, env, false, ctx);
