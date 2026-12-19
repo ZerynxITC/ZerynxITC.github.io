@@ -554,7 +554,7 @@ async function createSubscription(request: Request, env: Env, publicRequest = fa
   if(!routeNode||Number(routeNode.enabled)!==1||routeNode.status!=="online"||!routeFresh) {
     return json({ok:false,error:"SERVER_UNAVAILABLE"},503);
   }
-  const basePlan=({DE:{name:"Germany",quota:500*1024**3,quotaGb:500},GB:{name:"United Kingdom",quota:50*1024**3,quotaGb:50},US:{name:"United States",quota:30*1024**3,quotaGb:30},TR:{name:"Türkiye",quota:15*1024**3,quotaGb:15}} as const)[serverCode as "DE"|"GB"|"US"|"TR"];
+  const basePlan=({DE:{name:"Germany",quota:100*1024**3,quotaGb:100},GB:{name:"United Kingdom",quota:50*1024**3,quotaGb:50},US:{name:"United States",quota:30*1024**3,quotaGb:30},TR:{name:"Türkiye",quota:15*1024**3,quotaGb:15}} as const)[serverCode as "DE"|"GB"|"US"|"TR"];
   const vipCode=typeof body.vip_code==="string"?body.vip_code.trim():"";
   if(vipCode.length>128)return json({ok:false,error:"INVALID_VIP_CODE"},400);
   const vipDigest=await sha256(vipCode);
