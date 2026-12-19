@@ -142,7 +142,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          PROBE_NAME="zerynx-config-engine-probe-\${GITHUB_RUN_ID}"
+          PROBE_NAME="zerynx-config-engine-probe-${GITHUB_RUN_ID}"
           echo "ZERYNX_PROBE_NAME=$PROBE_NAME" >> "$GITHUB_ENV"
           export CLOUDFLARE_API_TOKEN="$CF_API_TOKEN"
           export CLOUDFLARE_ACCOUNT_ID="$CF_ACCOUNT_ID"
@@ -157,7 +157,7 @@ jobs:
               status=$(curl -sS --max-time 12 -o "$body_file" -w '%{http_code}' "https://$PROBE_NAME.$CF_WORKERS_SUBDOMAIN.workers.dev/" || true)
               body=$(cat "$body_file" 2>/dev/null || true)
               rm -f "$body_file"
-              echo "Runtime attempt $attempt => HTTP $status; response: \${body:0:1000}"
+              echo "Runtime attempt $attempt => HTTP $status; response: ${body:0:1000}"
               if [ "$status" = "200" ] && printf '%s' "$body" | jq -e '.boot == true and .d1_binding == true and .rate_limit_kv == true and .bot_state_kv == true and .sockets_module == "ready"' >/dev/null; then return 0; fi
               [ "$attempt" -eq 8 ] || sleep 2
             done
@@ -176,8 +176,8 @@ jobs:
         if: failure() && steps.storage-probe.outcome == 'failure'
         working-directory: engine
         env:
-          CLOUDFLARE_API_TOKEN: \${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: \${{ env.CF_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ env.CF_ACCOUNT_ID }}
         shell: bash
         run: |
           set +e
@@ -196,8 +196,8 @@ jobs:
       - name: Remove temporary runtime probe Worker
         if: always() && env.ZERYNX_PROBE_NAME != ''
         env:
-          CLOUDFLARE_API_TOKEN: \${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: \${{ env.CF_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ env.CF_ACCOUNT_ID }}
         run: |
           node --input-type=module <<'NODE'
           const name = process.env.ZERYNX_PROBE_NAME;
@@ -212,6 +212,7 @@ jobs:
           NODE
 
       - name: Test full core application module and isolate secret bindings
+        id: app-probe
         working-directory: engine
         shell: bash
         run: |
@@ -242,11 +243,11 @@ jobs:
           probe_app
 
       - name: Capture application probe exception
-        if: failure() && steps.deploy-main.outcome != 'success'
+        if: failure() && steps.app-probe.outcome == 'failure'
         working-directory: engine
         env:
-          CLOUDFLARE_API_TOKEN: \${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: \${{ env.CF_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ env.CF_ACCOUNT_ID }}
         shell: bash
         run: |
           set +e
@@ -265,8 +266,8 @@ jobs:
       - name: Remove temporary application probe Worker
         if: always() && env.ZERYNX_APP_PROBE_NAME != ''
         env:
-          CLOUDFLARE_API_TOKEN: \${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: \${{ env.CF_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ env.CF_ACCOUNT_ID }}
         run: |
           node --input-type=module <<'NODE'
           const name = process.env.ZERYNX_APP_PROBE_NAME;
@@ -460,7 +461,7 @@ jobs:
           NODE
 
       - name: Collect Cloudflare runtime exception details
-        if: always()
+        if: always() && steps.deploy-main.outcome == 'failure'
         working-directory: engine
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
