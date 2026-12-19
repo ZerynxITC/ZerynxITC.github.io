@@ -28,7 +28,7 @@ test("fast edge ping is independent of D1 health and has explicit CORS", async (
 
 test("config page displays live cards and per-server account progress", async () => {
   const html = await readFile(new URL("../../config.html", import.meta.url), "utf8");
-  for (const text of ["سرور آلمان", "سرور انگلیس", "سرور آمریکا", "سرور ترکیه", "LIVE", "account-track", "radarStatus", "__ping"]) {
+  for (const text of ["مسیر اختصاصی ۰۱", "مسیر چنددرگاهی ۰۲", "مسیر چنددرگاهی ۰۳", "مسیر چنددرگاهی ۰۴", "LIVE", "account-track", "radarStatus", "__ping"]) {
     assert.ok(html.includes(text), "missing Config Center UI feature: " + text);
   }
   assert.match(html, /capacity\.toLocaleString/);
@@ -90,6 +90,15 @@ test("subscription response uses one canonical URL for browser dashboard and cli
 
 test("each server plan advertises eight validated subscription profiles", async () => {
   const source = await readFile(new URL("../src/app.ts", import.meta.url), "utf8");
-  assert.equal((source.match(/profile_count: 8/g) || []).length, 4);
+  assert.equal((source.match(/profile_count: 16/g) || []).length, 4);
   assert.match(source, /buildTransportConfigs\(clientUuid, hosts\[0\], TRANSPORT_PROFILES, 443, route\)/);
+});
+
+
+test("Config Center exposes logical lanes and the 16-profile multi-protocol pool", async () => {
+  const html = await readFile(new URL("../../config.html", import.meta.url), "utf8");
+  const source = await readFile(new URL("../src/app.ts", import.meta.url), "utf8");
+  assert.match(html, /مسیر اختصاصی ۰۱/);
+  assert.match(source, /protocol: "VLESS \\+ Trojan"/);
+  assert.equal((source.match(/profile_count: 16/g) || []).length, 4);
 });
