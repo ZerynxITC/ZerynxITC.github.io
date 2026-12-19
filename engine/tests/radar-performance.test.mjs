@@ -57,7 +57,7 @@ test("production deployment is manual or explicitly one-shot gated and includes 
   assert.match(workflow, /^\s+push:/m);
   assert.match(workflow, /github\.event_name == 'workflow_dispatch'/);
   assert.match(workflow, /contains\(github\.event\.head_commit\.message, '\[deploy-zerynx-once\]'\)/);
-  assert.match(workflow, /CF_ALLOW_RESOURCE_CREATE:.*github\\.event_name == 'push'/);
+  assert.match(workflow, /CF_ALLOW_RESOURCE_CREATE:.*github\.event_name == 'push'/);
   assert.match(workflow, /Automatic rollback if release verification fails/);
   assert.match(workflow, /wrangler rollback/);
   assert.match(workflow, /inputs\.bootstrap_resources/);
