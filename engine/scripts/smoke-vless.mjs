@@ -57,7 +57,7 @@ try {
   );
   const counts = Object.fromEntries(capacityRows.map((row) => [row.server_code, Number(row.active_count)]));
   const limits = { DE: 5, GB: 5, US: 10, TR: 20 };
-  const quotas = { DE: 500 * 1024 ** 3, GB: 50 * 1024 ** 3, US: 30 * 1024 ** 3, TR: 15 * 1024 ** 3 };
+  const quotas = { DE: 100 * 1024 ** 3, GB: 50 * 1024 ** 3, US: 30 * 1024 ** 3, TR: 15 * 1024 ** 3 };
   const bucket = Object.keys(limits).find((code) => (counts[code] || 0) + 2 <= limits[code]);
   if (!bucket) throw new Error("No free server slot is available for the isolated TCP smoke test");
   const quota = quotas[bucket];
