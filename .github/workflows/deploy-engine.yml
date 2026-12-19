@@ -141,7 +141,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          sed 's/name = "zerynx-config-engine-v4"/name = "zerynx-config-engine-probe"/; s#main = "src/app.ts"#main = "src/boot-probe.ts"#' wrangler.toml > wrangler.probe.toml
+          sed 's/name = "zerynx-config-engine-v4"/name = "zerynx-config-engine-probe"/; s#main = "src/app-import-probe.ts"#main = "src/boot-probe.ts"#' wrangler.toml > wrangler.probe.toml
           npx wrangler deploy --config wrangler.probe.toml
           node --input-type=module <<'NODE'
           const url = 'https://zerynx-config-engine-probe.' + process.env.CF_WORKERS_SUBDOMAIN + '.workers.dev';
@@ -158,7 +158,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          sed -e 's/name = "zerynx-config-engine-v4"/name = "zerynx-config-engine-sockets-probe"/' -e 's#main = "src/app.ts"#main = "src/sockets-probe.ts"#' -e '/^\[triggers\]/,+1d' wrangler.toml > wrangler.sockets-probe.toml
+          sed -e 's/name = "zerynx-config-engine-v4"/name = "zerynx-config-engine-sockets-probe"/' -e 's#main = "src/app-import-probe.ts"#main = "src/sockets-probe.ts"#' -e '/^\[triggers\]/,+1d' wrangler.toml > wrangler.sockets-probe.toml
           npx wrangler deploy --config wrangler.sockets-probe.toml
           node --input-type=module <<'NODE'
           const route = await fetch('https://api.cloudflare.com/client/v4/accounts/' + process.env.CF_ACCOUNT_ID + '/workers/scripts/zerynx-config-engine-sockets-probe/subdomain', {
@@ -211,7 +211,7 @@ jobs:
             if [ "$safe_name" = "embedded-vpn-panel-worker-src-index" ]; then safe_name="panel"; fi
             worker_name="zerynx-config-engine-mod-$safe_name"
             config_file="wrangler.module-probe.$safe_name.toml"
-            sed -e "s/name = \"zerynx-config-engine-v4\"/name = \"$worker_name\"/" -e 's#main = "src/app.ts"#main = "src/module-isolation-probe.ts"#' -e '/^\[triggers\]/,+1d' wrangler.toml > "$config_file"
+            sed -e "s/name = \"zerynx-config-engine-v4\"/name = \"$worker_name\"/" -e 's#main = "src/app-import-probe.ts"#main = "src/module-isolation-probe.ts"#' -e '/^\[triggers\]/,+1d' wrangler.toml > "$config_file"
             sed "s#__MODULE_PATH__#$module#g" src/module-isolation-probe.template.ts > src/module-isolation-probe.ts
             npx wrangler deploy --config "$config_file"
             route_body=$(curl -sS --fail-with-body -X POST "https://api.cloudflare.com/client/v4/accounts/$CF_ACCOUNT_ID/workers/scripts/$worker_name/subdomain" -H "Authorization: Bearer $CF_API_TOKEN" -H "Content-Type: application/json" --data '{"enabled":true}')
@@ -249,7 +249,7 @@ jobs:
         run: |
           set -euo pipefail
           APP_PROBE_NAME="zerynx-config-engine-app-probe-${GITHUB_RUN_ID}"
-          sed -e "s/name = \"zerynx-config-engine-v4\"/name = \"$APP_PROBE_NAME\"/" -e 's#main = "src/app.ts"#main = "src/app-core-probe.ts"#' -e '/^\[triggers\]/,+1d' wrangler.toml > wrangler.app-probe.toml
+          sed -e "s/name = \"zerynx-config-engine-v4\"/name = \"$APP_PROBE_NAME\"/" -e 's#main = "src/app-import-probe.ts"#main = "src/app-core-probe.ts"#' -e '/^\[triggers\]/,+1d' wrangler.toml > wrangler.app-probe.toml
           npx wrangler deploy --config wrangler.app-probe.toml
           route_body=$(curl -sS --fail-with-body -X POST "https://api.cloudflare.com/client/v4/accounts/$CF_ACCOUNT_ID/workers/scripts/$APP_PROBE_NAME/subdomain" -H "Authorization: Bearer $CF_API_TOKEN" -H "Content-Type: application/json" --data '{"enabled":true}')
           echo "App probe route: $route_body"
