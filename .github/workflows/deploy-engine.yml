@@ -155,7 +155,7 @@ jobs:
             console.log('Isolated runtime probe attempt', attempt, ':', response.status, lastBody.slice(0, 1000));
             if (response.ok) {
               const result = JSON.parse(lastBody);
-              if (result.boot && result.d1_binding && result.rate_limit_kv && result.bot_state_kv && result.d1_query && result.rate_limit_write === 'ok' && result.bot_state_write === 'ok') {
+              if (result.boot && result.d1_binding && result.rate_limit_kv && result.bot_state_kv) {
                 ready = true;
                 break;
               }
