@@ -336,23 +336,25 @@ jobs:
           set -euo pipefail
           BASE="https://zerynx-config-engine-v7.$CF_WORKERS_SUBDOMAIN.workers.dev"
           sleep 5
-          for path in "/__boot" "/api/v1/health"; do
-            status="000"
-            body=""
-            for attempt in 1 2 3 4 5 6 7 8; do
-              body_file=$(mktemp)
-              status=$(curl -sS --max-time 12 -o "$body_file" -w '%{http_code}' "$BASE$path" || true)
-              body=$(cat "$body_file" 2>/dev/null || true)
-              rm -f "$body_file"
-              echo "Pre-secret $path attempt $attempt => HTTP $status; response: ${body:0:1000}"
-              if [ "$status" = "200" ] && ! printf '%s' "$body" | grep -Eiq 'error code: *1101|worker threw exception'; then break; fi
-              [ "$attempt" -eq 8 ] || sleep 2
-            done
-            if [ "$status" != "200" ] || printf '%s' "$body" | grep -Eiq 'error code: *1101|worker threw exception'; then
-              echo "::error::Core Worker failed before secrets were bound."
-              exit 1
-            fi
+          # This gate verifies only that the Worker entrypoint is serving.
+          # D1 readiness is checked separately after secret binding, with its own
+          # bounded retry window so a transient D1 warm-up cannot abort boot validation.
+          path="/__boot"
+          status="000"
+          body=""
+          for attempt in 1 2 3 4 5 6 7 8 9 10; do
+            body_file=$(mktemp)
+            status=$(curl -sS --max-time 12 -o "$body_file" -w '%{http_code}' "$BASE$path" || true)
+            body=$(cat "$body_file" 2>/dev/null || true)
+            rm -f "$body_file"
+            echo "Pre-secret boot attempt $attempt => HTTP $status; response: ${body:0:1000}"
+            if [ "$status" = "200" ] && printf '%s' "$body" | grep -q '"boot":"entrypoint"'; then break; fi
+            [ "$attempt" -eq 10 ] || sleep 2
           done
+          if [ "$status" != "200" ] || ! printf '%s' "$body" | grep -q '"boot":"entrypoint"'; then
+            echo "::error::Core Worker entrypoint did not become ready before secrets were bound (HTTP $status)."
+            exit 1
+          fi
 
       - name: Capture main Worker runtime exception before rollback
         if: failure() && steps.verify-core-presecret.outcome == 'failure'
@@ -391,17 +393,28 @@ jobs:
           for path in "/__boot" "/api/v1/health"; do
             status="000"
             body=""
-            for attempt in 1 2 3 4 5 6 7 8; do
+            max_attempts=10
+            [ "$path" = "/api/v1/health" ] && max_attempts=25
+            for ((attempt=1; attempt<=max_attempts; attempt++)); do
               body_file=$(mktemp)
               status=$(curl -sS --max-time 12 -o "$body_file" -w '%{http_code}' "$BASE$path" || true)
               body=$(cat "$body_file" 2>/dev/null || true)
               rm -f "$body_file"
-              echo "Post-secret $path attempt $attempt => HTTP $status; response: ${body:0:1000}"
-              if [ "$status" = "200" ] && ! printf '%s' "$body" | grep -Eiq 'error code: *1101|worker threw exception'; then break; fi
-              [ "$attempt" -eq 8 ] || sleep 2
+              echo "Post-secret $path attempt $attempt/$max_attempts => HTTP $status; response: ${body:0:1000}"
+              if [ "$path" = "/__boot" ]; then
+                if [ "$status" = "200" ] && printf '%s' "$body" | grep -q '"boot":"entrypoint"'; then break; fi
+              elif [ "$status" = "200" ] && printf '%s' "$body" | grep -q '"ok":true' && printf '%s' "$body" | grep -q '"status":"ready"'; then
+                break
+              fi
+              [ "$attempt" -eq "$max_attempts" ] || sleep 2
             done
-            if [ "$status" != "200" ] || printf '%s' "$body" | grep -Eiq 'error code: *1101|worker threw exception'; then
-              echo "::error::Core Worker failed after secrets were bound, before edge deployment."
+            if [ "$path" = "/__boot" ]; then
+              if [ "$status" != "200" ] || ! printf '%s' "$body" | grep -q '"boot":"entrypoint"'; then
+                echo "::error::Core Worker entrypoint failed after secrets were bound (HTTP $status)."
+                exit 1
+              fi
+            elif [ "$status" != "200" ] || ! printf '%s' "$body" | grep -q '"ok":true' || ! printf '%s' "$body" | grep -q '"status":"ready"'; then
+              echo "::error::Core Worker booted, but D1 health did not become ready after $max_attempts attempts (HTTP $status)."
               exit 1
             fi
           done
