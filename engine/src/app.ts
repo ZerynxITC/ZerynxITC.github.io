@@ -582,6 +582,7 @@ async function createSubscription(request: Request, env: Env, publicRequest = fa
   const baseConfigs=await generateEdgeTransportProfiles(clientUuid,hosts,serverCode.toLowerCase());
   const { getPrimaryTransportProfile } = await import("./transport-profiles");
   const { sha224Hex } = await import("./sha224");
+  const trojanHash=sha224Hex(clientUuid);
   const generatedConfigs = baseConfigs;
   const configUris=generatedConfigs.map((item)=>item.uri);
   // country_code is a legacy column constrained by the original schema to DE/GB.
@@ -591,7 +592,7 @@ async function createSubscription(request: Request, env: Env, publicRequest = fa
     const statements=[
       env.DB!.prepare("INSERT INTO subscriptions (id,user_id,token_hash,status,expires_at,quota_bytes,used_bytes,country_code,server_code,unlimited_expiry,created_at,owner_ip_hash) VALUES (?,?,?,'active',?,?,0,?,?,?,?,?)").bind(id,userId,tokenHash,expiresAt,quotaBytes,countryCode,serverCode,unlimitedExpiry?1:0,createdAt,ownerIpHash),
       env.DB!.prepare("INSERT INTO client_credentials (id,subscription_id,uuid_hash,trojan_hash) VALUES (?,?,?,?)").bind(crypto.randomUUID(),id,uuidHash,trojanHash),
-      // The D1 schema intentionally caps persisted profiles at eight. The ninth free profile is generated dynamically in subscription feeds from the same credential, so it must not be inserted into config_profiles.
+      // Persist exactly one selected VLESS profile. Keep the Trojan credential hash for backward-compatible direct Trojan access and protocol smoke tests.
       ...baseConfigs.map(item=>env.DB!.prepare("INSERT INTO config_profiles (id,subscription_id,protocol,display_name,config_uri,enabled) VALUES (?,?,?,?,?,1)").bind(crypto.randomUUID(),id,item.protocol,item.display_name,item.uri)),
       env.DB!.prepare("INSERT INTO audit_events (id,event_type,subject_id,detail_json) VALUES (?,'subscription.created',?,?)").bind(crypto.randomUUID(),id,JSON.stringify({server_code:serverCode,plan_code:planCode,validity_days:unlimitedExpiry?null:7,vip:vipUnlimited?"unlimited":vipNoExpiry?"expiry_only":"none"}))
     ];
