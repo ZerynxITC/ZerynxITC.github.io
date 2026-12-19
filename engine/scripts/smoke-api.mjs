@@ -43,7 +43,7 @@ try {
   const availablePlan = capacity.plans.find((plan) => plan.server_code === "DE" && plan.availability === "available") || capacity.plans.find((plan) => plan.availability === "available");
   if (!availablePlan) throw new Error("No server slot is available for subscription smoke test");
   const expectedQuota = availablePlan.quota_gb * 1024 ** 3;
-  assert.deepEqual(capacity.plans.map(p => [p.server_code,p.quota_gb,p.capacity]), [["DE",500,5],["GB",50,5],["US",30,10],["TR",15,20]]);
+  assert.deepEqual(capacity.plans.map(p => [p.server_code,p.quota_gb,p.capacity]), [["DE",100,5],["GB",50,5],["US",30,10],["TR",15,20]]);
   const corsResponse = await workerFetch(base + "/api/v1/health", { headers: { Origin: "https://zerynxitc.github.io" } });
   assert.equal(corsResponse.status, 200);
   assert.equal(corsResponse.headers.get("access-control-allow-origin"), "https://zerynxitc.github.io");
