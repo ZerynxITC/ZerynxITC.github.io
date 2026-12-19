@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
-const worker = readFileSync(new URL("../src/index.ts", import.meta.url), "utf8");
+const worker = readFileSync(new URL("../src/app.ts", import.meta.url), "utf8");
 const dashboard = readFileSync(new URL("../../subscription.html", import.meta.url), "utf8");
 
 test("subscription status header is permitted by Worker CORS preflight", () => {
