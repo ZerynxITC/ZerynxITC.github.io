@@ -39,6 +39,8 @@ test("subscription feeds only fan out across recently healthy edge gateways", ()
   assert.ok(source.includes('row.status === "online"'));
   assert.ok(source.includes("Date.now() - checkedAt <= 120_000"));
   assert.ok(source.includes("await getEdgeWorkerHosts(request, env)") || source.includes("await getEdgeWorkerHosts(request,env)"));
+  assert.match(source, /selectProfileEndpoint\(hostTargets, index, 0\)/);
+  assert.match(source, /selectProfileEndpoint\(hostTargets, index, 1\)/);
 });
 
 test("local shared-edge checks never publish synthetic zero-millisecond latency", () => {
