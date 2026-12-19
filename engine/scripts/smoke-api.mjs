@@ -165,6 +165,7 @@ try {
     body: JSON.stringify({ server_code: "GB", vip_code: "invalid-test-code" })
   });
   const invalidVip = await invalidVipResponse.json();
+  console.log("Invalid VIP response:", invalidVipResponse.status, JSON.stringify(invalidVip));
   assert.equal(invalidVipResponse.status, 400);
   assert.equal(invalidVip.error, "INVALID_VIP_CODE");
 
