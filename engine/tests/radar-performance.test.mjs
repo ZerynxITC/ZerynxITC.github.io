@@ -98,13 +98,13 @@ test("deployment bootstraps four gateway hosts only when explicitly selected", a
   assert.ok(template.includes('EDGE_WORKER_HOSTS = "__EDGE_WORKER_HOSTS__"'));
   assert.match(workflow, /bootstrap_resources:/);
   assert.match(workflow, /EDGE_WORKER_BASE_URLS=.*zerynx-config-edge-4/);
-  assert.ok(provision.includes('"zerynx-config-engine-v7"'), "radar host list must target the v7 core");
+  assert.ok(provision.includes('"zerynx-config-engine-v8"'), "radar host list must target the v7 core");
   assert.ok(!provision.includes('"zerynx-config-engine-v6"'), "radar host list must not retain the legacy v6 core");
   const deployMainIndex = workflow.indexOf("Deploy Config Engine Worker in place with bounded retries");
   const deployEdgesIndex = workflow.indexOf("Deploy three additional Cloudflare route gateways");
-  const cleanupLegacyIndex = workflow.indexOf("Remove legacy v6 only after all gateways are rebound to v7");
+  const cleanupLegacyIndex = workflow.indexOf("Remove legacy v6 after all production data-path checks pass");
   assert.ok(deployMainIndex >= 0 && deployEdgesIndex > deployMainIndex && cleanupLegacyIndex > deployEdgesIndex,
-    "legacy core must only be deleted after v7 core and all gateway bindings are deployed");
+    "legacy core must only be deleted after v8 core and all gateway bindings and data-path checks are deployed");
   const rollbackStart = workflow.indexOf("Automatic rollback if release verification fails");
   assert.ok(workflow.slice(rollbackStart).includes("for worker in zerynx-config-edge-2 zerynx-config-edge-3 zerynx-config-edge-4"));
   assert.match(workflow, /wrangler secret put INTERNAL_TOKENS_JSON/);
@@ -115,7 +115,7 @@ test("deployment bootstraps four gateway hosts only when explicitly selected", a
 
 test("1101 watchdog scans every Worker and uses a bounded, opt-in repair budget", async () => {
   const watchdog = await readFile(new URL("../../.github/workflows/worker-1101-watchdog.yml", import.meta.url), "utf8");
-  for (const worker of ["zerynx-config-engine-v7", "zerynx-config-edge-2", "zerynx-config-edge-3", "zerynx-config-edge-4"]) assert.ok(watchdog.includes(worker));
+  for (const worker of ["zerynx-config-engine-v8", "zerynx-config-edge-2", "zerynx-config-edge-3", "zerynx-config-edge-4"]) assert.ok(watchdog.includes(worker));
   assert.match(watchdog, /cron: "\*\/5 \* \* \* \*"/);
   assert.match(watchdog, /WORKER_1101_AUTOREPAIR_ENABLED/);
   assert.match(watchdog, /recent_count/);
