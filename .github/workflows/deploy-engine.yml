@@ -176,29 +176,6 @@ jobs:
           if (!response.ok) throw new Error('Cloudflare sockets-only Worker failed: ' + body.slice(0, 1000));
           NODE
 
-      - name: Isolate engine static module graph
-        working-directory: engine
-        shell: bash
-        run: |
-          set -euo pipefail
-          sed -e 's/name = "zerynx-config-engine-v3"/name = "zerynx-config-engine-module-probe"/' -e 's#main = "src/index.ts"#main = "src/module-graph-probe.ts"#' -e '/^\[triggers\]/,+1d' wrangler.toml > wrangler.module-probe.toml
-          npx wrangler deploy --config wrangler.module-probe.toml
-          node --input-type=module <<'NODE'
-          const route = await fetch('https://api.cloudflare.com/client/v4/accounts/' + process.env.CF_ACCOUNT_ID + '/workers/scripts/zerynx-config-engine-module-probe/subdomain', {
-            method: 'POST',
-            headers: { authorization: 'Bearer ' + process.env.CF_API_TOKEN, 'content-type': 'application/json' },
-            body: JSON.stringify({ enabled: true })
-          });
-          const routeBody = await route.json().catch(() => ({}));
-          console.log('Module-probe route:', route.status, JSON.stringify(routeBody));
-          if (!route.ok || !routeBody.success || routeBody.result?.enabled !== true) throw new Error('Could not enable module-probe workers.dev route');
-          await new Promise(resolve => setTimeout(resolve, 5000));
-          const response = await fetch('https://zerynx-config-engine-module-probe.' + process.env.CF_WORKERS_SUBDOMAIN + '.workers.dev/__boot', { signal: AbortSignal.timeout(15000) });
-          const body = await response.text();
-          console.log('Engine static module graph probe:', response.status, body.slice(0, 3000));
-          if (!response.ok) throw new Error('Engine static module graph failed: ' + body.slice(0, 3000));
-          NODE
-
       - name: Isolate application dependencies one module at a time
         working-directory: engine
         shell: bash
@@ -233,7 +210,17 @@ jobs:
             echo "=== Isolating module: $module ==="
             sed "s#__MODULE_PATH__#$module#g" src/module-isolation-probe.template.ts > src/module-isolation-probe.ts
             npx wrangler deploy --config wrangler.module-probe.toml
-            sleep 3
+            node --input-type=module <<'NODE'
+            const route = await fetch('https://api.cloudflare.com/client/v4/accounts/' + process.env.CF_ACCOUNT_ID + '/workers/scripts/zerynx-config-engine-module-probe/subdomain', {
+              method: 'POST',
+              headers: { authorization: 'Bearer ' + process.env.CF_API_TOKEN, 'content-type': 'application/json' },
+              body: JSON.stringify({ enabled: true })
+            });
+            const routeBody = await route.json().catch(() => ({}));
+            console.log('Module isolation route:', route.status, JSON.stringify(routeBody));
+            if (!route.ok || !routeBody.success || routeBody.result?.enabled !== true) throw new Error('Could not enable module-isolation workers.dev route');
+            NODE
+            sleep 5
             body_file=$(mktemp)
             status=$(curl -sS --max-time 15 -o "$body_file" -w '%{http_code}' "$url" || true)
             body=$(cat "$body_file" 2>/dev/null || true)
