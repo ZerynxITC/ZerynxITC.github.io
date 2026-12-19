@@ -76,12 +76,20 @@ test("Config Center no longer advertises a 500 GB Germany plan", async () => {
 });
 
 
-test("subscription response separates dashboard URL from client feed endpoint", async () => {
+test("subscription response uses one canonical URL for browser dashboard and client feed", async () => {
   const source = await readFile(new URL("../src/app.ts", import.meta.url), "utf8");
   assert.match(source, /X-Zerynx-Subscription-Mode/);
   assert.match(source, /Sec-Fetch-Dest/);
   assert.match(source, /return subscriptionFeed\(request, env, match\[1\]\)/);
-  assert.match(source, /subscription_url:dashboardUrl/);
-  assert.match(source, /subscription_feed_url:feedUrl/);
-  assert.match(source, /new URL\("\/api\/v1\/subscriptions\/".*\/feed/);
+  assert.match(source, /subscription_url:subscriptionUrl/);
+  assert.match(source, /subscription_feed_url:subscriptionUrl/);
+  assert.match(source, /const subscriptionUrl\s*=\s*new URL\("\/api\/v1\/subscriptions\/"\s*\+\s*token/);
+  assert.match(source, /dashboard_url:dashboardUrl/);
+});
+
+
+test("each server plan advertises eight validated subscription profiles", async () => {
+  const source = await readFile(new URL("../src/app.ts", import.meta.url), "utf8");
+  assert.equal((source.match(/profile_count: 8/g) || []).length, 4);
+  assert.match(source, /buildTransportConfigs\(clientUuid, hosts\[0\], TRANSPORT_PROFILES, 443, route\)/);
 });
