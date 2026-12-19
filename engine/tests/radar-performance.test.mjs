@@ -39,14 +39,14 @@ test("shared edge routes are probed through distinct configured worker gateways"
   assert.ok(!source.includes("existingOrigin !== canonicalOrigin"));
 });
 
-test("subscription feed prefers the selected country gateway when it is freshly healthy", () => {
+test("subscription feed returns a latency-ranked multi-gateway pool with a route-specific first choice", () => {
   assert.ok(source.includes('async function getEdgeWorkerHosts(request: Request, env: Env, preferredRoute = ""): Promise<string[]>'));
   assert.ok(source.includes('row.status === "online"'));
   assert.ok(source.includes("Date.now() - checkedAt <= 120_000"));
   assert.ok(source.includes("await getEdgeWorkerHosts(request, env, serverCode)"));
   assert.match(source, /candidates.sort\(\(a, b\) => a.latency - b.latency/);
-  assert.match(source, /return \[selected\.host\]/);
-  assert.match(source, /buildTransportConfigs\(clientUuid, hosts\[0\], TRANSPORT_PROFILES, 443, route\)/);
+  assert.match(source, /const pool = \[\.\.\.new Set\(ordered\.map\(\(candidate\) => candidate\.host\)\)\]\.slice\(0, 4\)/);\n  assert.match(source, /return pool/);
+  assert.match(source, /const routeTargets = String\(route \|\| ""\)\.toLowerCase\(\) === "de" \? hosts\.slice\(0, 1\) : hosts\.slice\(0, 4\)/);\n  assert.match(source, /resolveWorkerIPv4s\(host\)/);\n  assert.match(source, /buildTrojanConfigs/);
   assert.match(source, /preferred_route: preferredRoute \|\| null/);
 });
 
