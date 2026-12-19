@@ -943,6 +943,8 @@ async function handle(request: Request, env: Env, ctx?: ExecutionContext): Promi
   return json({ ok: false, error: "NOT_FOUND" }, 404);
 }
 
+console.log("ZERYNX_APP_MODULE_EVALUATION_READY");
+
 export default {
   async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     try {
