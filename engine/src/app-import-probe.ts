@@ -22,17 +22,5 @@ export default {
         headers: { "cache-control": "no-store" }
       });
     }
-  },
-  async scheduled(controller: ScheduledController, env: unknown, ctx: ExecutionContext): Promise<void> {
-    try {
-      const application = await import("./app");
-      if (typeof application.default.scheduled !== "function") {
-        throw new Error("APP_SCHEDULED_HANDLER_MISSING");
-      }
-      await application.default.scheduled(controller, env as never, ctx);
-    } catch (error) {
-      console.error("ZERYNX_APP_SCHEDULED_FORWARD_FAILURE", error instanceof Error ? error.stack : String(error));
-      throw error;
-    }
   }
 };
