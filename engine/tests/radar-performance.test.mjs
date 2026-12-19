@@ -8,7 +8,10 @@ test("Capacity returns immediately while radar refresh runs in the background", 
   assert.match(source, /const RADAR_CACHE_MS = 30_000/);
   assert.match(source, /async scheduled\(_controller: ScheduledController/);
   const template = await readFile(new URL("../wrangler.template.toml", import.meta.url), "utf8");
-  assert.ok(template.includes('crons = ["*/1 * * * *"]'));
+  // Keep the production Worker free of scheduled triggers while isolating
+  // the 1101 startup failure. Radar refresh is request-driven via waitUntil.
+  assert.doesNotMatch(template, /^\[triggers\]/m);
+  assert.doesNotMatch(template, /^crons\s*=/m);
   assert.match(source, /async function ensureRadarFresh\(env: Env\)/);
   const capacityStart = source.indexOf("async function capacity(env: Env, ctx?: ExecutionContext)");
   const capacityEnd = source.indexOf("async function adminOverview", capacityStart);
