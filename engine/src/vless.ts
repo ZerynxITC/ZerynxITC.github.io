@@ -324,7 +324,7 @@ export async function handleVlessWebSocket(request: Request, env: VlessEnv, prot
           parsed.hostname,
           parsed.port,
           (hostname, port) => connect({ hostname, port }, { allowHalfOpen: true }),
-          { timeoutMs: connectTimeoutMs, maxCandidates: 2 }
+          { timeoutMs: connectTimeoutMs, maxCandidates: 3 }
         );
         stage = "prepare_tcp_writer";
         writer = upstream.writable.getWriter();
