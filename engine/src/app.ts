@@ -3,9 +3,8 @@ interface Env {
   DB?: D1Database;
   APP_ENV?: string;
   ALLOWED_ORIGINS?: string;
-  ADMIN_API_TOKEN?: string;
+  INTERNAL_TOKENS_JSON?: string;
   PANEL_BOOTSTRAP_PASSWORD?: string;
-  USAGE_INGEST_TOKEN?: string;
   RATE_LIMIT?: KVNamespace;
   BOT_STATE?: KVNamespace;
   NODE_HOST_ALLOWLIST?: string;
@@ -70,6 +69,19 @@ function authorized(request: Request, secret: string | undefined): boolean {
   const header = request.headers.get("Authorization") || "";
   const supplied = header.startsWith("Bearer ") ? header.slice(7).trim() : "";
   return constantTimeEqual(supplied, secret.trim());
+}
+
+type InternalTokenScope = "admin" | "usage";
+
+function internalToken(env: Env, scope: InternalTokenScope): string | undefined {
+  try {
+    const parsed: unknown = JSON.parse(env.INTERNAL_TOKENS_JSON || "null");
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return undefined;
+    const token = (parsed as Record<string, unknown>)[scope];
+    return typeof token === "string" && token.length >= 32 ? token : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 async function sha256(value: string): Promise<string> {
@@ -279,7 +291,7 @@ async function capacity(env: Env, ctx?: ExecutionContext): Promise<Response> {
 }
 
 async function adminOverview(request: Request, env: Env): Promise<Response> {
-  if (!authorized(request, env.ADMIN_API_TOKEN)) return json({ ok: false, error: "UNAUTHORIZED" }, 401);
+  if (!authorized(request, internalToken(env, "admin"))) return json({ ok: false, error: "UNAUTHORIZED" }, 401);
   const db = dbUnavailable(env);
   if (db) return db;
   try {
@@ -353,7 +365,7 @@ async function adminOverview(request: Request, env: Env): Promise<Response> {
 }
 
 async function upsertNode(request: Request, env: Env): Promise<Response> {
-  if (!authorized(request, env.ADMIN_API_TOKEN)) return json({ ok: false, error: "UNAUTHORIZED" }, 401);
+  if (!authorized(request, internalToken(env, "admin"))) return json({ ok: false, error: "UNAUTHORIZED" }, 401);
   const db = dbUnavailable(env);
   if (db) return db;
   const body = await readJson(request, env);
@@ -388,7 +400,7 @@ async function upsertNode(request: Request, env: Env): Promise<Response> {
 
 
 async function adminSubscriptions(request: Request, env: Env): Promise<Response> {
-  if (!authorized(request, env.ADMIN_API_TOKEN)) return json({ ok: false, error: "UNAUTHORIZED" }, 401);
+  if (!authorized(request, internalToken(env, "admin"))) return json({ ok: false, error: "UNAUTHORIZED" }, 401);
   const db = dbUnavailable(env); if (db) return db;
   const url = new URL(request.url);
   const rawLimit = Number(url.searchParams.get("limit") || 50);
@@ -414,7 +426,7 @@ async function adminSubscriptions(request: Request, env: Env): Promise<Response>
   }
 }
 async function adminEvents(request: Request, env: Env): Promise<Response> {
-  if (!authorized(request, env.ADMIN_API_TOKEN)) return json({ ok: false, error: "UNAUTHORIZED" }, 401);
+  if (!authorized(request, internalToken(env, "admin"))) return json({ ok: false, error: "UNAUTHORIZED" }, 401);
   const db = dbUnavailable(env); if (db) return db;
   const rawLimit = Number(new URL(request.url).searchParams.get("limit") || 50);
   const limit = Math.max(1, Math.min(100, Number.isFinite(rawLimit) ? Math.floor(rawLimit) : 50));
@@ -432,7 +444,7 @@ async function adminEvents(request: Request, env: Env): Promise<Response> {
   }
 }
 async function adminNodes(request: Request, env: Env): Promise<Response> {
-  if (!authorized(request, env.ADMIN_API_TOKEN)) return json({ ok: false, error: "UNAUTHORIZED" }, 401);
+  if (!authorized(request, internalToken(env, "admin"))) return json({ ok: false, error: "UNAUTHORIZED" }, 401);
   const db = dbUnavailable(env); if (db) return db;
   try {
     const result = await env.DB!.prepare("SELECT id, name, region, enabled, status, last_check_at, last_latency_ms FROM nodes ORDER BY name LIMIT 40").all<Record<string, unknown>>();
@@ -440,7 +452,7 @@ async function adminNodes(request: Request, env: Env): Promise<Response> {
   } catch { return json({ ok: false, error: "ADMIN_NODES_QUERY_FAILED" }, 503); }
 }
 async function revokeAdminSubscription(request: Request, env: Env, id: string): Promise<Response> {
-  if (!authorized(request, env.ADMIN_API_TOKEN)) return json({ ok: false, error: "UNAUTHORIZED" }, 401);
+  if (!authorized(request, internalToken(env, "admin"))) return json({ ok: false, error: "UNAUTHORIZED" }, 401);
   const db = dbUnavailable(env); if (db) return db;
   if (!/^[A-Za-z0-9_-]{16,80}$/.test(id)) return json({ ok: false, error: "INVALID_SUBSCRIPTION_ID" }, 400);
   try {
@@ -762,7 +774,7 @@ async function subscription(request: Request, env: Env, token: string): Promise<
 }
 
 async function ingestUsage(request: Request, env: Env): Promise<Response> {
-  if (!authorized(request, env.USAGE_INGEST_TOKEN)) return json({ ok: false, error: "UNAUTHORIZED" }, 401);
+  if (!authorized(request, internalToken(env, "usage"))) return json({ ok: false, error: "UNAUTHORIZED" }, 401);
   const db = dbUnavailable(env);
   if (db) return db;
   const body = await readJson(request, env);
@@ -872,7 +884,7 @@ async function handle(request: Request, env: Env, ctx?: ExecutionContext): Promi
   if (path === "/api/v1/capacity" && request.method === "GET") return capacity(env, ctx);
   if (path === "/api/v1/admin/nodes" && request.method === "POST") return upsertNode(request, env);
   if (path === "/api/v1/admin/connectivity" && request.method === "GET") {
-    if (!authorized(request, env.ADMIN_API_TOKEN)) return json({ ok: false, error: "UNAUTHORIZED" }, 401);
+    if (!authorized(request, internalToken(env, "admin"))) return json({ ok: false, error: "UNAUTHORIZED" }, 401);
     const limited = await enforceRateLimit(request, env, "admin-connectivity-probe", 3, 60);
     if (limited) return limited;
     const { probeCriticalServices } = await import("./connectivity-diagnostics");
@@ -882,7 +894,7 @@ async function handle(request: Request, env: Env, ctx?: ExecutionContext): Promi
     return json({ ok: true, ...result });
   }
   if (path === "/api/v1/admin/subscriptions" && request.method === "POST") {
-    if (!authorized(request, env.ADMIN_API_TOKEN)) return json({ ok: false, error: "UNAUTHORIZED" }, 401);
+    if (!authorized(request, internalToken(env, "admin"))) return json({ ok: false, error: "UNAUTHORIZED" }, 401);
     return createSubscription(request, env, false, ctx);
   }
   if (path === "/api/v1/usage/report" && request.method === "POST") return ingestUsage(request, env);
