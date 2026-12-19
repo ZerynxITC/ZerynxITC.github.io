@@ -69,9 +69,6 @@ test("deployment bootstraps four gateway hosts only when explicitly selected", a
   assert.match(workflow, /EDGE_WORKER_BASE_URLS=.*zerynx-config-edge-4/);
   const rollbackStart = workflow.indexOf("Automatic rollback if release verification fails");
   assert.ok(workflow.slice(rollbackStart).includes("for worker in zerynx-config-edge-2 zerynx-config-edge-3 zerynx-config-edge-4"));
-  assert.match(workflow, /EDGE_WORKER_BASE_URLS=.*zerynx-config-edge-4/);
-  const rollbackStart = workflow.indexOf("Automatic rollback if release verification fails");
-  assert.ok(workflow.slice(rollbackStart).includes("for worker in zerynx-config-edge-2 zerynx-config-edge-3 zerynx-config-edge-4"));
 });
 
 test("1101 watchdog scans every Worker and uses a bounded, opt-in repair budget", async () => {
