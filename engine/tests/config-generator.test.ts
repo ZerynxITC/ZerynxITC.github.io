@@ -9,8 +9,8 @@ const host = "zerynx-vless-prod.example.workers.dev";
 test("builds four unique VLESS WebSocket TLS profiles with validated worker routes", () => {
   const configs = buildTransportConfigs(uuid, host, TRANSPORT_PROFILES.slice(0, 4), 443, "de");
   assert.equal(configs.length, 4);
-  assert.deepEqual(configs.map(item => item.display_name), ["ZERYNX-🇩🇪-1", "ZERYNX-🇩🇪-2", "ZERYNX-🇩🇪-3", "ZERYNX-🇩🇪-4"]);
-  assert.ok(configs.every(item => decodeURIComponent(new URL(item.uri).hash.slice(1)).startsWith("ZERYNX-🇩🇪-")));
+  assert.deepEqual(configs.map(item => item.display_name), ["ZERYNX-R1-1", "ZERYNX-R1-2", "ZERYNX-R1-3", "ZERYNX-R1-4"]);
+  assert.ok(configs.every(item => decodeURIComponent(new URL(item.uri).hash.slice(1)).startsWith("ZERYNX-R1-")));
   assert.equal(new Set(configs.map((item) => item.uri)).size, 4);
   const paths = configs.map((item) => new URL(new URL(item.uri).searchParams.get("path") || "", "https://" + host).pathname);
   assert.equal(new Set(paths).size, 4, "all VLESS profiles must have different URL paths");
@@ -44,7 +44,7 @@ test("rejects a config whose host, transport or profile path was altered", () =>
 test("each server route gets a distinct path namespace", () => {
   const de = buildTransportConfigs(uuid, host, TRANSPORT_PROFILES.slice(0, 4), 443, "de");
   const gb = buildTransportConfigs(uuid, host, TRANSPORT_PROFILES.slice(0, 4), 443, "gb");
-  assert.deepEqual(gb.map(item => item.display_name), ["ZERYNX-🇬🇧-1", "ZERYNX-🇬🇧-2", "ZERYNX-🇬🇧-3", "ZERYNX-🇬🇧-4"]);
+  assert.deepEqual(gb.map(item => item.display_name), ["ZERYNX-R2-1", "ZERYNX-R2-2", "ZERYNX-R2-3", "ZERYNX-R2-4"]);
   const dePaths = de.map(item => new URL(new URL(item.uri).searchParams.get("path") || "", "https://" + host).pathname);
   const gbPaths = gb.map(item => new URL(new URL(item.uri).searchParams.get("path") || "", "https://" + host).pathname);
   assert.equal(new Set([...dePaths, ...gbPaths]).size, 8);
@@ -54,7 +54,7 @@ test("each server route gets a distinct path namespace", () => {
 
 test("builds Trojan names with the same country flag and continues numbering after VLESS", () => {
   const configs = buildTrojanConfigs(uuid, host, TRANSPORT_PROFILES.slice(4, 8), 443, "de");
-  assert.deepEqual(configs.map(item => item.display_name), ["ZERYNX-🇩🇪-5", "ZERYNX-🇩🇪-6", "ZERYNX-🇩🇪-7", "ZERYNX-🇩🇪-8"]);
+  assert.deepEqual(configs.map(item => item.display_name), ["ZERYNX-R1-5", "ZERYNX-R1-6", "ZERYNX-R1-7", "ZERYNX-R1-8"]);
   assert.ok(configs.every(item => decodeURIComponent(new URL(item.uri).hash.slice(1)) === item.display_name));
 });
 
