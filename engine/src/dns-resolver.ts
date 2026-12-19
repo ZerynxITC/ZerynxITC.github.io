@@ -6,6 +6,7 @@ const DNS_PROVIDERS = [
 
 type DnsAnswer = { type?: number; data?: string; TTL?: number; ttl?: number };
 type DnsResponse = { Status?: number; Answer?: DnsAnswer[]; AnswerData?: DnsAnswer[] };
+type DnsResult = { addresses: string[]; ttlSeconds: number };
 
 const cache = new Map<string, { expiresAt: number; addresses: string[] }>();
 const DNS_CACHE_FALLBACK_MS = 30_000;
@@ -26,15 +27,16 @@ export function isPublicIPv4(value: string): boolean {
   return true;
 }
 
-function readAnswers(payload: DnsResponse): string[] {
-  if (payload.Status !== undefined && payload.Status !== 0) return [];
-  return [...new Set((payload.Answer || payload.AnswerData || [])
-    .filter((answer) => answer.type === 1 && typeof answer.data === "string")
-    .map((answer) => answer.data!.trim())
-    .filter(isPublicIPv4))];
+function readAnswers(payload: DnsResponse): DnsResult {
+  if (payload.Status !== undefined && payload.Status !== 0) return { addresses: [], ttlSeconds: 30 };
+  const answers = (payload.Answer || payload.AnswerData || [])
+    .filter((answer) => answer.type === 1 && typeof answer.data === "string" && isPublicIPv4(answer.data.trim()));
+  const addresses = [...new Set(answers.map((answer) => answer.data!.trim()))];
+  const ttls = answers.map((answer) => Number(answer.TTL ?? answer.ttl ?? 60)).filter((ttl) => Number.isFinite(ttl) && ttl > 0);
+  return { addresses, ttlSeconds: ttls.length ? Math.min(...ttls) : 30 };
 }
 
-async function queryProvider(provider: typeof DNS_PROVIDERS[number], host: string): Promise<string[]> {
+async function queryProvider(provider: typeof DNS_PROVIDERS[number], host: string): Promise<DnsResult> {
   const url = new URL(provider.url);
   url.searchParams.set("name", host);
   url.searchParams.set("type", "A");
@@ -56,8 +58,11 @@ export async function resolveWorkerIPv4s(host: string): Promise<string[]> {
   const cached = cache.get(normalized);
   if (cached && cached.expiresAt > now) return cached.addresses;
   const results = await Promise.allSettled(DNS_PROVIDERS.map((provider) => queryProvider(provider, normalized)));
-  const addresses = [...new Set(results.flatMap((result) => result.status === "fulfilled" ? result.value : []))].slice(0, 12);
-  const ttl = addresses.length ? 60_000 : DNS_CACHE_FALLBACK_MS;
+  const fulfilled = results.filter((result): result is PromiseFulfilledResult<DnsResult> => result.status === "fulfilled").map((result) => result.value);
+  const addresses = [...new Set(fulfilled.flatMap((result) => result.addresses))].slice(0, 12);
+  const validTtls = fulfilled.filter((result) => result.addresses.length).map((result) => result.ttlSeconds);
+  const ttlSeconds = addresses.length ? Math.max(30, Math.min(300, Math.min(...validTtls))) : 30;
+  const ttl = addresses.length ? ttlSeconds * 1000 : DNS_CACHE_FALLBACK_MS;
   cache.set(normalized, { expiresAt: now + ttl, addresses });
   if (cache.size > 256) {
     for (const [key, entry] of cache) if (entry.expiresAt <= now) cache.delete(key);
