@@ -75,7 +75,7 @@
 <script>
 (function(){
 "use strict";
-const API="https://zerynx-config-engine-v7.zerynxitc.workers.dev", $=id=>document.getElementById(id);
+const API="https://zerynx-config-engine-v8.hithit-hess.workers.dev", $=id=>document.getElementById(id);
 const countryInfo={DE:{name:"سرور آلمان",flag:"🇩🇪"},GB:{name:"سرور انگلیس",flag:"🇬🇧"},US:{name:"سرور آمریکا",flag:"🇺🇸"},TR:{name:"سرور ترکیه",flag:"🇹🇷"}};
 const fallback=[{server_code:"DE",name:"سرور آلمان",route_id:"route-de",route_path_prefix:"de",quota_gb:100,validity_days:7,protocol:"VLESS",availability:"unconfigured",issuance_enabled:false},{server_code:"GB",name:"سرور انگلیس",route_id:"route-gb",route_path_prefix:"gb",quota_gb:50,validity_days:7,protocol:"VLESS",availability:"unconfigured",issuance_enabled:false},{server_code:"US",name:"سرور آمریکا",route_id:"route-us",route_path_prefix:"us",quota_gb:30,validity_days:7,protocol:"VLESS",availability:"unconfigured",issuance_enabled:false},{server_code:"TR",name:"سرور ترکیه",route_id:"route-tr",route_path_prefix:"tr",quota_gb:15,validity_days:7,protocol:"VLESS",availability:"unconfigured",issuance_enabled:false}];
 let plans=fallback,apiOnline=false,isLoading=true,isRadarRefreshing=false,radarPollTimer=null,radarBusy=false,vipType="",vipCheckedCode="",pingMs=null,pingJitterMs=null,pingMinMs=null,radarCheckedAt=null;
