@@ -489,7 +489,7 @@ async function getEdgeWorkerHosts(request: Request, env: Env): Promise<string[]>
       const checkedAt = Date.parse(String(row?.last_check_at || ""));
       const fresh = Number.isFinite(checkedAt) && Date.now() - checkedAt <= 120_000;
       const host = configured[routeIndex];
-      const isOnline = row?.status === "online";
+      const isOnline = Boolean(row && row.status === "online");
       if (!host || !hosts.includes(host) || !row || Number(row.enabled) !== 1 || !isOnline || !fresh) continue;
       const measured = row.last_latency_ms === null || row.last_latency_ms === undefined
         ? Number.MAX_SAFE_INTEGER
