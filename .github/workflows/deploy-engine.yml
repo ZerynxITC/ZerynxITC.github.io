@@ -25,14 +25,13 @@ concurrency:
 
 jobs:
   deploy-engine:
-    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[deploy-zerynx-once]')
     runs-on: ubuntu-latest
     timeout-minutes: 35
     env:
       CF_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
       CF_ACCOUNT_ID_INPUT: "07488aeef4bcd5b5eba2cbaf754dbde6"
-      CF_ALLOW_RESOURCE_CREATE: ${{ github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.bootstrap_resources) }}
-      CF_WORKERS_SUBDOMAIN_INPUT: ${{ github.event_name == 'workflow_dispatch' && inputs.workers_subdomain || '' }}
+      CF_ALLOW_RESOURCE_CREATE: true
+      CF_WORKERS_SUBDOMAIN_INPUT: ''
     steps:
       - name: Checkout the new ZERYNX account repository
         uses: actions/checkout@v4
