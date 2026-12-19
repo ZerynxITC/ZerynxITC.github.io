@@ -77,7 +77,7 @@ test("admin connectivity diagnostics are fixed-target, authenticated and include
   const source = await readFile(new URL("../src/app.ts", import.meta.url), "utf8");
   const smoke = await readFile(new URL("../scripts/smoke-sites.mjs", import.meta.url), "utf8");
   assert.match(source, /\/api\/v1\/admin\/connectivity/);
-  assert.match(source, /authorized\(request, env\.ADMIN_API_TOKEN\)/);
+  assert.match(source, /authorized\(request, internalToken\(env, "admin"\)\)/);
   assert.match(source, /admin-connectivity-probe/);
   assert.match(smoke, /www\.youtube\.com/);
   assert.match(smoke, /www\.instagram\.com/);
@@ -98,8 +98,8 @@ test("deployment bootstraps four gateway hosts only when explicitly selected", a
   assert.match(workflow, /EDGE_WORKER_BASE_URLS=.*zerynx-config-edge-4/);
   const rollbackStart = workflow.indexOf("Automatic rollback if release verification fails");
   assert.ok(workflow.slice(rollbackStart).includes("for worker in zerynx-config-edge-2 zerynx-config-edge-3 zerynx-config-edge-4"));
-  assert.match(workflow, /wrangler secret put ADMIN_API_TOKEN/);
-  assert.match(workflow, /wrangler secret put USAGE_INGEST_TOKEN/);
+  assert.match(workflow, /wrangler secret put INTERNAL_TOKENS_JSON/);
+  assert.match(workflow, /WORKER_INTERNAL_TOKENS_JSON/);
   assert.match(workflow, /Generate internal Worker secrets automatically/);
   assert.match(workflow, /openssl rand -hex 32/);
 });
