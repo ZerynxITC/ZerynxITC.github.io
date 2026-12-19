@@ -279,10 +279,10 @@ jobs:
             exit 1
           fi
 
-      - name: Deploy a clean v4 Worker without deleting the previous version
+      - name: Deploy a clean v5 Worker without deleting the previous version
         run: |
-          echo "Creating an isolated v3 Worker; the previous v2 Worker is retained as a fallback."
-          echo "The new v3 Worker reuses the existing D1/KV resources; the previous Worker remains untouched."
+          echo "Creating an isolated v5 Worker; the previous v2 Worker is retained as a fallback."
+          echo "The new v5 Worker reuses the existing D1/KV resources; the previous Worker remains untouched."
 
       - name: Deploy Config Engine Worker in place with bounded retries
         id: deploy-main
@@ -295,7 +295,7 @@ jobs:
           echo "Wrangler entrypoint: $(grep '^main' wrangler.toml)"
           deployed=0
           for attempt in 1 2 3; do
-            echo "Fresh v3 Worker deployment attempt $attempt/3"
+            echo "Fresh v5 Worker deployment attempt $attempt/3"
             if npx wrangler deploy --config wrangler.toml; then
               deployed=1
               break
@@ -307,9 +307,26 @@ jobs:
             fi
           done
           if [ "$deployed" -ne 1 ]; then
-            echo "::error::Fresh v3 deployment failed after three attempts. The previous Worker remains available."
+            echo "::error::Fresh v5 deployment failed after three attempts. The previous Worker remains available."
             exit 1
           fi
+
+      - name: Verify core Worker before binding secrets
+        shell: bash
+        run: |
+          set -euo pipefail
+          BASE="https://zerynx-config-engine-v5.$CF_WORKERS_SUBDOMAIN.workers.dev"
+          for path in "/__boot" "/api/v1/health"; do
+            body_file=$(mktemp)
+            status=$(curl -sS --max-time 12 -o "$body_file" -w '%{http_code}' "$BASE$path" || true)
+            body=$(cat "$body_file" 2>/dev/null || true)
+            rm -f "$body_file"
+            echo "Pre-secret $path => HTTP $status; response: ${body:0:1000}"
+            if [ "$status" != "200" ] || printf '%s' "$body" | grep -Eiq 'error code: *1101|worker threw exception'; then
+              echo "::error::Core Worker failed before secrets were bound."
+              exit 1
+            fi
+          done
 
       - name: Bind required production secrets to the core Worker
         working-directory: engine
