@@ -1,7 +1,7 @@
 const DNS_PROVIDERS = [
   { name: "cloudflare", url: "https://cloudflare-dns.com/dns-query" },
   { name: "google", url: "https://dns.google/resolve" },
-  { name: "quad9", url: "https://dns.quad9.net/dns-query" }
+  { name: "quad9", url: "https://dns.adguard-dns.com/resolve" }
 ] as const;
 
 type DnsAnswer = { type?: number; data?: string; TTL?: number; ttl?: number };
@@ -13,14 +13,14 @@ const DNS_CACHE_FALLBACK_MS = 30_000;
 export function isPublicIPv4(value: string): boolean {
   const parts = String(value || "").trim().split(".");
   if (parts.length !== 4) return false;
-  const octets = parts.map((part) => /^(0|[1-9]\\d{0,2})$/.test(part) ? Number(part) : -1);
+  const octets = parts.map((part) => /^(0|[1-9]\d{0,2})$/.test(part) ? Number(part) : -1);
   if (octets.some((part) => part < 0 || part > 255)) return false;
   const [a, b, c] = octets;
   if (a === 0 || a === 10 || a === 127 || a >= 224) return false;
   if (a === 100 && b >= 64 && b <= 127) return false;
   if (a === 169 && b === 254) return false;
   if (a === 172 && b >= 16 && b <= 31) return false;
-  if (a === 192 && (b === 168 || (b === 0 && c === 0) || (b === 0 && c === 2))) return false;
+  if (a === 192 && (b === 168 || (b === 0 && (c === 0 || c === 2)) || (b === 88 && c === 99))) return false;
   if (a === 198 && (b === 18 || b === 19 || (b === 51 && c === 100))) return false;
   if (a === 203 && b === 0 && c === 113) return false;
   return true;
@@ -49,7 +49,7 @@ async function queryProvider(provider: typeof DNS_PROVIDERS[number], host: strin
 
 export async function resolveWorkerIPv4s(host: string): Promise<string[]> {
   const normalized = String(host || "").trim().toLowerCase();
-  if (!/^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)*\\.workers\\.dev$/.test(normalized)) {
+  if (!/^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)*\.workers\.dev$/.test(normalized)) {
     throw new TypeError("DNS_HOST_NOT_ALLOWLISTED");
   }
   const now = Date.now();
