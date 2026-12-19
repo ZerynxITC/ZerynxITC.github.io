@@ -273,7 +273,7 @@ jobs:
         run: |
           set +e
           rm -f /tmp/zerynx-worker-tail.log
-          timeout 25s npx wrangler tail zerynx-config-engine-v3 --format json --sampling-rate 0.1 > /tmp/zerynx-worker-tail.log 2>&1 &
+          timeout 25s npx wrangler tail zerynx-config-engine-v3 --format json --sampling-rate 1.0 > /tmp/zerynx-worker-tail.log 2>&1 &
           TAIL_PID=$!
           sleep 5
           echo "Triggering a clean diagnostic request against the deployed Worker."
@@ -283,7 +283,7 @@ jobs:
           wait "$TAIL_PID" 2>/dev/null || true
           echo "=== Worker tail diagnostics (secrets and request headers are not printed) ==="
           if [ -f /tmp/zerynx-worker-tail.log ]; then
-            grep -Ei 'exception|error|stack|ZERYNX_FETCH_ENTRY|outcome|boot|script|module|uncaught' /tmp/zerynx-worker-tail.log | tail -n 100 || cat /tmp/zerynx-worker-tail.log
+            cat /tmp/zerynx-worker-tail.log | tail -n 200
           else
             echo "Wrangler tail did not create a log file."
           fi
