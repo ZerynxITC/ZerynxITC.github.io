@@ -21,7 +21,7 @@ permissions:
 
 concurrency:
   group: zerynx-config-engine-production-v14
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 jobs:
   deploy-engine:
@@ -177,6 +177,7 @@ jobs:
           NODE
 
       - name: Isolate application dependencies one module at a time
+        if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.modified, 'engine/src/') || contains(github.event.head_commit.added, 'engine/src/') || contains(github.event.head_commit.removed, 'engine/src/')
         working-directory: engine
         shell: bash
         run: |
