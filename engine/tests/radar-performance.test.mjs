@@ -51,13 +51,16 @@ test("local shared-edge checks never publish synthetic zero-millisecond latency"
 });
 
 
-test("production deployment is manual-only and includes automatic rollback", async () => {
+test("production deployment is manual or explicitly one-shot gated and includes automatic rollback", async () => {
   const workflow = await readFile(new URL("../../.github/workflows/deploy-engine.yml", import.meta.url), "utf8");
   assert.match(workflow, /workflow_dispatch:/);
-  assert.doesNotMatch(workflow, /^\s+push:/m);
+  assert.match(workflow, /^\s+push:/m);
+  assert.match(workflow, /github\.event_name == 'workflow_dispatch'/);
+  assert.match(workflow, /contains\(github\.event\.head_commit\.message, '\[deploy-zerynx-once\]'\)/);
+  assert.match(workflow, /CF_ALLOW_RESOURCE_CREATE: \$\{\{ github\.event_name == 'push'/);
   assert.match(workflow, /Automatic rollback if release verification fails/);
   assert.match(workflow, /wrangler rollback/);
-  assert.match(workflow, /CF_ALLOW_RESOURCE_CREATE: \$\{\{ inputs\.bootstrap_resources \}\}/);
+  assert.match(workflow, /inputs\.bootstrap_resources/);
   assert.match(workflow, /workers_subdomain:/);
 });
 
@@ -89,7 +92,8 @@ test("deployment bootstraps four gateway hosts only when explicitly selected", a
   assert.ok(workflow.slice(rollbackStart).includes("for worker in zerynx-config-edge-2 zerynx-config-edge-3 zerynx-config-edge-4"));
   assert.match(workflow, /wrangler secret put ADMIN_API_TOKEN/);
   assert.match(workflow, /wrangler secret put USAGE_INGEST_TOKEN/);
-  assert.match(workflow, /Missing GitHub secret WORKER_ADMIN_API_TOKEN/);
+  assert.match(workflow, /Generate internal Worker secrets automatically/);
+  assert.match(workflow, /openssl rand -hex 32/);
 });
 
 test("1101 watchdog scans every Worker and uses a bounded, opt-in repair budget", async () => {
