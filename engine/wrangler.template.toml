@@ -11,7 +11,7 @@ head_sampling_rate = 1.0
 [vars]
 APP_ENV = "production"
 ALLOWED_ORIGINS = "https://zerynxitc.github.io"
-NODE_HOST_ALLOWLIST = "zerynx-config-engine-v8.__WORKERS_SUBDOMAIN__.workers.dev"
+NODE_HOST_ALLOWLIST = "__NODE_HOST_ALLOWLIST__"
 WORKER_BASE_URL = "https://zerynx-config-engine-v8.__WORKERS_SUBDOMAIN__.workers.dev"
 EDGE_WORKER_HOSTS = "__EDGE_WORKER_HOSTS__"
 MAX_REQUEST_BODY_BYTES = "16384"
