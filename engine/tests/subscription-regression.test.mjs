@@ -30,7 +30,7 @@ test("edge host selection waits for fresh health and chooses one lowest-latency 
 
 
 test("new subscriptions expose one canonical URL for dashboard navigation and client feed", () => {
-  assert.match(worker, /const subscriptionUrl=new URL\("\/api\/v1\/subscriptions\/"+token,request\.url\)\.toString\(\)/);
+  assert.match(worker, /const subscriptionUrl\s*=\s*new URL\("\/api\/v1\/subscriptions\/"\s*\+\s*token,\s*request\.url\)\.toString\(\)/);
   assert.match(worker, /subscription_url:subscriptionUrl[\s\S]*subscription_feed_url:subscriptionUrl/);
   assert.match(dashboard, /API\+"\/api\/v1\/subscriptions\/"\+encodeURIComponent\(token\)/);
 });
