@@ -9,11 +9,7 @@ test("probes only the three fixed critical services over TCP 443", async () => {
     opened.push({ hostname, port });
     return { opened: Promise.resolve(), close: () => closed.push(hostname) };
   };
-  const fetcher = async () => new Response(JSON.stringify({ Status: 3, Answer: [] }), {
-    status: 200,
-    headers: { "content-type": "application/dns-json" }
-  });
-  const result = await probeCriticalServices(connector, fetcher, 1500);
+  const result = await probeCriticalServices(connector, 1500);
   assert.deepEqual(opened.map(item => item.hostname), [...CRITICAL_SERVICES]);
   assert.ok(opened.every(item => item.port === 443));
   assert.equal(result.reachable, 3);
@@ -28,11 +24,7 @@ test("reports a failed destination without aborting other service probes", async
     if (hostname === "api.telegram.org") throw new Error("destination unavailable");
     return { opened: Promise.resolve(), close: () => undefined };
   };
-  const fetcher = async () => new Response(JSON.stringify({ Status: 3, Answer: [] }), {
-    status: 200,
-    headers: { "content-type": "application/dns-json" }
-  });
-  const result = await probeCriticalServices(connector, fetcher, 1500);
+  const result = await probeCriticalServices(connector, 1500);
   assert.equal(result.reachable, 2);
   assert.equal(result.total, 3);
   assert.deepEqual(result.results.find(item => item.host === "api.telegram.org"), {
