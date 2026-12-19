@@ -1,10 +1,10 @@
-import { connect } from "cloudflare:sockets";
 import { isAllowedVlessDestination, parseVlessRequest } from "./vless-protocol";
 import { getTransportProfile } from "./transport-profiles";
 import { parseTrojanRequest } from "./trojan-protocol";
 import { connectWithRace } from "./tcp-optimizer";
 
 interface VlessEnv { DB?: D1Database; CONNECT_TIMEOUT_MS?: string; HANDSHAKE_TIMEOUT_MS?: string; MAX_FRAME_BYTES?: string; ACCESS_RECHECK_MS?: string; }
+interface TunnelSocket { opened: Promise<unknown>; readable: ReadableStream<Uint8Array>; writable: WritableStream<Uint8Array>; close(): void; }
 type UsageState = { subscriptionId: string; quotaBytes: number | null; expiresAt: string };
 
 const RESERVATION_CHUNK_BYTES = 8 * 1024 * 1024;
@@ -60,7 +60,7 @@ export async function handleVlessWebSocket(request: Request, env: VlessEnv, prot
   server.binaryType = "arraybuffer";
   server.accept({ allowHalfOpen: true });
 
-  let upstream: ReturnType<typeof connect> | undefined;
+  let upstream: TunnelSocket | undefined;
   let writer: WritableStreamDefaultWriter<Uint8Array> | undefined;
   let reader: ReadableStreamDefaultReader<Uint8Array> | undefined;
   let usage: UsageState | undefined;
@@ -319,12 +319,15 @@ export async function handleVlessWebSocket(request: Request, env: VlessEnv, prot
             .catch(() => shutdown(1011, "subscription status unavailable"));
         }, accessCheckMs);
 
+        stage = "load_tcp_socket_runtime";
+        const { connect } = await import("cloudflare:sockets");
+        if (typeof connect !== "function") throw new Error("TCP_SOCKET_RUNTIME_UNAVAILABLE");
         stage = "open_outbound_tcp";
         upstream = await connectWithRace(
           parsed.hostname,
           parsed.port,
           (hostname, port) => connect({ hostname, port }, { allowHalfOpen: true }),
-          { timeoutMs: connectTimeoutMs, maxCandidates: 3 }
+          { timeoutMs: connectTimeoutMs, maxCandidates: 2 }
         );
         stage = "prepare_tcp_writer";
         writer = upstream.writable.getWriter();
