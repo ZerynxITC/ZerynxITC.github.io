@@ -30,7 +30,8 @@ jobs:
           workers=(
             "zerynx-config-engine-v2"
             "zerynx-config-edge-2"
-            "zerynx-config-edge-3"\n            "zerynx-config-edge-4"
+            "zerynx-config-edge-3"
+            "zerynx-config-edge-4"
           )
           incident=0
           {
