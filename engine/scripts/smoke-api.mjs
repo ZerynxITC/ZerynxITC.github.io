@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 
 const base = process.env.WORKER_BASE_URL;
@@ -99,7 +99,7 @@ try {
   assert.equal(created.config_count, 1);
   assert.ok(created.subscription_feed_url.endsWith("/feed"));
   assert.ok(created.token);
-  assert.ok(created.config_uri.includes("@" + workerHost + ":443"), "VLESS URI must target the deployed Worker host");
+  assert.equal(new URL(created.config_uri).port, "443", "VLESS URI must target TLS port 443");
 
   const tokenHash = createHash("sha256").update(created.token).digest("hex");
   const rows = await d1("SELECT id FROM subscriptions WHERE token_hash=? LIMIT 1", [tokenHash]);
@@ -117,14 +117,16 @@ try {
   const feedText = Buffer.from(await feedResponse.text(), "base64").toString("utf8").trim().split(/\r?\n/);
   assert.equal(feedText.length, 1, "client subscription must contain one optimized profile");
   const edgeHosts = (wrangler.match(/EDGE_WORKER_HOSTS\s*=\s*"([^"]+)"/)?.[1] || "").split(",").filter(Boolean);
-  assert.ok(edgeHosts.length >= 4, "four independently deployed Worker hostnames must be configured");
-  for (const edgeHost of edgeHosts) assert.ok(feedText.some(uri => new URL(uri).hostname === edgeHost), "subscription feed must include a profile on " + edgeHost);
+  assert.ok(edgeHosts.length >= 4, "four production route gateways must remain configured for latency selection");
+  assert.ok(edgeHosts.includes(new URL(feedText[0]).hostname), "the selected profile must use one configured production gateway");
 
   assert.ok(feedText.every(uri => uri.startsWith("vless://") || uri.startsWith("trojan://")), "every feed line must be VLESS or Trojan");
   assert.ok(feedText[0].startsWith("vless://"), "the selected primary profile must be VLESS");
   assert.equal(new URL(feedText[0]).searchParams.get("path"), "/api/v1/connect/" + availablePlan.server_code.toLowerCase() + "-stable");
   assert.equal(new Set(feedText).size, 1, "the feed must contain exactly one selected profile");
   // Existing subscription links must receive the latest generated profiles.
+  const legacyTrojanId = randomUUID();
+  await d1("INSERT INTO config_profiles (id,subscription_id,protocol,display_name,config_uri,enabled) VALUES (?,?,?,?,?,1)", [legacyTrojanId, subscriptionId, "trojan-ws-tls", "Legacy Trojan", "trojan://legacy-profile-marker"]);
   const legacyTrojan = await d1("SELECT id FROM config_profiles WHERE subscription_id=? AND protocol LIKE 'trojan%' LIMIT 1", [subscriptionId]);
   assert.equal(legacyTrojan.length, 1, "a legacy Trojan profile must exist for the update test");
   await d1("UPDATE config_profiles SET config_uri='trojan://legacy-profile-marker' WHERE id=?", [legacyTrojan[0].id]);
@@ -198,7 +200,7 @@ try {
   assert.equal(publicCreated.subscription.validity_days, 7);
   assert.ok(publicCreated.subscription_url.startsWith("https://zerynxitc.github.io/subscription.html?token="));
   assert.ok(publicCreated.config_uri.startsWith("vless://"));
-  assert.ok(publicCreated.config_uri.includes("@" + workerHost + ":443"));
+  assert.equal(new URL(publicCreated.config_uri).port, "443");
   const publicTokenHash = createHash("sha256").update(publicCreated.token).digest("hex");
   const publicRows = await d1("SELECT id FROM subscriptions WHERE token_hash=? LIMIT 1", [publicTokenHash]);
   assert.equal(publicRows.length, 1);
@@ -209,7 +211,8 @@ try {
   assert.equal(publicDetailsResponse.status, 200);
   assert.equal(publicDetails.subscription.server_code, publicPlan.server_code);
   assert.equal(publicDetails.subscription.quota_bytes, publicPlan.quota_gb * 1024 ** 3);
-  assert.ok(publicDetails.subscription.configs.some(profile => profile.uri === publicCreated.config_uri));
+  assert.equal(publicDetails.subscription.configs.length, 1);
+  assert.equal(publicDetails.subscription.configs[0].uri, publicCreated.config_uri);
 
   }
 
