@@ -14,7 +14,7 @@ async function d1(sql,params=[]){
  return d.result?.[0]?.results||[];
 }
 const now=new Date(),expiry=new Date(now.getTime()+86400000).toISOString();
-const limits={DE:5,GB:5,US:10,TR:20},quotas={DE:500*1024**3,GB:50*1024**3,US:30*1024**3,TR:15*1024**3};
+const limits={DE:5,GB:5,US:10,TR:20},quotas={DE:100*1024**3,GB:50*1024**3,US:30*1024**3,TR:15*1024**3};
 const counts=await d1("SELECT server_code,COUNT(*) AS n FROM subscriptions WHERE status='active' AND expires_at>? AND (quota_bytes IS NULL OR used_bytes<quota_bytes) GROUP BY server_code",[now.toISOString()]);
 const used=Object.fromEntries(counts.map(x=>[x.server_code,Number(x.n)]));
 const code=Object.keys(limits).find(k=>(used[k]||0)<limits[k]);if(!code)throw new Error("No free server slot for Trojan smoke test");
