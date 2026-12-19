@@ -106,7 +106,7 @@ async function health(env: Env): Promise<Response> {
     return json({ ok: false, status: "temporarily_unavailable" }, 503);
   }
 }
-const EDGE_NODE_INDEX: Record<string, number> = { DE: 0, GB: 1, US: 2, TR: 0 };
+const EDGE_NODE_INDEX: Record<string, number> = { DE: 0, GB: 1, US: 2, TR: 3 };
 
 function getConfiguredEdgeHosts(env: Env): string[] {
   return [...new Set(String(env.EDGE_WORKER_HOSTS || "")
@@ -145,7 +145,7 @@ async function probeNodes(env: Env): Promise<void> {
       let endpoint = String(node.endpoint || "");
       if (String(node.region || "") === "shared-cloudflare-edge") {
         const routeIndex = EDGE_NODE_INDEX[String(node.id || "").toUpperCase()];
-        const mappedHost = routeIndex === undefined ? "" : edgeHosts[routeIndex] || edgeHosts[0] || "";
+        const mappedHost = routeIndex === undefined ? "" : edgeHosts[routeIndex] || "";
         if (mappedHost) endpoint = "https://" + mappedHost;
       }
       const base = new URL(endpoint);
@@ -527,13 +527,18 @@ async function createSubscription(request: Request, env: Env, publicRequest = fa
   const requestedPlan=String(body.server_code??body.plan_code??"").trim().toUpperCase();
   const serverCode=({DE:"DE",GERMANY:"DE",GB:"GB",UK:"GB",US:"US",USA:"US","UNITED STATES":"US",TR:"TR",TURKEY:"TR",TURKIYE:"TR","TÜRKIYE":"TR","100GB":"DE","50GB":"GB","30GB":"US","15GB":"TR"} as Record<string,string>)[requestedPlan]||"";
   if(!serverCode)return json({ok:false,error:"INVALID_SERVER",allowed:["DE","GB","US","TR"]},400);
-  // Reuse the per-isolate radar refresh window instead of probing and writing every node on every issuance.
-  // This reduces D1 write pressure while preserving a fresh status window.
-  if (ctx) ctx.waitUntil(ensureRadarFresh(env).catch((error) => {
-    console.error("ZERYNX_RADAR_BACKGROUND_REFRESH_FAILURE", error instanceof Error ? error.message : "unknown");
-  }));
+  // Subscription issuance must never trust stale node health. The refresh is
+  // cached per isolate, so this normally adds no probe cost during the cache window.
+  try {
+    await ensureRadarFresh(env);
+  } catch (error) {
+    console.error("ZERYNX_RADAR_ISSUANCE_REFRESH_FAILURE", error instanceof Error ? error.message : "unknown");
+    return json({ok:false,error:"RADAR_UNAVAILABLE"},503);
+  }
   const routeNode=await env.DB!.prepare("SELECT id, enabled, status, last_check_at FROM nodes WHERE id=? LIMIT 1").bind(serverCode).first<Record<string,unknown>>();
-  if(!routeNode||Number(routeNode.enabled)!==1||routeNode.status!=="online") {
+  const routeCheckedAt=Date.parse(String(routeNode?.last_check_at||""));
+  const routeFresh=Number.isFinite(routeCheckedAt)&&Date.now()-routeCheckedAt<=120_000;
+  if(!routeNode||Number(routeNode.enabled)!==1||routeNode.status!=="online"||!routeFresh) {
     return json({ok:false,error:"SERVER_UNAVAILABLE"},503);
   }
   const basePlan=({DE:{name:"Germany",quota:100*1024**3,quotaGb:100},GB:{name:"United Kingdom",quota:50*1024**3,quotaGb:50},US:{name:"United States",quota:30*1024**3,quotaGb:30},TR:{name:"Türkiye",quota:15*1024**3,quotaGb:15}} as const)[serverCode as "DE"|"GB"|"US"|"TR"];
