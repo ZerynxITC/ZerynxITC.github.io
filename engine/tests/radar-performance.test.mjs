@@ -105,6 +105,8 @@ test("deployment bootstraps four gateway hosts only when explicitly selected", a
   const cleanupLegacyIndex = workflow.indexOf("Remove legacy v6 after all production data-path checks pass");
   assert.ok(deployMainIndex >= 0 && deployEdgesIndex > deployMainIndex && cleanupLegacyIndex > deployEdgesIndex,
     "legacy core must only be deleted after v8 core and all gateway bindings and data-path checks are deployed");
+  const appSource = await readFile(new URL("../src/app.ts", import.meta.url), "utf8");
+  assert.doesNotMatch(appSource, /async scheduled\s*\(/, "core Worker must not export the crashing scheduled handler");
   const rollbackStart = workflow.indexOf("Automatic rollback if release verification fails");
   assert.ok(workflow.slice(rollbackStart).includes("for worker in zerynx-config-edge-2 zerynx-config-edge-3 zerynx-config-edge-4"));
   assert.match(workflow, /wrangler secret put INTERNAL_TOKENS_JSON/);
