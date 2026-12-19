@@ -28,7 +28,7 @@ jobs:
         run: |
           set -uo pipefail
           workers=(
-            "zerynx-config-engine-v5"
+            "zerynx-config-engine-v6"
             "zerynx-config-edge-2"
             "zerynx-config-edge-3"
             "zerynx-config-edge-4"
