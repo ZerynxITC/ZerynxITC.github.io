@@ -155,6 +155,16 @@ jobs:
             exit 1
           fi
 
+      - name: Bind required production secrets to the core Worker
+        working-directory: engine
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "$WORKER_ADMIN_API_TOKEN" || { echo "::error::Missing GitHub secret WORKER_ADMIN_API_TOKEN."; exit 1; }
+          test -n "$WORKER_USAGE_INGEST_TOKEN" || { echo "::error::Missing GitHub secret WORKER_USAGE_INGEST_TOKEN."; exit 1; }
+          printf '%s' "$WORKER_ADMIN_API_TOKEN" | npx wrangler secret put ADMIN_API_TOKEN --config wrangler.toml
+          printf '%s' "$WORKER_USAGE_INGEST_TOKEN" | npx wrangler secret put USAGE_INGEST_TOKEN --config wrangler.toml
+
       - name: Deploy three additional free Cloudflare edge Workers
         id: deploy-backups
         working-directory: engine
