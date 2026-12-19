@@ -465,7 +465,15 @@ async function getEdgeWorkerHosts(request: Request, env: Env): Promise<string[]>
   // Refresh node health before selecting hosts. A background-only refresh here
   // caused stale node rows to be ignored and silently collapsed every profile
   // onto the core Worker host.
-  if (env.DB) await ensureRadarFresh(env);
+  if (env.DB) {
+    try {
+      await ensureRadarFresh(env);
+    } catch (error) {
+      // A failed radar refresh must not abort subscription issuance/status.
+      // The selector below will safely fall back to the request's own Worker.
+      console.error("ZERYNX_EDGE_RADAR_REFRESH_FAILURE", error instanceof Error ? error.message : "unknown");
+    }
+  }
   const requestHost = new URL(request.url).hostname.toLowerCase();
   const configured = getConfiguredEdgeHosts(env);
   const hosts = [...new Set([...configured, requestHost])].filter((host) =>
