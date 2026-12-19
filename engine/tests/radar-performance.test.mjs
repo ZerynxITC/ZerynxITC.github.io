@@ -61,6 +61,19 @@ test("production deployment is manual-only and includes automatic rollback", asy
   assert.match(workflow, /workers_subdomain:/);
 });
 
+test("admin connectivity diagnostics are fixed-target, authenticated and included in release smoke", async () => {
+  const workflow = await readFile(new URL("../../.github/workflows/deploy-engine.yml", import.meta.url), "utf8");
+  const source = await readFile(new URL("../src/index.ts", import.meta.url), "utf8");
+  const smoke = await readFile(new URL("../scripts/smoke-sites.mjs", import.meta.url), "utf8");
+  assert.match(source, /\/api\/v1\/admin\/connectivity/);
+  assert.match(source, /authorized\(request, env\.ADMIN_API_TOKEN\)/);
+  assert.match(source, /admin-connectivity-probe/);
+  assert.match(smoke, /www\.youtube\.com/);
+  assert.match(smoke, /www\.instagram\.com/);
+  assert.match(smoke, /api\.telegram\.org/);
+  assert.match(workflow, /Report YouTube, Instagram and Telegram TCP reachability/);
+});
+
 test("deployment bootstraps four gateway hosts only when explicitly selected", async () => {
   const workflow = await readFile(new URL("../../.github/workflows/deploy-engine.yml", import.meta.url), "utf8");
   const provision = await readFile(new URL("../scripts/provision-cloudflare.mjs", import.meta.url), "utf8");
