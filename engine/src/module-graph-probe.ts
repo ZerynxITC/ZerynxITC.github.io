@@ -1,29 +1,39 @@
-import { connect } from "cloudflare:sockets";
-import { TRANSPORT_PROFILES } from "./transport-profiles";
-import { buildTransportConfigs, buildTrojanConfigs } from "./config-generator";
-import { resolveWorkerIPv4s } from "./dns-resolver";
-import { selectProfileEndpoint } from "./endpoint-selector";
-import { sha224Hex } from "./sha224";
-import { probeCriticalServices } from "./connectivity-diagnostics";
-import { handleVlessWebSocket } from "./vless";
-import { adminDashboard } from "./admin-dashboard";
-import { EMBEDDED_PANEL_HTML, EMBEDDED_PANEL_LOGO } from "./embedded-panel-assets";
+// Load each production dependency inside its own try/catch so the first
+// module-evaluation failure is reported instead of collapsing into Cloudflare 1101.
+const modules: Array<[string, () => Promise<unknown>]> = [
+  ["cloudflare:sockets", () => import("cloudflare:sockets")],
+  ["transport-profiles", () => import("./transport-profiles")],
+  ["config-generator", () => import("./config-generator")],
+  ["dns-resolver", () => import("./dns-resolver")],
+  ["endpoint-selector", () => import("./endpoint-selector")],
+  ["sha224", () => import("./sha224")],
+  ["connectivity-diagnostics", () => import("./connectivity-diagnostics")],
+  ["vless", () => import("./vless")],
+  ["admin-dashboard", () => import("./admin-dashboard")],
+  ["embedded-panel-assets", () => import("./embedded-panel-assets")],
+  ["embedded-vpn-panel-worker", () => import("../embedded/vpn-panel/worker/src/index.js")]
+];
+
 export default {
   async fetch(): Promise<Response> {
-    return Response.json({
-      ok: true,
-      boot: "module-graph",
-      sockets: typeof connect,
-      profiles: TRANSPORT_PROFILES.length,
-      generator: typeof buildTransportConfigs,
-      trojan: typeof buildTrojanConfigs,
-      dns: typeof resolveWorkerIPv4s,
-      selector: typeof selectProfileEndpoint,
-      sha: typeof sha224Hex,
-      connectivity: typeof probeCriticalServices,
-      vless: typeof handleVlessWebSocket,
-      admin: typeof adminDashboard,
-      panel: EMBEDDED_PANEL_HTML.length + EMBEDDED_PANEL_LOGO.length
+    const loaded: string[] = [];
+    for (const [name, load] of modules) {
+      try {
+        await load();
+        loaded.push(name);
+      } catch (error) {
+        const value = error instanceof Error
+          ? { name: error.name, message: error.message, stack: error.stack || "" }
+          : { name: "UnknownError", message: String(error), stack: "" };
+        console.error("ZERYNX_MODULE_LOAD_FAILURE", name, JSON.stringify(value));
+        return Response.json({ ok: false, failed_module: name, loaded, ...value }, {
+          status: 500,
+          headers: { "cache-control": "no-store" }
+        });
+      }
+    }
+    return Response.json({ ok: true, boot: "module-graph", loaded }, {
+      headers: { "cache-control": "no-store" }
     });
   }
 };
