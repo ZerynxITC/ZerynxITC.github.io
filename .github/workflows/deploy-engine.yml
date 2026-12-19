@@ -225,6 +225,19 @@ jobs:
             echo "Module $module => HTTP $status; response: ${body:0:1800}"
             if [ "$status" != "200" ] || ! printf '%s' "$body" | grep -q '"boot":"module-probe"'; then
               echo "::error::Cloudflare runtime failed while loading module: $module"
+              echo "Collecting runtime tail from the exact failing isolated Worker: $worker_name"
+              rm -f /tmp/zerynx-module-tail.log
+              timeout 25s npx wrangler tail "$worker_name" --format json --sampling-rate 1.0 > /tmp/zerynx-module-tail.log 2>&1 &
+              TAIL_PID=$!
+              sleep 4
+              curl -sS --max-time 10 -o /tmp/zerynx-module-retry.txt "$url" || true
+              sleep 4
+              kill "$TAIL_PID" 2>/dev/null || true
+              wait "$TAIL_PID" 2>/dev/null || true
+              echo "=== Exact module runtime exception ==="
+              tail -n 160 /tmp/zerynx-module-tail.log 2>/dev/null || true
+              echo "=== Retry response ==="
+              head -c 1200 /tmp/zerynx-module-retry.txt 2>/dev/null || true
               exit 1
             fi
           done
