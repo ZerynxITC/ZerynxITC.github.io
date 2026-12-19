@@ -656,14 +656,16 @@ jobs:
             done
           done
 
-      - name: Remove legacy v6 after all production data-path checks pass
+      - name: Remove legacy v6 and v7 after all production data-path checks pass
         if: success()
         shell: bash
         run: |
           set -euo pipefail
-          response=$(curl -sS -X DELETE "https://api.cloudflare.com/client/v4/accounts/$CF_ACCOUNT_ID/workers/scripts/zerynx-config-engine-v6" -H "Authorization: Bearer $CF_API_TOKEN")
-          printf '%s' "$response" | jq '{success, errors}'
-          printf '%s' "$response" | jq -e '.success == true or any(.errors[]?; .code == 10007)' >/dev/null
+          for worker in zerynx-config-engine-v6 zerynx-config-engine-v7; do
+            response=$(curl -sS -X DELETE "https://api.cloudflare.com/client/v4/accounts/$CF_ACCOUNT_ID/workers/scripts/$worker" -H "Authorization: Bearer $CF_API_TOKEN")
+            printf '%s' "$response" | jq --arg worker "$worker" '{worker: $worker, success, errors}'
+            printf '%s' "$response" | jq -e '.success == true or any(.errors[]?; .code == 10007)' >/dev/null
+          done
 
       - name: Deployment summary
         if: always()
