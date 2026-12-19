@@ -32,11 +32,13 @@ export function buildTransportConfigs(
   profiles: readonly TransportProfile[],
   port = 443,
   routeCode = "global",
-  nameOffset = 0
+  nameOffset = 0,
+  connectAddress = workerHost
 ): GeneratedConfig[] {
   const uuid = String(clientUuid || "").toLowerCase();
   if (!UUID_RE.test(uuid)) throw new TypeError("INVALID_CLIENT_UUID");
   const host = normalizeWorkerHost(workerHost);
+  const address = normalizeWorkerHost(connectAddress);
   if (!Number.isInteger(port) || port < 1 || port > 65535) throw new TypeError("INVALID_CONFIG_PORT");
   if (!Number.isInteger(nameOffset) || nameOffset < 0 || nameOffset > 64) throw new TypeError("INVALID_PROFILE_NAME_OFFSET");
   const normalizedRoute = String(routeCode || "global").trim().toLowerCase();
@@ -64,8 +66,8 @@ export function buildTransportConfigs(
       path: innerPath.pathname + innerPath.search
     });
     const displayName = "ZERYNX-" + flag + "-" + (index + nameOffset + 1);
-    const uri = "vless://" + uuid + "@" + host + ":" + port + "?" + params.toString() + "#" + encodeURIComponent(displayName);
-    validateTransportConfig(uri, uuid, host, routeProfileId, port);
+    const uri = "vless://" + uuid + "@" + address + ":" + port + "?" + params.toString() + "#" + encodeURIComponent(displayName);
+    validateTransportConfig(uri, uuid, host, routeProfileId, port, address);
     return { profile_id: routeProfileId, display_name: displayName, uri, protocol: "vless-ws-tls" as const };
   });
   if (new Set(output.map((item) => item.uri)).size !== output.length) {
@@ -80,11 +82,13 @@ export function buildTrojanConfigs(
   profiles: readonly TransportProfile[],
   port = 443,
   routeCode = "global",
-  nameOffset = 0
+  nameOffset = 0,
+  connectAddress = workerHost
 ): GeneratedConfig[] {
   const secret = String(password || "");
   if (!UUID_RE.test(secret)) throw new TypeError("INVALID_TROJAN_PASSWORD");
   const host = normalizeWorkerHost(workerHost);
+  const address = normalizeWorkerHost(connectAddress);
   if (!Number.isInteger(port) || port < 1 || port > 65535) throw new TypeError("INVALID_CONFIG_PORT");
   if (!Number.isInteger(nameOffset) || nameOffset < 0 || nameOffset > 64) throw new TypeError("INVALID_PROFILE_NAME_OFFSET");
   const normalizedRoute = String(routeCode || "global").trim().toLowerCase();
@@ -101,9 +105,9 @@ export function buildTrojanConfigs(
     const path = "/api/v1/trojan/" + routeProfileId;
     const params = new URLSearchParams({ security: "tls", sni: host, type: "ws", host, path });
     const displayName = "ZERYNX-" + flag + "-" + (index + nameOffset + 5);
-    const uri = "trojan://" + secret + "@" + host + ":" + port + "?" + params.toString() + "#" + encodeURIComponent(displayName);
+    const uri = "trojan://" + secret + "@" + address + ":" + port + "?" + params.toString() + "#" + encodeURIComponent(displayName);
     const parsed = new URL(uri);
-    if (parsed.protocol !== "trojan:" || parsed.username !== secret || parsed.hostname !== host || Number(parsed.port) !== port ||
+    if (parsed.protocol !== "trojan:" || parsed.username !== secret || parsed.hostname !== address || Number(parsed.port) !== port ||
         parsed.searchParams.get("security") !== "tls" || parsed.searchParams.get("type") !== "ws" ||
         parsed.searchParams.get("host") !== host || parsed.searchParams.get("sni") !== host || parsed.searchParams.get("path") !== path) {
       throw new Error("GENERATED_TROJAN_CONFIG_INVALID");
@@ -117,11 +121,12 @@ export function validateTransportConfig(
   expectedUuid: string,
   expectedHost: string,
   expectedProfile: string,
-  expectedPort = 443
+  expectedPort = 443,
+  expectedAddress = expectedHost
 ): true {
   const parsed = new URL(uri);
   if (parsed.protocol !== "vless:" || parsed.username !== expectedUuid.toLowerCase() ||
-      parsed.hostname !== expectedHost.toLowerCase() || Number(parsed.port) !== expectedPort ||
+      parsed.hostname !== expectedAddress.toLowerCase() || Number(parsed.port) !== expectedPort ||
       parsed.searchParams.get("encryption") !== "none" || parsed.searchParams.get("security") !== "tls" ||
       parsed.searchParams.get("sni") !== expectedHost.toLowerCase() ||
       parsed.searchParams.get("fp") !== "chrome" || parsed.searchParams.get("alpn") !== "http/1.1" ||
