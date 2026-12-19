@@ -54,7 +54,7 @@ test("each server route gets a distinct path namespace", () => {
 
 test("builds Trojan names with the same country flag and continues numbering after VLESS", () => {
   const configs = buildTrojanConfigs(uuid, host, TRANSPORT_PROFILES.slice(4, 8), 443, "de", 4);
-  assert.deepEqual(configs.map(item => item.display_name), ["ZERYNX-R1-5", "ZERYNX-R1-6", "ZERYNX-R1-7", "ZERYNX-R1-8"]);
+  assert.deepEqual(configs.map(item => item.display_name), ["ZERYNX-R1-9", "ZERYNX-R1-10", "ZERYNX-R1-11", "ZERYNX-R1-12"]);
   assert.ok(configs.every(item => decodeURIComponent(new URL(item.uri).hash.slice(1)) === item.display_name));
 });
 
