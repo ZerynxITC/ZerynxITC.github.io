@@ -448,23 +448,29 @@ jobs:
           export CLOUDFLARE_API_TOKEN="$CF_API_TOKEN"
           export CLOUDFLARE_ACCOUNT_ID="$CF_ACCOUNT_ID"
           for worker in zerynx-config-edge-2 zerynx-config-edge-3 zerynx-config-edge-4; do
-            echo "Deploying isolated lightweight edge gateway: $worker"
-            cat > "wrangler.$worker.toml" <<EOF
-          name = "$worker"
-          main = "src/edge-gateway.ts"
-          compatibility_date = "2025-03-01"
-          workers_dev = true
-          minify = true
-
-          [observability]
-          enabled = true
-          head_sampling_rate = 1.0
-
-          [[services]]
-          binding = "CORE"
-          service = "zerynx-config-engine-v8"
-          EOF
+            echo "Deploying independent ZERYNX engine replica: $worker"
+            node --input-type=module - "$worker" <<'NODE'
+            import { readFile, writeFile } from "node:fs/promises";
+            const worker = process.argv[2];
+            let config = await readFile("wrangler.toml", "utf8");
+            const nameMarker = 'name = "zerynx-config-engine-v8"';
+            const urlMarker = 'WORKER_BASE_URL = "https://zerynx-config-engine-v8.';
+            if (!config.includes(nameMarker) || !config.includes(urlMarker)) {
+              throw new Error("Core Wrangler template does not contain expected worker identity markers");
+            }
+            config = config.replace(nameMarker, 'name = "' + worker + '"');
+            config = config.replace(urlMarker, 'WORKER_BASE_URL = "https://' + worker + '.');
+            if (!config.includes('main = "src/diagnostic-entry.ts"') ||
+                !config.includes('binding = "DB"') ||
+                !config.includes('binding = "RATE_LIMIT"') ||
+                !config.includes('binding = "BOT_STATE"')) {
+              throw new Error("Engine replica config is missing the complete production runtime bindings");
+            }
+            await writeFile("wrangler." + worker + ".toml", config, { mode: 0o600 });
+            console.log("Generated full engine config for", worker);
+            NODE
             npx wrangler deploy --config "wrangler.$worker.toml"
+            printf '%s' "$WORKER_INTERNAL_TOKENS_JSON" | npx wrangler secret put INTERNAL_TOKENS_JSON --config "wrangler.$worker.toml"
           done
 
       - name: Enable workers.dev routes for the four production gateways
@@ -484,6 +490,44 @@ jobs:
           NODE
           echo "WORKER_BASE_URL=https://zerynx-config-engine-v8.${CF_WORKERS_SUBDOMAIN}.workers.dev" >> "$GITHUB_ENV"
           echo "EDGE_WORKER_BASE_URLS=https://zerynx-config-edge-2.${CF_WORKERS_SUBDOMAIN}.workers.dev,https://zerynx-config-edge-3.${CF_WORKERS_SUBDOMAIN}.workers.dev,https://zerynx-config-edge-4.${CF_WORKERS_SUBDOMAIN}.workers.dev" >> "$GITHUB_ENV"
+
+      - name: Verify all four independent engine replicas
+        working-directory: engine
+        shell: bash
+        run: |
+          set -euo pipefail
+          ENGINE_URLS="https://zerynx-config-engine-v8.$CF_WORKERS_SUBDOMAIN.workers.dev,$EDGE_WORKER_BASE_URLS"
+          IFS=',' read -r -a URLS <<< "$ENGINE_URLS"
+          for base in "${URLS[@]}"; do
+            echo "Verifying full engine replica: $base"
+            node --input-type=module - "$base" <<'NODE'
+            const base = process.argv[2];
+            const expectedHost = new URL(base).hostname;
+            const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
+            let boot = null, bootBody = "";
+            for (let attempt = 1; attempt <= 10; attempt++) {
+              try {
+                boot = await fetch(base + "/__boot", { cache: "no-store", signal: AbortSignal.timeout(10000) });
+                bootBody = await boot.text();
+                const data = JSON.parse(bootBody);
+                if (boot.ok && data.boot === "entrypoint" && data.runtime_host === expectedHost &&
+                    data.bindings?.DB === true && data.bindings?.RATE_LIMIT === true && data.bindings?.BOT_STATE === true) break;
+              } catch {}
+              if (attempt === 10) throw new Error("Engine replica did not boot with its own identity and all bindings: " + expectedHost + " " + bootBody.slice(0, 500));
+              await pause(2000);
+            }
+            const health = await fetch(base + "/api/v1/health", { cache: "no-store", signal: AbortSignal.timeout(12000) });
+            const healthBody = await health.text();
+            if (!health.ok || !healthBody.includes('"status":"ready"')) throw new Error("Engine replica D1 health failed: " + expectedHost + " " + healthBody.slice(0, 500));
+            const capacity = await fetch(base + "/api/v1/capacity", { cache: "no-store", signal: AbortSignal.timeout(12000) });
+            if (!capacity.ok) throw new Error("Engine replica capacity endpoint failed: " + expectedHost + " HTTP " + capacity.status);
+            for (const protocolPath of ["/api/v1/connect/de-balanced", "/api/v1/trojan/de-balanced"]) {
+              const probe = await fetch(base + protocolPath, { cache: "no-store", signal: AbortSignal.timeout(10000) });
+              if (probe.status !== 426) throw new Error("Engine protocol route failed: " + expectedHost + protocolPath + " HTTP " + probe.status);
+            }
+            console.log(JSON.stringify({ engine: expectedHost, boot: "ok", d1: "ready", kv: "bound", vless: "ready", trojan: "ready" }));
+            NODE
+          done
 
       - name: Verify Worker health and capacity
         id: verify-health-capacity
@@ -674,6 +718,6 @@ jobs:
             echo "## ZERYNX Config Engine"
             echo "- Source is vendored in this repository under engine/."
             echo "- D1 and KV are provisioned in the Cloudflare account selected by this repository."
-            echo "- Release is gated by schema, API issuance, one selected stable profile, and VLESS/Trojan TCP data-path tests."
+            echo "- Release is gated by schema, canonical subscription issuance, 16 VLESS/Trojan profiles, four independently deployed engines, and TCP data-path tests."
             echo "- Secret values are never printed."
           } >> "$GITHUB_STEP_SUMMARY"
