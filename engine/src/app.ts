@@ -535,6 +535,16 @@ async function createSubscription(request: Request, env: Env, publicRequest = fa
   const requestedPlan=String(body.server_code??body.plan_code??"").trim().toUpperCase();
   const serverCode=({DE:"DE",GERMANY:"DE",GB:"GB",UK:"GB",US:"US",USA:"US","UNITED STATES":"US",TR:"TR",TURKEY:"TR",TURKIYE:"TR","TÜRKIYE":"TR","100GB":"DE","50GB":"GB","30GB":"US","15GB":"TR"} as Record<string,string>)[requestedPlan]||"";
   if(!serverCode)return json({ok:false,error:"INVALID_SERVER",allowed:["DE","GB","US","TR"]},400);
+  const basePlan=({DE:{name:"Germany",quota:100*1024**3,quotaGb:100},GB:{name:"United Kingdom",quota:50*1024**3,quotaGb:50},US:{name:"United States",quota:30*1024**3,quotaGb:30},TR:{name:"Türkiye",quota:15*1024**3,quotaGb:15}} as const)[serverCode as "DE"|"GB"|"US"|"TR"];
+  // Reject invalid VIP credentials before checking live route availability, so
+  // validation results stay deterministic even while a node is temporarily offline.
+  const vipCode=typeof body.vip_code==="string"?body.vip_code.trim():"";
+  if(vipCode.length>128)return json({ok:false,error:"INVALID_VIP_CODE"},400);
+  const vipDigest=await sha256(vipCode);
+  const vipType=resolveVipTypeFromDigest(vipDigest);
+  const vipUnlimited=vipType==="unlimited";
+  const vipNoExpiry=vipType!==null;
+  if(vipCode&&!vipNoExpiry)return json({ok:false,error:"INVALID_VIP_CODE"},400);
   // Subscription issuance must never trust stale node health. The refresh is
   // cached per isolate, so this normally adds no probe cost during the cache window.
   try {
@@ -549,14 +559,6 @@ async function createSubscription(request: Request, env: Env, publicRequest = fa
   if(!routeNode||Number(routeNode.enabled)!==1||routeNode.status!=="online"||!routeFresh) {
     return json({ok:false,error:"SERVER_UNAVAILABLE"},503);
   }
-  const basePlan=({DE:{name:"Germany",quota:100*1024**3,quotaGb:100},GB:{name:"United Kingdom",quota:50*1024**3,quotaGb:50},US:{name:"United States",quota:30*1024**3,quotaGb:30},TR:{name:"Türkiye",quota:15*1024**3,quotaGb:15}} as const)[serverCode as "DE"|"GB"|"US"|"TR"];
-  const vipCode=typeof body.vip_code==="string"?body.vip_code.trim():"";
-  if(vipCode.length>128)return json({ok:false,error:"INVALID_VIP_CODE"},400);
-  const vipDigest=await sha256(vipCode);
-  const vipType=resolveVipTypeFromDigest(vipDigest);
-  const vipUnlimited=vipType==="unlimited";
-  const vipNoExpiry=vipType!==null;
-  if(vipCode&&!vipNoExpiry)return json({ok:false,error:"INVALID_VIP_CODE"},400);
   const rawQuota = body.quota_gb ?? body.plan_gb ?? (/^(\d{1,4})GB$/i.exec(String(body.plan_code || ""))?.[1] ?? null);
   const selectedQuotaGb = rawQuota === null ? basePlan.quotaGb : Number(rawQuota);
   if (!vipNoExpiry && selectedQuotaGb !== basePlan.quotaGb) return json({ok:false,error:"CUSTOM_QUOTA_REQUIRES_VIP_CODE"},403);
