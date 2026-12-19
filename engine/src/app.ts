@@ -1,3 +1,4 @@
+import { connect } from "cloudflare:sockets";
 // @ts-ignore -- vendored JavaScript Worker source is bundled with Wrangler.
 interface Env {
   DB?: D1Database;
@@ -903,10 +904,7 @@ async function handle(request: Request, env: Env, ctx?: ExecutionContext): Promi
     if (!authorized(request, env.ADMIN_API_TOKEN)) return json({ ok: false, error: "UNAUTHORIZED" }, 401);
     const limited = await enforceRateLimit(request, env, "admin-connectivity-probe", 3, 60);
     if (limited) return limited;
-    const [{ probeCriticalServices }, { connect }] = await Promise.all([
-      import("./connectivity-diagnostics"),
-      import("cloudflare:sockets")
-    ]);
+    const { probeCriticalServices } = await import("./connectivity-diagnostics");
     const connector = (hostname: string, port: number) => connect({ hostname, port });
     const result = await probeCriticalServices(connector);
     return json({ ok: true, ...result });
