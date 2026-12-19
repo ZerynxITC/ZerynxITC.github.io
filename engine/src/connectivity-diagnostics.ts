@@ -1,4 +1,4 @@
-import { connectWithRace, type OpenableSocket, type SocketConnector } from "./tcp-optimizer.ts";
+import { connectOnce, type OpenableSocket, type SocketConnector } from "./tcp-optimizer.ts";
 
 export const CRITICAL_SERVICES = [
   "www.youtube.com",
@@ -16,14 +16,13 @@ export interface ConnectivityResult {
 
 export async function probeCriticalServices(
   connector: SocketConnector<OpenableSocket>,
-  fetcher: typeof fetch = fetch,
   timeoutMs = 4000
 ): Promise<{ checked_at: string; reachable: number; total: number; results: ConnectivityResult[] }> {
   const results = await Promise.all(CRITICAL_SERVICES.map(async (host): Promise<ConnectivityResult> => {
     const started = Date.now();
     let socket: OpenableSocket | undefined;
     try {
-      socket = await connectWithRace(host, 443, connector, { timeoutMs, maxCandidates: 3, fetcher });
+      socket = await connectOnce(host, 443, connector, { timeoutMs });
       return { host, port: 443, ok: true, tcp_connect_ms: Date.now() - started };
     } catch {
       return { host, port: 443, ok: false, tcp_connect_ms: Date.now() - started, error: "TCP_CONNECT_FAILED" };
