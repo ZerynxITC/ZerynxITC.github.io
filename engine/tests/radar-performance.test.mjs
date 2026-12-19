@@ -90,10 +90,12 @@ test("deployment bootstraps four gateway hosts only when explicitly selected", a
   const provision = await readFile(new URL("../scripts/provision-cloudflare.mjs", import.meta.url), "utf8");
   const template = await readFile(new URL("../wrangler.template.toml", import.meta.url), "utf8");
   for (const worker of ["zerynx-config-edge-2", "zerynx-config-edge-3", "zerynx-config-edge-4"]) {
-    assert.ok(workflow.includes(worker));
-    assert.ok(provision.includes(worker));
-    assert.ok(template.includes(worker));
+    assert.ok(workflow.includes(worker), `deployment workflow must explicitly account for ${worker}`);
+    assert.ok(provision.includes(worker), `provisioner must explicitly account for ${worker}`);
   }
+  // The generated host list is injected by the provisioner; the TOML template
+  // intentionally contains a placeholder rather than hard-coded account hosts.
+  assert.ok(template.includes('EDGE_WORKER_HOSTS = "__EDGE_WORKER_HOSTS__"'));
   assert.match(workflow, /bootstrap_resources:/);
   assert.match(workflow, /EDGE_WORKER_BASE_URLS=.*zerynx-config-edge-4/);
   const rollbackStart = workflow.indexOf("Automatic rollback if release verification fails");
