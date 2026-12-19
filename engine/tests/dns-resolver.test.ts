@@ -12,3 +12,9 @@ test("rejects private, reserved, malformed and non-IPv4 DNS answers", () => {
     assert.equal(isPublicIPv4(ip), false, ip);
   }
 });
+
+
+test("rejects arbitrary hostnames before sending DNS requests", async () => {
+  const { resolveWorkerIPv4s } = await import("../src/dns-resolver.ts");
+  await assert.rejects(resolveWorkerIPv4s("example.com"), /ALLOWLISTED/);
+});
