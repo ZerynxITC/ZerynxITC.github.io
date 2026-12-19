@@ -118,7 +118,7 @@ jobs:
           USAGE_TOKEN="$(openssl rand -hex 32)"
           echo "::add-mask::$ADMIN_TOKEN"
           echo "::add-mask::$USAGE_TOKEN"
-          TOKEN_SET=$(node -e 'process.stdout.write(JSON.stringify({admin:process.env.ADMIN_TOKEN,usage:process.env.USAGE_TOKEN}))')
+          TOKEN_SET=$(ADMIN_TOKEN="$ADMIN_TOKEN" USAGE_TOKEN="$USAGE_TOKEN" node -e 'process.stdout.write(JSON.stringify({admin:process.env.ADMIN_TOKEN,usage:process.env.USAGE_TOKEN}))')
           echo "::add-mask::$TOKEN_SET"
           {
             echo "WORKER_ADMIN_API_TOKEN=$ADMIN_TOKEN"
