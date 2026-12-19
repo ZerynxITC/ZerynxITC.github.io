@@ -54,7 +54,6 @@ test("production deployment is manual-only and includes automatic rollback", asy
   assert.match(workflow, /wrangler rollback/);
   assert.match(workflow, /CF_ALLOW_RESOURCE_CREATE: \$\{\{ inputs\.bootstrap_resources \}\}/);
   assert.match(workflow, /workers_subdomain:/);
-  assert.match(workflow, /EDGE_WORKER_BASE_URLS=.*zerynx-config-edge-4/);
 });
 
 test("deployment bootstraps four gateway hosts only when explicitly selected", async () => {
@@ -67,6 +66,12 @@ test("deployment bootstraps four gateway hosts only when explicitly selected", a
     assert.ok(template.includes(worker));
   }
   assert.match(workflow, /bootstrap_resources:/);
+  assert.match(workflow, /EDGE_WORKER_BASE_URLS=.*zerynx-config-edge-4/);
+  const rollbackStart = workflow.indexOf("Automatic rollback if release verification fails");
+  assert.ok(workflow.slice(rollbackStart).includes("for worker in zerynx-config-edge-2 zerynx-config-edge-3 zerynx-config-edge-4"));
+  assert.match(workflow, /EDGE_WORKER_BASE_URLS=.*zerynx-config-edge-4/);
+  const rollbackStart = workflow.indexOf("Automatic rollback if release verification fails");
+  assert.ok(workflow.slice(rollbackStart).includes("for worker in zerynx-config-edge-2 zerynx-config-edge-3 zerynx-config-edge-4"));
 });
 
 test("1101 watchdog scans every Worker and uses a bounded, opt-in repair budget", async () => {
