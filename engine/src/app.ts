@@ -970,10 +970,5 @@ export default {
       console.error("ZERYNX_REQUEST_FAILURE", error instanceof Error ? error.stack : String(error));
       return json({ ok: false, error: "INTERNAL_ERROR" }, 500, corsHeaders(request, env));
     }
-  },
-  async scheduled(_controller: ScheduledController, env: Env, ctx: ExecutionContext): Promise<void> {
-    ctx.waitUntil(ensureRadarFresh(env).catch((error) => {
-      console.error("ZERYNX_RADAR_SCHEDULED_REFRESH_FAILURE", error instanceof Error ? error.message : "unknown");
-    }));
   }
 };
