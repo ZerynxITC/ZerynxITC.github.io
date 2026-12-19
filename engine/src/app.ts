@@ -632,12 +632,23 @@ async function createSubscription(request: Request, env: Env, publicRequest = fa
       :message.includes("UNIQUE constraint failed")?"SUBSCRIPTION_DUPLICATE_DATA"
       :message.includes("NOT NULL constraint failed")?"SUBSCRIPTION_REQUIRED_DATA_MISSING"
       :"SUBSCRIPTION_CREATE_FAILED";
+    const planDiagnostic = {
+      server_code: serverCode,
+      country_code: countryCode,
+      quota_bytes: quotaBytes,
+      selected_quota_gb: selectedQuotaGb,
+      base_quota_gb: basePlan.quotaGb,
+      unlimited_expiry: unlimitedExpiry
+    };
     console.error("ZERYNX_SUBSCRIPTION_CREATE_FAILURE",JSON.stringify({
-      diagnostic_id:diagnosticId,stage:"subscription_batch",server_code:serverCode,
+      diagnostic_id:diagnosticId,stage:"subscription_batch",...planDiagnostic,
       error_code:errorCode,error_name:error instanceof Error?error.name:"UnknownError",
       error_message:message.slice(0,500),stack:error instanceof Error?error.stack:undefined
     }));
-    return json({ok:false,error:errorCode,stage:"subscription_persist",diagnostic_id:diagnosticId},503);
+    return json({
+      ok:false,error:errorCode,stage:"subscription_persist",diagnostic_id:diagnosticId,
+      ...(publicRequest ? {} : { debug: planDiagnostic })
+    },503);
   }
 }
 
