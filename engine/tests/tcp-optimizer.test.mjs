@@ -76,3 +76,17 @@ test("IP literals bypass DoH and are dialed directly", async () => {
   assert.equal(winner.hostname, "1.1.1.1");
   assert.equal(calls, 0);
 });
+
+
+test("multi-DNS keeps usable answers when one resolver is unavailable", async () => {
+  const fetcher = async (input) => {
+    const url = new URL(String(input));
+    if (url.hostname === "dns.google") throw new Error("resolver unavailable");
+    if (url.searchParams.get("type") === "A") {
+      return dnsResponse(1, [url.hostname === "cloudflare-dns.com" ? "1.1.1.1" : "8.8.8.8"]);
+    }
+    return dnsResponse(28, []);
+  };
+  const addresses = await resolvePublicAddresses("multi-dns-fallback.example.net", 443, fetcher);
+  assert.deepEqual(addresses, ["1.1.1.1", "8.8.8.8"]);
+});
