@@ -181,7 +181,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          sed -e 's/name = "zerynx-config-engine-v3"/name = "zerynx-config-engine-app-probe"/' -e 's#main = "src/index.ts"#main = "src/app-import-probe.ts"#' -e '/^\[triggers\]/,+1d' wrangler.toml > wrangler.app-probe.toml
+          sed -e 's/name = "zerynx-config-engine-v3"/name = "zerynx-config-engine-app-probe"/' -e 's#main = "src/index.ts"#main = "src/module-graph-probe.ts"#' -e '/^\[triggers\]/,+1d' wrangler.toml > wrangler.app-probe.toml
           npx wrangler deploy --config wrangler.app-probe.toml
           node --input-type=module <<'NODE'
           const url = 'https://zerynx-config-engine-app-probe.' + process.env.CF_WORKERS_SUBDOMAIN + '.workers.dev/__boot';
