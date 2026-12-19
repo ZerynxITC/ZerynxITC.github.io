@@ -280,7 +280,7 @@ jobs:
           if (!response.ok && response.status !== 404) throw new Error('Application probe cleanup failed: ' + JSON.stringify(payload.errors || response.status));
           NODE
 
-      - name: Deploy Config Engine Worker in place with bounded retries      - name: Deploy Config Engine Worker in place with bounded retries
+      - name: Deploy Config Engine Worker in place with bounded retries
         id: deploy-main
         working-directory: engine
         shell: bash
