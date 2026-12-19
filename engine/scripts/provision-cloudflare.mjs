@@ -93,13 +93,13 @@ const config = template
   .replaceAll("__RATE_LIMIT_KV_ID__", rateLimitId)
   .replaceAll("__BOT_STATE_KV_ID__", botStateId)
   .replaceAll("__WORKERS_SUBDOMAIN__", workersSubdomain)
-  .replaceAll("__EDGE_WORKER_HOSTS__", ["zerynx-config-engine-v2", "zerynx-config-edge-2", "zerynx-config-edge-3"].map((name) => `${name}.${workersSubdomain}.workers.dev`).join(","));
+  .replaceAll("__EDGE_WORKER_HOSTS__", ["zerynx-config-engine-v2", "zerynx-config-edge-2", "zerynx-config-edge-3", "zerynx-config-edge-4"].map((name) => `${name}.${workersSubdomain}.workers.dev`).join(","));
 
 if (config.includes("__D1_DATABASE_ID__") || config.includes("__RATE_LIMIT_KV_ID__") || config.includes("__BOT_STATE_KV_ID__") || config.includes("__WORKERS_SUBDOMAIN__")) {
   throw new Error("Cloudflare resource placeholders were not fully resolved.");
 }
 await writeFile("wrangler.toml", config, { mode: 0o600 });
-console.log("Verified existing D1 and two KV namespaces; generated wrangler.toml without modifying stored data.");
+console.log("Verified/provisioned D1 and two KV namespaces; generated wrangler.toml without modifying existing stored data.");
 console.log("D1 ID:", d1Id);
 console.log("RATE_LIMIT KV ID:", rateLimitId);
 console.log("BOT_STATE KV ID:", botStateId);
