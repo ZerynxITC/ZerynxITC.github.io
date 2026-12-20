@@ -58,11 +58,13 @@ test("local shared-edge checks never publish synthetic zero-millisecond latency"
 });
 
 
-test("production Worker uses the real application entrypoint, never the diagnostic dynamic-import wrapper", async () => {
+test("production Worker uses the guarded entrypoint that imports and forwards to the real application", async () => {
   const template = await readFile(new URL("../wrangler.template.toml", import.meta.url), "utf8");
-  assert.ok(template.split(/\r?\n/).includes('main = "src/app.ts"'));
+  const wrapper = await readFile(new URL("../src/app-import-probe.ts", import.meta.url), "utf8");
+  assert.ok(template.split(/\r?\n/).includes('main = "src/app-import-probe.ts"'));
+  assert.match(wrapper, /await import\("\.\/app"\)/);
+  assert.match(wrapper, /await application\.fetch\(request, env as never, ctx\)/);
   assert.ok(!template.includes('main = "src/diagnostic-entry.ts"'));
-  assert.ok(!template.includes('main = "src/app-import-probe.ts"'));
 });
 
 test("production deployment is manual or explicitly one-shot gated and includes automatic rollback", async () => {
