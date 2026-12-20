@@ -58,12 +58,11 @@ test("local shared-edge checks never publish synthetic zero-millisecond latency"
 });
 
 
-test("temporary diagnostic Workers are actually deployed to workers.dev", async () => {
+test("manual diagnostic Workers use workers.dev; production deploys directly to its stable route", async () => {
   const workflow = await readFile(new URL("../../.github/workflows/deploy-engine.yml", import.meta.url), "utf8");
   const isolation = await readFile(new URL("../../.github/workflows/worker-1101-isolation.yml", import.meta.url), "utf8");
-  assert.doesNotMatch(workflow, /workers_dev = false/);
-  assert.doesNotMatch(workflow, /scripts\/\$APP_PROBE_NAME\/subdomain/);
-  assert.match(workflow, /npx wrangler deploy --config wrangler\.app-probe\.toml/);
+  assert.doesNotMatch(workflow, /app-probe|wrangler\.app-probe\.toml/);
+  assert.match(workflow, /npx wrangler deploy --config wrangler\.toml/);
   assert.doesNotMatch(isolation, /workers_dev = false/);
   assert.doesNotMatch(isolation, /scripts\/\$name\/subdomain/);
 });
@@ -79,14 +78,15 @@ test("root readiness is the only public boot check and reports its bindings", as
   assert.doesNotMatch(watchdog, /__boot/);
 });
 
-test("production Worker and isolated release probe use the static index entrypoint", async () => {
+test("production Worker uses the static index entrypoint and verifies it after deployment", async () => {
   const template = await readFile(new URL("../wrangler.template.toml", import.meta.url), "utf8");
   const workflow = await readFile(new URL("../../.github/workflows/deploy-engine.yml", import.meta.url), "utf8");
   const entry = await readFile(new URL("../src/index.ts", import.meta.url), "utf8");
   assert.ok(template.split(/\r?\n/).includes('main = "src/index.ts"'));
-  assert.match(workflow, /Test isolated application boot handler and D1 binding[\s\S]*?wrangler\.app-probe\.toml/);
+  assert.match(workflow, /Deploy Config Engine Worker in place[\s\S]*?Verify core Worker after atomic code and secret deployment/);
+  assert.match(workflow, /Verify core Worker health after atomic deployment[\s\S]*?api\/v1\/health/);
   assert.match(entry, /export \{ default \} from "\.\/app";/);
-  assert.doesNotMatch(workflow, /app-import-probe\.ts/);
+  assert.doesNotMatch(workflow, /app-import-probe\.ts|wrangler\.app-probe\.toml/);
   assert.ok(!template.includes('main = "src/diagnostic-entry.ts"'));
 });
 
