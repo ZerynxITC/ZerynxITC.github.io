@@ -243,15 +243,15 @@ jobs:
           npx wrangler deploy --config wrangler.app-probe.toml --secrets-file "$SECRET_FILE"
           route_body=$(curl -sS --fail-with-body -X POST "https://api.cloudflare.com/client/v4/accounts/$CF_ACCOUNT_ID/workers/scripts/$APP_PROBE_NAME/subdomain" -H "Authorization: Bearer $CF_API_TOKEN" -H "Content-Type: application/json" --data '{"enabled":true}')
           printf '%s' "$route_body" | jq -e '.success == true and .result.enabled == true' >/dev/null
-          echo "Checking the exact production app.ts entrypoint after route propagation"
+          echo "Checking the production application readiness after route propagation"
           sleep 12
           body_file=$(mktemp)
-          status=$(curl -sS --max-time 15 -o "$body_file" -w '%{http_code}' "https://$APP_PROBE_NAME.$CF_WORKERS_SUBDOMAIN.workers.dev/__boot" || true)
+          status=$(curl -sS --max-time 15 -o "$body_file" -w '%{http_code}' "https://$APP_PROBE_NAME.$CF_WORKERS_SUBDOMAIN.workers.dev/" || true)
           body=$(cat "$body_file" 2>/dev/null || true)
           rm -f "$body_file"
-          echo "Production-entrypoint boot probe => HTTP $status; response: ${body:0:1600}"
-          if [ "$status" != "200" ] || ! printf '%s' "$body" | grep -q '"boot":"entrypoint"'; then
-            echo "::error::The exact production app.ts entrypoint failed its boot request."
+          echo "Production application readiness probe => HTTP $status; response: ${body:0:1600}"
+          if [ "$status" != "200" ] || ! printf '%s' "$body" | grep -q '"status":"ready"'; then
+            echo "::error::The production application root did not become ready."
             exit 1
           fi
           body_file=$(mktemp)
@@ -260,7 +260,7 @@ jobs:
           rm -f "$body_file"
           echo "D1 application health probe => HTTP $status; response: ${body:0:1000}"
           if [ "$status" != "200" ] || ! printf '%s' "$body" | grep -q '"status":"ready"'; then
-            echo "::error::The app.ts entrypoint loaded, but D1 health is not ready."
+            echo "::error::The application loaded, but D1 health is not ready."
             exit 1
           fi
           # No loops or load tests: one boot request and one real D1 query.
@@ -278,7 +278,7 @@ jobs:
           timeout 35s npx wrangler tail "$ZERYNX_APP_PROBE_NAME" --format json --sampling-rate 0.99 > /tmp/zerynx-app-probe-tail.log 2>&1 &
           TAIL_PID=$!
           sleep 6
-          PROBE_URL="https://$ZERYNX_APP_PROBE_NAME.$CF_WORKERS_SUBDOMAIN.workers.dev/__boot?diagnostic=$(date +%s%N)"
+          PROBE_URL="https://$ZERYNX_APP_PROBE_NAME.$CF_WORKERS_SUBDOMAIN.workers.dev/?diagnostic=$(date +%s%N)"
           STATUS=$(curl -sS --max-time 15 -o /tmp/zerynx-app-probe-response.txt -w '%{http_code}' "$PROBE_URL" || true)
           echo "LIVE_DIAGNOSTIC_REQUEST status=$STATUS url=$PROBE_URL"
           cat /tmp/zerynx-app-probe-response.txt 2>/dev/null || true
@@ -378,7 +378,7 @@ jobs:
           # This gate verifies only that the Worker entrypoint is serving.
           # D1 readiness is checked separately after secret binding, with its own
           # bounded retry window so a transient D1 warm-up cannot abort boot validation.
-          path="/__boot"
+          path="/"
           status="000"
           body=""
           for attempt in 1; do
@@ -387,10 +387,10 @@ jobs:
             body=$(cat "$body_file" 2>/dev/null || true)
             rm -f "$body_file"
             echo "Atomic-deploy boot attempt $attempt => HTTP $status; response: ${body:0:1000}"
-            if [ "$status" = "200" ] && printf '%s' "$body" | grep -q '"boot":"entrypoint"'; then break; fi
+            if [ "$status" = "200" ] && printf '%s' "$body" | grep -q '"status":"ready"'; then break; fi
             [ "$attempt" -eq 10 ] || sleep 2
           done
-          if [ "$status" != "200" ] || ! printf '%s' "$body" | grep -q '"boot":"entrypoint"'; then
+          if [ "$status" != "200" ] || ! printf '%s' "$body" | grep -q '"status":"ready"'; then
             echo "::error::Core Worker entrypoint did not become ready after atomic deployment (HTTP $status)."
             exit 1
           fi
@@ -403,7 +403,7 @@ jobs:
           set -euo pipefail
           BASE="https://zerynx-engine-prod.$CF_WORKERS_SUBDOMAIN.workers.dev"
           sleep 5
-          for path in "/__boot" "/api/v1/health"; do
+          for path in "/" "/api/v1/health"; do
             status="000"
             body=""
             max_attempts=1
@@ -414,15 +414,15 @@ jobs:
               body=$(cat "$body_file" 2>/dev/null || true)
               rm -f "$body_file"
               echo "Atomic-deploy $path attempt $attempt/$max_attempts => HTTP $status; response: ${body:0:1000}"
-              if [ "$path" = "/__boot" ]; then
-                if [ "$status" = "200" ] && printf '%s' "$body" | grep -q '"boot":"entrypoint"'; then break; fi
+              if [ "$path" = "/" ]; then
+                if [ "$status" = "200" ] && printf '%s' "$body" | grep -q '"status":"ready"'; then break; fi
               elif [ "$status" = "200" ] && printf '%s' "$body" | grep -q '"ok":true' && printf '%s' "$body" | grep -q '"status":"ready"'; then
                 break
               fi
               [ "$attempt" -eq "$max_attempts" ] || sleep 2
             done
-            if [ "$path" = "/__boot" ]; then
-              if [ "$status" != "200" ] || ! printf '%s' "$body" | grep -q '"boot":"entrypoint"'; then
+            if [ "$path" = "/" ]; then
+              if [ "$status" != "200" ] || ! printf '%s' "$body" | grep -q '"status":"ready"'; then
                 echo "::error::Core Worker entrypoint failed after atomic deployment (HTTP $status)."
                 exit 1
               fi
@@ -511,14 +511,14 @@ jobs:
             const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
             let boot = null, bootBody = "";
             try {
-              boot = await fetch(base + "/__boot", { cache: "no-store", signal: AbortSignal.timeout(10000) });
+              boot = await fetch(base + "/", { cache: "no-store", signal: AbortSignal.timeout(10000) });
               bootBody = await boot.text();
             } catch (error) {
               throw new Error("Engine replica boot request failed for " + expectedHost + ": " + String(error));
             }
             let bootData = null;
             try { bootData = JSON.parse(bootBody); } catch {}
-            if (!boot?.ok || bootData?.boot !== "entrypoint" || bootData?.runtime_host !== expectedHost ||
+            if (!boot?.ok || bootData?.status !== "ready" || bootData?.runtime_host !== expectedHost ||
                 bootData?.bindings?.DB !== true || bootData?.bindings?.RATE_LIMIT !== true || bootData?.bindings?.BOT_STATE !== true) {
               throw new Error("Engine replica did not boot with its own identity and all bindings: " + expectedHost + " " + bootBody.slice(0, 500));
             }
@@ -551,14 +551,14 @@ jobs:
           let bootResponse, bootBody = '';
           for (let attempt = 1; attempt <= 1; attempt++) {
             try {
-              bootResponse = await fetch(base + '/__boot', { headers, signal: AbortSignal.timeout(10000) });
+              bootResponse = await fetch(base + '/', { headers, signal: AbortSignal.timeout(10000) });
               bootBody = await bootResponse.text();
               console.log('BOOT PROBE attempt', attempt, ':', bootResponse.status, bootBody.slice(0, 1000));
-              if (bootResponse.ok && bootBody.includes('"boot":"entrypoint"')) break;
+              if (bootResponse.ok && bootBody.includes('"status":"ready"')) break;
             } catch (error) { bootBody = String(error); }
             if (attempt < 8) await delay(2000);
           }
-          assert.ok(bootResponse?.ok && bootBody.includes('"boot":"entrypoint"'), 'Worker boot failed after retries: ' + bootBody.slice(0, 1000));
+          assert.ok(bootResponse?.ok && bootBody.includes('"status":"ready"'), 'Worker boot failed after retries: ' + bootBody.slice(0, 1000));
           let healthResponse, health, healthBody = '';
           for (let attempt = 1; attempt <= 1; attempt++) {
             try {
@@ -727,10 +727,10 @@ jobs:
             node --input-type=module - "$edge_url" <<'NODE'
             const base = process.argv[2];
             const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
-            const boot = await fetch(base + '/__boot', { signal: AbortSignal.timeout(10000) });
+            const boot = await fetch(base + '/', { signal: AbortSignal.timeout(10000) });
             const bootText = await boot.text();
             console.log(JSON.stringify({ gateway: new URL(base).hostname, boot_status: boot.status, boot_body: bootText }));
-            if (!boot.ok || !bootText.includes('"boot":"entrypoint"')) throw new Error('Backup Worker entrypoint did not boot');
+            if (!boot.ok || !bootText.includes('"status":"ready"')) throw new Error('Backup Worker entrypoint did not boot');
             let ready = false;
             for (let attempt = 1; attempt <= 1; attempt++) {
               const response = await fetch(base + '/api/v1/health', { signal: AbortSignal.timeout(10000), headers: { 'cache-control': 'no-store' } });

@@ -41,7 +41,7 @@ jobs:
           for worker in "${workers[@]}"; do
             base="https://${worker}.${WORKER_SUBDOMAIN}.workers.dev"
             worker_bad=0
-            for path in "/__boot" "/api/v1/health"; do
+            for path in "/" "/api/v1/health"; do
               body_file=$(mktemp)
               status=$(curl -sS --max-time 12 -o "$body_file" -w '%{http_code}' "$base$path" 2>/dev/null || true)
               body=$(head -c 1200 "$body_file" 2>/dev/null || true)
@@ -90,7 +90,7 @@ jobs:
           fi
           echo "::warning::Cloudflare 1101 detected. Dispatching in-place repair workflow."
           gh workflow run "$workflow" --ref main
-          echo "Repair workflow dispatched. It preserves existing D1/KV and rolls back if post-deploy verification fails." >> "$GITHUB_STEP_SUMMARY"
+          echo "Repair workflow dispatched. Existing D1/KV are preserved; failed releases remain deployed for diagnosis (no automatic rollback)." >> "$GITHUB_STEP_SUMMARY"
 
       - name: Report dormant auto-repair state
         if: steps.probe.outputs.incident == '1' && env.AUTO_REPAIR != 'true'

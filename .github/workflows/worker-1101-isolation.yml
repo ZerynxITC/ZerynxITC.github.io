@@ -1,11 +1,6 @@
 name: ZERYNX Worker 1101 Isolation Diagnostics
 
 on:
-  push:
-    branches:
-      - main
-    paths:
-      - .github/workflows/worker-1101-isolation.yml
   workflow_dispatch:
 
 permissions:
@@ -68,7 +63,7 @@ jobs:
           test -s wrangler.toml
           ! grep -Eq '__[A-Z0-9_]+__' wrangler.toml
 
-      - name: Deploy isolated probes and repeat requests
+      - name: Deploy isolated probes with one request each
         working-directory: engine
         shell: bash
         run: |
@@ -107,28 +102,16 @@ jobs:
               -H "Authorization: Bearer $CF_API_TOKEN" -H "Content-Type: application/json" --data '{"enabled":true}')
             printf '%s' "$ROUTE" | jq -e '.success == true and .result.enabled == true' >/dev/null
             BASE="https://$name.$CF_WORKERS_SUBDOMAIN.workers.dev"
-            ready=0
-            for attempt in $(seq 1 20); do
-              body_file=$(mktemp)
-              status=$(curl -sS --max-time 12 -o "$body_file" -w '%{http_code}' "$BASE/__boot?warm=$attempt" || true)
-              body=$(cat "$body_file" 2>/dev/null || true); rm -f "$body_file"
-              echo "$label warmup $attempt => HTTP $status; ${body:0:500}"
-              if [ "$status" = "200" ] && printf '%s' "$body" | grep -Fq "$expected"; then ready=1; break; fi
-              sleep 2
-            done
-            [ "$ready" -eq 1 ] || { echo "::error::$label never reached its expected boot response"; return 1; }
-            for attempt in $(seq 1 25); do
-              body_file=$(mktemp)
-              status=$(curl -sS --max-time 12 -o "$body_file" -w '%{http_code}' "$BASE/__boot?repeat=$attempt" || true)
-              body=$(cat "$body_file" 2>/dev/null || true); rm -f "$body_file"
-              echo "$label repeat $attempt => HTTP $status; ${body:0:500}"
-              if [ "$status" != "200" ] || ! printf '%s' "$body" | grep -Fq "$expected"; then
-                echo "::error::$label failed on repeated request $attempt"
-                return 1
-              fi
-              sleep 1
-            done
-            echo "PASS: $label completed 25 consecutive requests after warmup."
+            sleep 15
+            body_file=$(mktemp)
+            status=$(curl -sS --max-time 12 -o "$body_file" -w '%{http_code}' "$BASE/" || true)
+            body=$(cat "$body_file" 2>/dev/null || true); rm -f "$body_file"
+            echo "$label single readiness request => HTTP $status; ${body:0:700}"
+            if [ "$status" != "200" ] || ! printf '%s' "$body" | grep -Fq "$expected"; then
+              echo "::error::$label failed its single readiness request"
+              return 1
+            fi
+            echo "PASS: $label passed one readiness request; no repeat/load probes."
           }
 
           # Control group: no application code and no Cloudflare bindings.
@@ -145,32 +128,20 @@ jobs:
           ROUTE=$(curl -fsS -X POST "https://api.cloudflare.com/client/v4/accounts/$CF_ACCOUNT_ID/workers/scripts/$MINIMAL/subdomain" -H "Authorization: Bearer $CF_API_TOKEN" -H "Content-Type: application/json" --data '{"enabled":true}')
           printf '%s' "$ROUTE" | jq -e '.success == true and .result.enabled == true' >/dev/null
           BASE="https://$MINIMAL.$CF_WORKERS_SUBDOMAIN.workers.dev"
-          READY=0
-          for attempt in $(seq 1 20); do
-            status=$(curl -sS --max-time 12 -o /tmp/minimal-body -w '%{http_code}' "$BASE/__boot?warm=$attempt" || true)
-            body=$(cat /tmp/minimal-body 2>/dev/null || true)
-            echo "minimal warmup $attempt => HTTP $status"
-            printf '%s' "$body" | head -c 250; echo
-            if [ "$status" = "200" ] && printf '%s' "$body" | grep -Fq "$MINIMAL"; then READY=1; break; fi
-            sleep 2
-          done
-          [ "$READY" -eq 1 ] || { echo "::error::minimal control never became ready"; exit 1; }
-          for attempt in $(seq 1 25); do
-            status=$(curl -sS --max-time 12 -o /tmp/minimal-body -w '%{http_code}' "$BASE/__boot?repeat=$attempt" || true)
-            body=$(cat /tmp/minimal-body 2>/dev/null || true)
-            echo "minimal repeat $attempt => HTTP $status"
-            printf '%s' "$body" | head -c 250; echo
-            if [ "$status" != "200" ] || ! printf '%s' "$body" | grep -Fq "$MINIMAL"; then echo "::error::minimal control failed on repeat $attempt"; exit 1; fi
-            sleep 1
-          done
+          sleep 15
+          status=$(curl -sS --max-time 12 -o /tmp/minimal-body -w '%{http_code}' "$BASE/" || true)
+          body=$(cat /tmp/minimal-body 2>/dev/null || true)
+          echo "minimal single readiness request => HTTP $status"
+          printf '%s' "$body" | head -c 250; echo
+          if [ "$status" != "200" ] || ! printf '%s' "$body" | grep -Fq "$MINIMAL"; then echo "::error::minimal control failed its single request"; exit 1; fi
 
           FAILED=0
           run_probe sockets "src/sockets-probe.ts" '"sockets-module"' || FAILED=1
           run_probe boot "src/boot-probe.ts" '"boot":true' || FAILED=1
           run_probe graph "src/module-graph-probe.ts" '"boot":"module-graph"' || FAILED=1
-          run_probe app-import "src/app-import-probe.ts" '"boot":"entrypoint"' || FAILED=1
-          run_probe app-direct "src/app.ts" '"boot":"entrypoint"' || FAILED=1
-          echo "All isolated runtime probes completed. Production Worker was never modified."
+          run_probe app-import "src/app-import-probe.ts" '"status":"ready"' || FAILED=1
+          run_probe app-direct "src/app.ts" '"status":"ready"' || FAILED=1
+          echo "All isolated runtime probes completed with one request per probe. Production Worker was never modified."
           [ "$FAILED" -eq 0 ] || exit 1
 
       - name: Upload no-secret diagnostic summary

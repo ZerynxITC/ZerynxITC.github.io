@@ -58,6 +58,17 @@ test("local shared-edge checks never publish synthetic zero-millisecond latency"
 });
 
 
+test("root readiness is the only public boot check and reports its bindings", async () => {
+  const workflow = await readFile(new URL("../../.github/workflows/deploy-engine.yml", import.meta.url), "utf8");
+  const watchdog = await readFile(new URL("../../.github/workflows/worker-1101-watchdog.yml", import.meta.url), "utf8");
+  assert.match(source, /path === "\/" && request\.method === "GET"/);
+  assert.match(source, /runtime_host: new URL\(request\.url\)\.hostname/);
+  assert.match(source, /bindings: \{ DB: Boolean\(env\.DB\), RATE_LIMIT: Boolean\(env\.RATE_LIMIT\), BOT_STATE: Boolean\(env\.BOT_STATE\) \}/);
+  assert.doesNotMatch(source, /__boot/);
+  assert.doesNotMatch(workflow, /__boot/);
+  assert.doesNotMatch(watchdog, /__boot/);
+});
+
 test("production Worker and isolated release probe use the same guarded app loader", async () => {
   const template = await readFile(new URL("../wrangler.template.toml", import.meta.url), "utf8");
   const workflow = await readFile(new URL("../../.github/workflows/deploy-engine.yml", import.meta.url), "utf8");

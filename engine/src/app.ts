@@ -924,7 +924,8 @@ async function handle(request: Request, env: Env, ctx?: ExecutionContext): Promi
     return new Response(null, { status: 204, headers: corsHeaders(request, env) });
   }
   if (path === "/" && request.method === "GET") {
-    return json({ ok: true, status: "ready" });
+    return json({ ok: true, status: "ready", runtime_host: new URL(request.url).hostname,
+      bindings: { DB: Boolean(env.DB), RATE_LIMIT: Boolean(env.RATE_LIMIT), BOT_STATE: Boolean(env.BOT_STATE) } });
   }
   if (path === "/api/v1/health" && request.method === "GET") return health(env);
   if (path === "/api/v1/radar" && request.method === "GET") return radar(env, ctx);
@@ -988,9 +989,7 @@ export default {
         if (normalizedPath === "/__ping" && request.method === "GET") {
         return json({ ok: true, probe: "edge-rtt", timestamp: Date.now() }, 200, corsHeaders(request, env));
       }
-      // Keep the boot probe independent of D1, KV, DNS, and optional transport imports.
-// Internal auth credentials are uploaded atomically with the Worker code by the release workflow.
-      if (normalizedPath === "/__boot") return json({ ok: true, boot: "entrypoint", runtime_host: url.hostname, bindings: { DB: Boolean(env.DB), RATE_LIMIT: Boolean(env.RATE_LIMIT), BOT_STATE: Boolean(env.BOT_STATE) } });
+      // Internal auth credentials are uploaded atomically with the Worker code by the release workflow.
       if (normalizedPath.startsWith("/panel/api/") || normalizedPath.startsWith("/panel/sub/") ||
           normalizedPath === "/panel/vless" || normalizedPath.startsWith("/panel/vless/")) {
         // The VPN panel is isolated from the core module graph to prevent a
