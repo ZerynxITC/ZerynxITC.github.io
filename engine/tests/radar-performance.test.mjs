@@ -113,7 +113,7 @@ test("deployment bootstraps four gateway hosts only when explicitly selected", a
   assert.doesNotMatch(appSource, /async scheduled\s*\(/, "core Worker must not export the crashing scheduled handler");
   const rollbackStart = workflow.indexOf("Automatic rollback if release verification fails");
   assert.ok(workflow.slice(rollbackStart).includes("for worker in zerynx-config-edge-2 zerynx-config-edge-3 zerynx-config-edge-4"));
-  assert.match(workflow, /wrangler secret put INTERNAL_TOKENS_JSON/);
+  assert.match(workflow, /--secrets-file/);
   assert.match(workflow, /WORKER_INTERNAL_TOKENS_JSON/);
   assert.match(workflow, /Generate internal Worker secrets automatically/);
   assert.match(workflow, /openssl rand -hex 32/);
@@ -150,18 +150,17 @@ test("backup gateways deploy the full engine with shared D1/KV and their own wor
   assert.match(deploy, /binding = "DB"/);
   assert.match(deploy, /binding = "RATE_LIMIT"/);
   assert.match(deploy, /binding = "BOT_STATE"/);
-  assert.match(deploy, /wrangler secret put INTERNAL_TOKENS_JSON/);
-  assert.doesNotMatch(deploy, /--secrets-file/);
+  assert.match(deploy, /--secrets-file/);
+  assert.doesNotMatch(deploy, /wrangler secret put INTERNAL_TOKENS_JSON/);
   assert.doesNotMatch(deploy, /src\/edge-gateway\.ts|binding = "CORE"/);
   assert.match(workflow, /Verify all four independent engine replicas/);
 });
 
-test("core Worker binds its internal secret through the verified secret-put path", async () => {
+test("core Worker binds its internal secret atomically with the Worker code", async () => {
   const workflow = await readFile(new URL("../../.github/workflows/deploy-engine.yml", import.meta.url), "utf8");
   const start = workflow.indexOf("Deploy Config Engine Worker in place");
   const end = workflow.indexOf("Enable the core workers.dev route immediately after deployment", start);
   const deploy = workflow.slice(start, end);
-  assert.match(deploy, /wrangler deploy --config wrangler\.toml/);
-  assert.match(deploy, /wrangler secret put INTERNAL_TOKENS_JSON/);
-  assert.doesNotMatch(deploy, /--secrets-file/);
+  assert.match(deploy, /wrangler deploy --config wrangler\.toml --secrets-file/);
+  assert.doesNotMatch(deploy, /wrangler secret put INTERNAL_TOKENS_JSON/);
 });
