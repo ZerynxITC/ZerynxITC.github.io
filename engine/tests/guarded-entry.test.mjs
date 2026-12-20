@@ -15,7 +15,7 @@ test("production Worker uses guarded lazy application boot", () => {
 });
 
 test("guarded boot does not expose stack traces to public callers", () => {
-  assert.match(entry, /stack: detail\.stack/);
-  assert.match(entry, /message: "The application module could not start/);
-  assert.doesNotMatch(entry, /stack: detail\.stack[\s\S]{0,160}return json\(\{[\s\S]{0,300}stack:/);
+  assert.match(entry, /ENGINE_BOOT_FAILURE/);
+  assert.match(entry, /The application module could not start/);
+  assert.doesNotMatch(entry, /stack:/);
 });
