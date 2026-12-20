@@ -373,33 +373,6 @@ jobs:
             exit 1
           fi
 
-      - name: Capture main Worker runtime exception before rollback
-        if: failure() && steps.verify-core-atomic.outcome == 'failure'
-        working-directory: engine
-        env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ env.CF_ACCOUNT_ID }}
-        shell: bash
-        run: |
-          set +e
-          timeout 35s npx wrangler tail zerynx-config-engine-live --format json --sampling-rate 0.99 > /tmp/zerynx-main-tail.log 2>&1 &
-          TAIL_PID=$!
-          # Wait for the tail stream to attach before generating the crash request.
-          for attempt in 1 2 3 4 5 6 7 8 9 10; do
-            if grep -Eqi 'connected|tailing|listening' /tmp/zerynx-main-tail.log 2>/dev/null; then break; fi
-            sleep 1
-          done
-          for attempt in 1 2 3 4 5; do
-            curl -sS --max-time 10 "https://zerynx-config-engine-live.$CF_WORKERS_SUBDOMAIN.workers.dev/__boot" >>/tmp/zerynx-main-response.txt 2>&1 || true
-            sleep 2
-          done
-          sleep 3
-          kill "$TAIL_PID" 2>/dev/null || true
-          wait "$TAIL_PID" 2>/dev/null || true
-          tail -n 180 /tmp/zerynx-main-tail.log 2>/dev/null || true
-          head -c 1200 /tmp/zerynx-main-response.txt 2>/dev/null || true
-          exit 0
-
       - name: Verify core Worker health after atomic deployment
         id: verify-core-postsecret
         shell: bash
@@ -586,41 +559,14 @@ jobs:
 
       - name: Collect Cloudflare runtime exception details
         if: failure() && (steps.verify-core-atomic.outcome == 'failure' || steps.verify-core-postsecret.outcome == 'failure' || steps.verify-health-capacity.outcome == 'failure' || steps.verify-engine-replicas.outcome == 'failure')
-        working-directory: engine
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ env.CF_ACCOUNT_ID }}
         shell: bash
         run: |
-          set +e
-          APP_PROBE_NAME="zerynx-config-engine-app-probe-${GITHUB_RUN_ID}"
-          rm -f /tmp/zerynx-worker-tail.log /tmp/zerynx-app-probe-tail.log
-          timeout 25s npx wrangler tail "$APP_PROBE_NAME" --format json --sampling-rate 0.99 > /tmp/zerynx-app-probe-tail.log 2>&1 &
-          APP_TAIL_PID=$!
-          timeout 25s npx wrangler tail zerynx-config-engine-live --format json --sampling-rate 0.99 > /tmp/zerynx-worker-tail.log 2>&1 &
-          TAIL_PID=$!
-          sleep 5
-          echo "Triggering diagnostic requests against the isolated app probe and production Worker."
-          curl -sS --max-time 12 -D /tmp/zerynx-app-probe-headers.txt -o /tmp/zerynx-app-probe-body.txt "https://$APP_PROBE_NAME.${CF_WORKERS_SUBDOMAIN}.workers.dev/__boot" || true
-          curl -sS --max-time 12 -D /tmp/zerynx-probe-headers.txt -o /tmp/zerynx-probe-body.txt "https://zerynx-config-engine-live.${CF_WORKERS_SUBDOMAIN}.workers.dev/__boot" || true
-          sleep 5
-          kill "$APP_TAIL_PID" "$TAIL_PID" 2>/dev/null || true
-          wait "$APP_TAIL_PID" 2>/dev/null || true
-          wait "$TAIL_PID" 2>/dev/null || true
-          echo "=== Isolated app-probe tail diagnostics ==="
-          cat /tmp/zerynx-app-probe-tail.log 2>/dev/null | tail -n 200 || true
-          echo "=== Production Worker tail diagnostics ==="
-          cat /tmp/zerynx-worker-tail.log 2>/dev/null | tail -n 200 || true
-          echo "=== Isolated app-probe response ==="
-          head -n 1 /tmp/zerynx-app-probe-headers.txt 2>/dev/null || true
-          head -c 1000 /tmp/zerynx-app-probe-body.txt 2>/dev/null || true
-          echo
-          echo "=== Production boot probe response ==="
-          head -n 1 /tmp/zerynx-probe-headers.txt 2>/dev/null || true
-          head -c 500 /tmp/zerynx-probe-body.txt 2>/dev/null || true
-          echo
-          echo "=== Query Cloudflare Workers Observability for uncaught exception details ==="
-          sleep 25 # Allow Workers Logs ingestion before querying telemetry.
+          set -euo pipefail
+          echo "Waiting for Cloudflare Workers logs ingestion."
+          sleep 20
           node --input-type=module <<'NODE'
           const base = "https://api.cloudflare.com/client/v4/accounts/" + process.env.CLOUDFLARE_ACCOUNT_ID + "/workers/observability/telemetry";
           const headers = { authorization: "Bearer " + process.env.CLOUDFLARE_API_TOKEN, "content-type": "application/json" };
@@ -633,7 +579,7 @@ jobs:
             headers,
             body: JSON.stringify({
               queryId: "zerynx-1101-" + now,
-              timeframe: { from: now - 10 * 60 * 1000, to: now },
+              timeframe: { from: now - 30 * 60 * 1000, to: now },
               view: "events",
               limit: 100,
               parameters: {
@@ -645,8 +591,8 @@ jobs:
           const events = queryPayload.result?.events?.events || [];
           console.log("OBSERVABILITY_QUERY", JSON.stringify({ status: queryResponse.status, success: queryPayload.success, errors: queryPayload.errors, event_count: events.length }));
           for (const event of events) console.log("WORKER_EVENT", JSON.stringify({ timestamp: event.timestamp, metadata: event.$metadata, workers: event.$workers, source: event.source }));
+          if (!keysResponse.ok || !queryResponse.ok || queryPayload.success !== true) throw new Error("CLOUDFLARE_OBSERVABILITY_QUERY_FAILED");
           NODE
-          exit 0
 
       - name: Verify real subscription creation and single-profile feed
         working-directory: engine
@@ -702,33 +648,6 @@ jobs:
             WORKER_BASE_URL="$edge_url" node scripts/smoke-vless.mjs
             WORKER_BASE_URL="$edge_url" node scripts/smoke-trojan.mjs
           done
-
-      - name: Capture replica runtime exceptions
-        if: failure() && steps.verify-engine-replicas.outcome == 'failure'
-        working-directory: engine
-        env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ env.CF_ACCOUNT_ID }}
-        shell: bash
-        continue-on-error: true
-        run: |
-          set +e
-          export CLOUDFLARE_API_TOKEN="$CF_API_TOKEN"
-          export CLOUDFLARE_ACCOUNT_ID="$CF_ACCOUNT_ID"
-          for worker in zerynx-config-engine-live zerynx-config-edge-2 zerynx-config-edge-3 zerynx-config-edge-4; do
-            echo "Capturing runtime logs for $worker"
-            timeout 18s npx wrangler tail "$worker" --format json --sampling-rate 0.99 > "/tmp/$worker-tail.log" 2>&1 &
-            tail_pid=$!
-            sleep 4
-            curl -sS --max-time 10 "https://$worker.$CF_WORKERS_SUBDOMAIN.workers.dev/__boot" > "/tmp/$worker-response.txt" 2>&1 || true
-            sleep 4
-            kill "$tail_pid" 2>/dev/null || true
-            wait "$tail_pid" 2>/dev/null || true
-            tail -n 140 "/tmp/$worker-tail.log" 2>/dev/null || true
-            head -c 1000 "/tmp/$worker-response.txt" 2>/dev/null || true
-            echo
-          done
-          exit 0
 
       - name: Automatic rollback if release verification fails
         if: failure() && steps.deploy-main.outcome == 'success'
