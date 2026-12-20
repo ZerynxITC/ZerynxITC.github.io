@@ -1,16 +1,11 @@
 // Guarded Worker entrypoint inspired by MiLi-Bot's 1101 recovery pattern.
 // Load the application lazily so module-evaluation failures are logged and
 // returned as a controlled diagnostic response instead of an opaque 1101.
-interface WorkerEnv {
-  [key: string]: unknown;
-}
-interface WorkerExecutionContext {
-  waitUntil(promise: Promise<unknown>): void;
-  passThroughOnException(): void;
-}
-type AppWorker = {
-  fetch(request: Request, env: WorkerEnv, ctx: WorkerExecutionContext): Promise<Response> | Response;
-};
+// Type-only references preserve the app's exact Worker environment/context
+// contracts without creating a static runtime import of the application graph.
+type AppWorker = typeof import("./app").default;
+type WorkerEnv = Parameters<AppWorker["fetch"]>[1];
+type WorkerExecutionContext = Parameters<AppWorker["fetch"]>[2];
 
 function json(data: unknown, status = 200): Response {
   return Response.json(data, {
