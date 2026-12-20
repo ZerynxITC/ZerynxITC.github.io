@@ -1,7 +1,7 @@
 name: ZERYNX Config Engine — Provision & Deploy
 
 on:
-  # Approved bootstrap deployment: this push provisions missing resources and deploys the engine.
+  # Production deployment updates existing resources; resource creation requires explicit manual bootstrap.
   # Re-run after Cloudflare API token refresh (2026-12-20).
   push:
     branches: [main]
@@ -760,7 +760,7 @@ jobs:
           done
 
       - name: Automatic rollback if release verification fails
-        if: failure()
+        if: failure() && steps.deploy-main.outcome == 'success'
         working-directory: engine
         continue-on-error: true
         shell: bash
