@@ -119,15 +119,22 @@ jobs:
           echo "CF_WORKERS_SUBDOMAIN=$WORKERS_SUBDOMAIN" >> "$GITHUB_ENV"
           echo "Cloudflare account ID and workers.dev subdomain resolved: $WORKERS_SUBDOMAIN"
 
-      - name: Generate internal Worker secrets automatically
+      - name: Derive stable internal Worker credentials
         shell: bash
         run: |
           set -euo pipefail
-          ADMIN_TOKEN="$(openssl rand -hex 32)"
-          USAGE_TOKEN="$(openssl rand -hex 32)"
+          test -n "$CF_API_TOKEN" || { echo "::error::Cloudflare API token is required."; exit 1; }
+          TOKEN_SET=$(CF_API_TOKEN="$CF_API_TOKEN" node --input-type=module <<'NODE'
+          import { createHmac } from "node:crypto";
+          const master = process.env.CF_API_TOKEN;
+          const derive = (scope) => createHmac("sha256", master).update("zerynx-worker-internal-v1:" + scope).digest("hex");
+          process.stdout.write(JSON.stringify({ admin: derive("admin"), usage: derive("usage") }));
+          NODE
+          )
+          ADMIN_TOKEN=$(printf '%s' "$TOKEN_SET" | jq -r '.admin')
+          USAGE_TOKEN=$(printf '%s' "$TOKEN_SET" | jq -r '.usage')
           echo "::add-mask::$ADMIN_TOKEN"
           echo "::add-mask::$USAGE_TOKEN"
-          TOKEN_SET=$(ADMIN_TOKEN="$ADMIN_TOKEN" USAGE_TOKEN="$USAGE_TOKEN" node -e 'process.stdout.write(JSON.stringify({admin:process.env.ADMIN_TOKEN,usage:process.env.USAGE_TOKEN}))')
           echo "::add-mask::$TOKEN_SET"
           {
             echo "WORKER_ADMIN_API_TOKEN=$ADMIN_TOKEN"
@@ -135,13 +142,14 @@ jobs:
             echo "WORKER_INTERNAL_TOKENS_JSON=$TOKEN_SET"
           } >> "$GITHUB_ENV"
           unset ADMIN_TOKEN USAGE_TOKEN TOKEN_SET
-          echo "Generated independent internal Worker secrets; values are not printed."
+          echo "Derived stable, scope-separated internal Worker credentials; values are not printed."
+          echo "Credentials remain stable across deployments while the Cloudflare API token remains unchanged."
 
-      - name: Provision fresh D1 and KV resources
+      - name: Verify existing D1 and KV resources (create only during explicit bootstrap)
         working-directory: engine
         run: node scripts/provision-cloudflare.mjs
 
-      - name: Apply fresh D1 migrations
+      - name: Apply pending D1 migrations
         working-directory: engine
         run: |
           export CLOUDFLARE_API_TOKEN="$CF_API_TOKEN"
@@ -294,8 +302,8 @@ jobs:
             exit 1
           fi
 
-      - name: Deploy three additional Cloudflare route gateways
-        if: success()
+      - name: Deploy three additional Cloudflare route gateways (paused during core stabilization)
+        if: ${{ false }}
         id: deploy-backups
         working-directory: engine
         shell: bash
@@ -343,8 +351,8 @@ jobs:
           echo "WORKER_BASE_URL=https://zerynx-engine-prod.${CF_WORKERS_SUBDOMAIN}.workers.dev" >> "$GITHUB_ENV"
           echo "EDGE_WORKER_BASE_URLS=https://zerynx-config-edge-2.${CF_WORKERS_SUBDOMAIN}.workers.dev,https://zerynx-config-edge-3.${CF_WORKERS_SUBDOMAIN}.workers.dev,https://zerynx-config-edge-4.${CF_WORKERS_SUBDOMAIN}.workers.dev" >> "$GITHUB_ENV"
 
-      - name: Verify all four independent engine replicas
-        if: success()
+      - name: Verify all four independent engine replicas (paused during core stabilization)
+        if: ${{ false }}
         id: verify-engine-replicas
         working-directory: engine
         shell: bash
@@ -586,6 +594,6 @@ jobs:
             echo "## ZERYNX Config Engine"
             echo "- Source is vendored in this repository under engine/."
             echo "- D1 and KV are provisioned in the Cloudflare account selected by this repository."
-            echo "- Release is gated by schema, canonical subscription issuance, 16 VLESS/Trojan profiles, four independently deployed engines, and TCP data-path tests."
-            echo "- Secret values are never printed."
+            echo "- Release currently targets the single canonical core Worker; backup gateway rollout is paused until core runtime stability is confirmed."
+            echo "- Internal credentials are deterministically derived with separate HMAC scopes and remain stable across deployments while the Cloudflare API token is unchanged; secret values are never printed."
           } >> "$GITHUB_STEP_SUMMARY"
