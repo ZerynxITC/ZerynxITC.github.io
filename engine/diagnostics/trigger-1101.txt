@@ -1,1 +1,1 @@
-Run per-module Cloudflare Worker 1101 isolation diagnostics. Production Worker remains untouched.
+Run focused Worker 1101 diagnostics for failing modules and request entry paths. Production Worker remains untouched.
