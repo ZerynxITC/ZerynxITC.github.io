@@ -267,22 +267,17 @@ jobs:
           set -euo pipefail
           BASE="https://zerynx-engine-prod.$CF_WORKERS_SUBDOMAIN.workers.dev"
           sleep 120
-          # One readiness request after the existing workers.dev deployment has propagated; D1 is checked in the next step.
-          path="/"
-          status="000"
-          body=""
-          for attempt in 1; do
-            body_file=$(mktemp)
-            status=$(curl -sS --max-time 12 -o "$body_file" -w '%{http_code}' "$BASE$path" || true)
-            body=$(cat "$body_file" 2>/dev/null || true)
-            rm -f "$body_file"
-            echo "Atomic-deploy boot attempt $attempt => HTTP $status; response: ${body:0:1000}"
-            if [ "$status" = "200" ] && printf '%s' "$body" | grep -q '"status":"ready"'; then break; fi
-            [ "$attempt" -eq 10 ] || sleep 2
-          done
+          body_file=$(mktemp)
+          status=$(curl -sS --max-time 12 -o "$body_file" -w '%{http_code}' "$BASE/" || true)
+          body=$(cat "$body_file" 2>/dev/null || true)
+          rm -f "$body_file"
+          echo "Core root readiness => HTTP $status; response: ${body:0:1000}"
           if [ "$status" != "200" ] || ! printf '%s' "$body" | grep -q '"status":"ready"'; then
-            echo "::error::Core Worker entrypoint did not become ready after atomic deployment (HTTP $status)."
-            exi      - name: Verify core Worker health after atomic deployment
+            echo "::error::Core Worker entrypoint did not become ready after deployment (HTTP $status)."
+            exit 1
+          fi
+
+      - name: Verify core Worker health after atomic deployment
         if: success()
         id: verify-core-postsecret
         shell: bash
