@@ -17,7 +17,7 @@
 
 در Cloudflare، یک Custom API Token بسازید و فقط دسترسی‌های لازم را بدهید:
 
-- Account — Workers Scripts: Edit
+- Account — Workers Scripts: Admin (needed because this bootstrap creates four new Workers; Editor/Edit alone cannot create a Worker)
 - Account — D1: Edit
 - Account — Workers KV Storage: Edit
 - در صورت تمایل به خواندن خودکار زیردامنه از API، Workers Scripts: Read نیز لازم است.
@@ -33,7 +33,7 @@
 | نام | کاربرد |
 |---|---|
 | `CLOUDFLARE_API_TOKEN` | توکن محدودشدهٔ Cloudflare |
-| `CF_ACCOUNT_ID` | Account ID حساب مقصد؛ اختیاری اگر Workflow بتواند آن را تشخیص دهد |
+| `CF_ACCOUNT_ID` | Account ID حساب مقصد؛ برای جلوگیری از انتخاب حساب اشتباه، بهتر است همیشه تنظیم شود |
 | `WORKER_ADMIN_API_TOKEN` | توکن محرمانهٔ مدیریت API |
 | `WORKER_USAGE_INGEST_TOKEN` | توکن محرمانهٔ ثبت مصرف |
 
@@ -41,7 +41,7 @@
 
 | نام | مقدار |
 |---|---|
-| `WORKERS_SUBDOMAIN` | زیردامنهٔ فعال حساب، بدون `.workers.dev` |
+| `WORKERS_SUBDOMAIN` | زیردامنهٔ فعال حساب، بدون `.workers.dev`؛ در حساب تازه ابتدا از Dashboard آن را فعال کنید |
 
 دو توکن برنامه را با مقادیر تصادفی و طولانی بسازید؛ آن‌ها را در پیام، کد، فایل عمومی یا متغیر معمولی GitHub قرار ندهید.
 
