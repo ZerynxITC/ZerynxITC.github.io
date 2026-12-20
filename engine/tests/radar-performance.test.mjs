@@ -67,7 +67,7 @@ test("manual diagnostic Workers use workers.dev; production deploys directly to 
   assert.doesNotMatch(isolation, /scripts\/\$name\/subdomain/);
 });
 
-test("root readiness is the only public boot check and reports its bindings", async () => {
+test("root readiness is a simple status check; D1 health is checked separately", async () => {
   const workflow = await readFile(new URL("../../.github/workflows/deploy-engine.yml", import.meta.url), "utf8");
   const watchdog = await readFile(new URL("../../.github/workflows/worker-1101-watchdog.yml", import.meta.url), "utf8");
   assert.match(source, /path === "\/" && request\.method === "GET"/);
