@@ -979,6 +979,7 @@ async function handle(request: Request, env: Env, ctx?: ExecutionContext): Promi
 }
 
 // Keep the production Worker entrypoint static; do not wrap this module in a runtime dynamic import.
+// The deployed script name is the canonical zerynx-config-engine service bound by Cloudflare Pages.
 export default {
   async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     try {
