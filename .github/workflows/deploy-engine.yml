@@ -739,7 +739,6 @@ jobs:
 
       - name: Automatic rollback if release verification fails
         if: ${{ false }} # Temporary safety gate while app.ts stability is being isolated.
-        if: failure() && steps.deploy-main.outcome == 'success'
         working-directory: engine
         continue-on-error: true
         shell: bash
@@ -768,7 +767,6 @@ jobs:
 
       - name: Remove failed v8/v9/v10/v11 and legacy v6/v7 after all production data-path checks pass
         if: ${{ false }} # Temporary safety gate while app.ts stability is being isolated.
-        if: success()
         shell: bash
         run: |
           set -euo pipefail
