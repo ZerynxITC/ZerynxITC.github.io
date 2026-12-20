@@ -586,7 +586,7 @@ jobs:
           done
 
       - name: Remove old 1101 core Worker and legacy gateways after all production data-path checks pass
-        if: ${{ success() }} # Delete the old 1101 core Worker only after every new Worker check passes.
+        if: ${{ false }} # Keep legacy Workers until real VLESS/Trojan and gateway data-path checks are enabled and pass.
         shell: bash
         run: |
           set -euo pipefail
