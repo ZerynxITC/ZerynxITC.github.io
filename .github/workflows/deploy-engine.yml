@@ -251,6 +251,25 @@ jobs:
           echo "Binding one combined internal auth secret"
           printf '%s' "$WORKER_INTERNAL_TOKENS_JSON" | npx wrangler secret put INTERNAL_TOKENS_JSON --config wrangler.app-probe.toml
           probe_app
+          echo "Running repeated application stability checks after a delay"
+          for attempt in 1 2 3; do
+            sleep 5
+            body_file=$(mktemp)
+            status=$(curl -sS --max-time 12 -o "$body_file" -w '%{http_code}' "https://$APP_PROBE_NAME.$CF_WORKERS_SUBDOMAIN.workers.dev/__boot" || true)
+            body=$(cat "$body_file" 2>/dev/null || true)
+            rm -f "$body_file"
+            echo "App stability attempt $attempt => HTTP $status; response: ${body:0:1000}"
+            if [ "$status" != "200" ] || ! printf '%s' "$body" | grep -q '"boot":"entrypoint"'; then
+              echo "::error::Isolated application Worker lost boot stability after repeated requests."
+              exit 1
+            fi
+          done
+          health_file=$(mktemp)
+          health_status=$(curl -sS --max-time 12 -o "$health_file" -w '%{http_code}' "https://$APP_PROBE_NAME.$CF_WORKERS_SUBDOMAIN.workers.dev/api/v1/health" || true)
+          health_body=$(cat "$health_file" 2>/dev/null || true)
+          rm -f "$health_file"
+          echo "App D1 health => HTTP $health_status; response: ${health_body:0:1000}"
+          [ "$health_status" = "200" ] && printf '%s' "$health_body" | grep -q '"status":"ready'
 
       - name: Capture application probe exception
         if: failure() && steps.app-probe.outcome == 'failure'
@@ -570,11 +589,11 @@ jobs:
             headers,
             body: JSON.stringify({
               queryId: "zerynx-1101-" + now,
-              timeframe: { from: now - 30 * 60 * 1000, to: now },
+              timeframe: { from: now - 10 * 60 * 1000, to: now },
               view: "events",
               limit: 100,
               parameters: {
-                filters: [{ key: "$workers.scriptName", operation: "eq", type: "string", value: "zerynx-engine-prod" }]
+                filters: [{ key: "$metadata.service", operation: "eq", type: "string", value: "zerynx-engine-prod" }]
               }
             })
           });
@@ -582,7 +601,27 @@ jobs:
           const events = queryPayload.result?.events?.events || [];
           console.log("OBSERVABILITY_QUERY", JSON.stringify({ status: queryResponse.status, success: queryPayload.success, errors: queryPayload.errors, event_count: events.length }));
           for (const event of events) console.log("WORKER_EVENT", JSON.stringify({ timestamp: event.timestamp, metadata: event.$metadata, workers: event.$workers, source: event.source }));
-          if (!keysResponse.ok || !queryResponse.ok || queryPayload.success !== true) throw new Error("CLOUDFLARE_OBSERVABILITY_QUERY_FAILED");
+          const errorResponse = await fetch(base + "/query", {
+            method: "POST",
+            headers,
+            body: JSON.stringify({
+              queryId: "zerynx-1101-errors-" + now,
+              timeframe: { from: now - 10 * 60 * 1000, to: now },
+              view: "events",
+              limit: 100,
+              parameters: {
+                filters: [
+                  { key: "$metadata.service", operation: "eq", type: "string", value: "zerynx-engine-prod" },
+                  { key: "$workers.outcome", operation: "in", type: "string", value: "exception,exceededCpu,exceededMemory" }
+                ]
+              }
+            })
+          });
+          const errorPayload = await errorResponse.json().catch(() => ({}));
+          const errors = errorPayload.result?.events?.events || [];
+          console.log("OBSERVABILITY_ERRORS", JSON.stringify({ status: errorResponse.status, success: errorPayload.success, errors: errorPayload.errors, event_count: errors.length }));
+          for (const event of errors) console.log("WORKER_EXCEPTION", JSON.stringify({ timestamp: event.timestamp, metadata: event.$metadata, workers: event.$workers, source: event.source }));
+          if (!keysResponse.ok || !queryResponse.ok || !errorResponse.ok || queryPayload.success !== true || errorPayload.success !== true) throw new Error("CLOUDFLARE_OBSERVABILITY_QUERY_FAILED");
           NODE
 
       - name: Verify real subscription creation and single-profile feed
