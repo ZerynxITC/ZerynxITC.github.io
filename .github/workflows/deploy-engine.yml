@@ -82,7 +82,7 @@ jobs:
             # Fallback to Account Read.
             RESPONSE=$(curl -sS -H "Authorization: Bearer $CF_API_TOKEN" "https://api.cloudflare.com/client/v4/accounts?per_page=50")
             ACCOUNT_IDS=$(printf '%s' "$RESPONSE" | jq -r 'if .success == true then [.result[].id // empty] | unique | .[] else empty end')
-            ACCOUNT_COUNT=$(printf '%s\\n' "$ACCOUNT_IDS" | sed '/^$/d' | wc -l | tr -d ' ')
+            ACCOUNT_COUNT=$(printf '%s\n' "$ACCOUNT_IDS" | sed '/^$/d' | wc -l | tr -d ' ')
             if [ "$ACCOUNT_COUNT" = "1" ]; then
               ACCOUNT_ID="$ACCOUNT_IDS"
             elif [ "$ACCOUNT_COUNT" -gt 1 ]; then
