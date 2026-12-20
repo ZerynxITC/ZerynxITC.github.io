@@ -97,7 +97,7 @@ jobs:
             local config="wrangler.$label-probe.toml"
             WORKERS+=("$name")
             sed -e "s/name = \"zerynx-engine-prod-v2\"/name = \"$name\"/" \
-                -e "s#main = \"src/app.ts\"#main = \"$entry\"#" \
+                -e "s#main = \"src/guarded-entry.ts\"#main = \"$entry\"#" \
                 -e '/^\[triggers\]/,+1d' wrangler.toml > "$config"
             echo "===== DEPLOY $label ($entry) ====="
             npx wrangler deploy --config "$config" --secrets-file "$SECRET_FILE"
