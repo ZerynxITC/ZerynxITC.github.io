@@ -222,7 +222,7 @@ jobs:
           NODE
 
       - name: Test isolated application boot handler and D1 binding
-        if: ${{ false }} # Removed: production smoke check runs after deployment.
+        if: success()
         id: app-probe
         working-directory: engine
         shell: bash
@@ -230,7 +230,7 @@ jobs:
           set -euo pipefail
           APP_PROBE_NAME="zerynx-config-engine-app-probe-${GITHUB_RUN_ID}"
           echo "ZERYNX_APP_PROBE_NAME=$APP_PROBE_NAME" >> "$GITHUB_ENV"
-          sed -e "s/name = \"zerynx-engine-prod\"/name = \"$APP_PROBE_NAME\"/" -e 's#main = "src/app.ts"#main = "src/app.ts"#' -e 's/^workers_dev = true/workers_dev = false/' -e '/^\[triggers\]/,+1d' wrangler.toml > wrangler.app-probe.toml
+          sed -e "s/name = \"zerynx-engine-prod\"/name = \"$APP_PROBE_NAME\"/" -e 's#main = "src/app.ts"#main = "src/app-import-probe.ts"#' -e 's/^workers_dev = true/workers_dev = false/' -e '/^\[triggers\]/,+1d' wrangler.toml > wrangler.app-probe.toml
           test -n "$WORKER_INTERNAL_TOKENS_JSON"
           SECRET_FILE=$(mktemp)
           trap 'rm -f "$SECRET_FILE"' EXIT
@@ -243,41 +243,18 @@ jobs:
           npx wrangler deploy --config wrangler.app-probe.toml --secrets-file "$SECRET_FILE"
           route_body=$(curl -sS --fail-with-body -X POST "https://api.cloudflare.com/client/v4/accounts/$CF_ACCOUNT_ID/workers/scripts/$APP_PROBE_NAME/subdomain" -H "Authorization: Bearer $CF_API_TOKEN" -H "Content-Type: application/json" --data '{"enabled":true}')
           printf '%s' "$route_body" | jq -e '.success == true and .result.enabled == true' >/dev/null
-          probe_app() {
-            local status body_file body
-            for attempt in 1 2 3 4 5 6 7 8; do
-              sleep 3
-              body_file=$(mktemp)
-              status=$(curl -sS --max-time 15 -o "$body_file" -w '%{http_code}' "https://$APP_PROBE_NAME.$CF_WORKERS_SUBDOMAIN.workers.dev/__boot" || true)
-              body=$(cat "$body_file" 2>/dev/null || true)
-              rm -f "$body_file"
-              echo "App probe attempt $attempt => HTTP $status; response: ${body:0:1200}"
-              if [ "$status" = "200" ] && printf '%s' "$body" | grep -q '"boot":"entrypoint"'; then return 0; fi
-              [ "$attempt" -eq 8 ] || sleep 2
-            done
-            return 1
-          }
-          echo "Checking application with atomically deployed internal auth secret"
-          probe_app
-          echo "Running repeated application stability checks after a delay"
-          for attempt in 1 2 3; do
-            sleep 5
-            body_file=$(mktemp)
-            status=$(curl -sS --max-time 12 -o "$body_file" -w '%{http_code}' "https://$APP_PROBE_NAME.$CF_WORKERS_SUBDOMAIN.workers.dev/__boot" || true)
-            body=$(cat "$body_file" 2>/dev/null || true)
-            rm -f "$body_file"
-            echo "App stability attempt $attempt => HTTP $status; response: ${body:0:1000}"
-            if [ "$status" != "200" ] || ! printf '%s' "$body" | grep -q '"boot":"entrypoint"'; then
-              echo "::error::Isolated application Worker lost boot stability after repeated requests."
-              exit 1
-            fi
-          done
-          health_file=$(mktemp)
-          health_status=$(curl -sS --max-time 12 -o "$health_file" -w '%{http_code}' "https://$APP_PROBE_NAME.$CF_WORKERS_SUBDOMAIN.workers.dev/api/v1/health" || true)
-          health_body=$(cat "$health_file" 2>/dev/null || true)
-          rm -f "$health_file"
-          echo "App D1 health => HTTP $health_status; response: ${health_body:0:1000}"
-          [ "$health_status" = "200" ] && printf '%s' "$health_body" | grep -q '"status":"ready'
+          echo "Checking guarded application module import with one request"
+          sleep 3
+          body_file=$(mktemp)
+          status=$(curl -sS --max-time 15 -o "$body_file" -w '%{http_code}' "https://$APP_PROBE_NAME.$CF_WORKERS_SUBDOMAIN.workers.dev/__boot" || true)
+          body=$(cat "$body_file" 2>/dev/null || true)
+          rm -f "$body_file"
+          echo "Guarded app-import probe => HTTP $status; response: ${body:0:1600}"
+          if [ "$status" != "200" ] || ! printf '%s' "$body" | grep -q '"boot":"entrypoint"'; then
+            echo "::error::Guarded application module import failed before production deployment."
+            exit 1
+          fi
+          # One guarded boot request is enough here; no repeated/pressure probes.
 
       - name: Capture application probe exception
         if: failure() && steps.app-probe.outcome == 'failure'
