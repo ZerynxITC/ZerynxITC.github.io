@@ -637,7 +637,7 @@ jobs:
               view: "events",
               limit: 100,
               parameters: {
-                filters: [{ key: "$metadata.service", operation: "eq", type: "string", value: "zerynx-config-engine-live" }]
+                filters: [{ key: "$workers.scriptName", operation: "eq", type: "string", value: "zerynx-config-engine-live" }]
               }
             })
           });
