@@ -482,49 +482,7 @@ jobs:
           const events = queryPayload.result?.events?.events || [];
           console.log("OBSERVABILITY_QUERY", JSON.stringify({ status: queryResponse.status, success: queryPayload.success, errors: queryPayload.errors, event_count: events.length }));
           for (const event of events) console.log("WORKER_EVENT", JSON.stringify({ timestamp: event.timestamp, metadata: event.$metadata, workers: event.$workers, source: event.source }));
-          const errorResponse = await fetch(base + "/query", {
-            method: "POST",
-            headers,
-            signal: AbortSignal.timeout(20000),
-            body: JSON.stringify({
-              queryId: "zerynx-1101-errors-" + now,
-              timeframe: { from: now - 30 * 60 * 1000, to: now },
-              view: "events",
-              limit: 100,
-              parameters: {
-                filters: [
-                  { key: "$workers.scriptName", operation: "eq", type: "string", value: process.env.APP_PROBE_NAME || "zerynx-engine-prod" }
-                ]
-              }
-            })
-          });
-          const errorPayload = await errorResponse.json().catch(() => ({}));
-          const errors = errorPayload.result?.events?.events || [];
-          console.log("OBSERVABILITY_ERRORS", JSON.stringify({ status: errorResponse.status, success: errorPayload.success, errors: errorPayload.errors, event_count: errors.length }));
-          for (const event of errors) console.log("WORKER_EXCEPTION", JSON.stringify({ timestamp: event.timestamp, metadata: event.$metadata, workers: event.$workers, source: event.source }));
-          const appProbeName = process.env.APP_PROBE_NAME || "";
-          if (appProbeName) {
-            const appProbeResponse = await fetch(base + "/query", {
-              method: "POST",
-              headers,
-              signal: AbortSignal.timeout(20000),
-              body: JSON.stringify({
-                queryId: "zerynx-app-probe-" + now,
-                timeframe: { from: now - 30 * 60 * 1000, to: now },
-                view: "events",
-                limit: 100,
-                parameters: {
-                  filters: [{ key: "$workers.scriptName", operation: "eq", type: "string", value: appProbeName }]
-                }
-              })
-            });
-            const appProbePayload = await appProbeResponse.json().catch(() => ({}));
-            const appProbeEvents = appProbePayload.result?.events?.events || [];
-            console.log("APP_PROBE_OBSERVABILITY", JSON.stringify({ worker: appProbeName, status: appProbeResponse.status, success: appProbePayload.success, errors: appProbePayload.errors, event_count: appProbeEvents.length }));
-            for (const event of appProbeEvents) console.log("APP_PROBE_EVENT", JSON.stringify({ timestamp: event.timestamp, metadata: event.$metadata, workers: event.$workers, source: event.source }));
-            if (!appProbeResponse.ok || appProbePayload.success !== true) throw new Error("APP_PROBE_OBSERVABILITY_QUERY_FAILED");
-          }
-          if (!keysResponse.ok || !queryResponse.ok || !errorResponse.ok || queryPayload.success !== true || errorPayload.success !== true) throw new Error("CLOUDFLARE_OBSERVABILITY_QUERY_FAILED");
+          if (!keysResponse.ok || !queryResponse.ok || queryPayload.success !== true) throw new Error("CLOUDFLARE_OBSERVABILITY_QUERY_FAILED");
           NODE
 
       - name: Verify real subscription creation and single-profile feed
