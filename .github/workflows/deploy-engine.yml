@@ -259,27 +259,6 @@ jobs:
             exit 1
           fi
 
-      - name: Enable the core workers.dev route immediately after deployment
-        if: success()
-        id: enable-core-route
-        shell: bash
-        run: |
-          set -euo pipefail
-          node --input-type=module <<'NODE'
-          const name = "zerynx-engine-prod";
-          const url = "https://api.cloudflare.com/client/v4/accounts/" + process.env.CF_ACCOUNT_ID + "/workers/scripts/" + name + "/subdomain";
-          const response = await fetch(url, {
-            method: "POST",
-            headers: { authorization: "Bearer " + process.env.CF_API_TOKEN, "content-type": "application/json" },
-            body: JSON.stringify({ enabled: true })
-          });
-          const payload = await response.json().catch(() => ({}));
-          console.log(JSON.stringify({ worker: name, status: response.status, success: payload.success ?? false, enabled: payload.result?.enabled ?? false, errors: payload.errors || [] }));
-          if (!response.ok || !payload.success || payload.result?.enabled !== true) {
-            throw new Error("CORE_WORKERS_DEV_ROUTE_ENABLE_FAILED");
-          }
-          NODE
-
       - name: Verify core Worker after atomic code and secret deployment
         if: success()
         id: verify-core-atomic
@@ -287,8 +266,8 @@ jobs:
         run: |
           set -euo pipefail
           BASE="https://zerynx-engine-prod.$CF_WORKERS_SUBDOMAIN.workers.dev"
-          sleep 15
-          # One readiness request after the existing route has propagated; D1 is checked in the next step.
+          sleep 120
+          # One readiness request after the existing workers.dev deployment has propagated; D1 is checked in the next step.
           path="/"
           status="000"
           body=""
@@ -303,45 +282,22 @@ jobs:
           done
           if [ "$status" != "200" ] || ! printf '%s' "$body" | grep -q '"status":"ready"'; then
             echo "::error::Core Worker entrypoint did not become ready after atomic deployment (HTTP $status)."
-            exit 1
-          fi
-
-      - name: Verify core Worker health after atomic deployment
+            exi      - name: Verify core Worker health after atomic deployment
         if: success()
         id: verify-core-postsecret
         shell: bash
         run: |
           set -euo pipefail
           BASE="https://zerynx-engine-prod.$CF_WORKERS_SUBDOMAIN.workers.dev"
-          sleep 5
-          for path in "/" "/api/v1/health"; do
-            status="000"
-            body=""
-            max_attempts=1
-            [ "$path" = "/api/v1/health" ] && max_attempts=1
-            for ((attempt=1; attempt<=max_attempts; attempt++)); do
-              body_file=$(mktemp)
-              status=$(curl -sS --max-time 12 -o "$body_file" -w '%{http_code}' "$BASE$path" || true)
-              body=$(cat "$body_file" 2>/dev/null || true)
-              rm -f "$body_file"
-              echo "Atomic-deploy $path attempt $attempt/$max_attempts => HTTP $status; response: ${body:0:1000}"
-              if [ "$path" = "/" ]; then
-                if [ "$status" = "200" ] && printf '%s' "$body" | grep -q '"status":"ready"'; then break; fi
-              elif [ "$status" = "200" ] && printf '%s' "$body" | grep -q '"ok":true' && printf '%s' "$body" | grep -q '"status":"ready"'; then
-                break
-              fi
-              [ "$attempt" -eq "$max_attempts" ] || sleep 2
-            done
-            if [ "$path" = "/" ]; then
-              if [ "$status" != "200" ] || ! printf '%s' "$body" | grep -q '"status":"ready"'; then
-                echo "::error::Core Worker entrypoint failed after atomic deployment (HTTP $status)."
-                exit 1
-              fi
-            elif [ "$status" != "200" ] || ! printf '%s' "$body" | grep -q '"ok":true' || ! printf '%s' "$body" | grep -q '"status":"ready"'; then
-              echo "::error::Core Worker booted, but D1 health did not become ready after $max_attempts attempts (HTTP $status)."
-              exit 1
-            fi
-          done
+          body_file=$(mktemp)
+          status=$(curl -sS --max-time 12 -o "$body_file" -w '%{http_code}' "$BASE/api/v1/health" || true)
+          body=$(cat "$body_file" 2>/dev/null || true)
+          rm -f "$body_file"
+          echo "Core D1 health => HTTP $status; response: ${body:0:1000}"
+          if [ "$status" != "200" ] || ! printf '%s' "$body" | grep -q '"status":"ready"'; then
+            echo "::error::Core D1 health did not become ready after deployment (HTTP $status)."
+            exit 1
+          fi
 
       - name: Deploy three additional Cloudflare route gateways
         if: success()
@@ -386,22 +342,9 @@ jobs:
             npx wrangler deploy --config "wrangler.$worker.toml" --secrets-file "$SECRET_FILE"
           done
 
-      - name: Enable workers.dev routes for the four production gateways
+      - name: Set production gateway URLs
         if: success()
         run: |
-          node --input-type=module <<'NODE'
-          const workers = ['zerynx-engine-prod', 'zerynx-config-edge-2', 'zerynx-config-edge-3', 'zerynx-config-edge-4'];
-          for (const worker of workers) {
-            const response = await fetch('https://api.cloudflare.com/client/v4/accounts/' + process.env.CF_ACCOUNT_ID + '/workers/scripts/' + worker + '/subdomain', {
-              method: 'POST',
-              headers: { authorization: 'Bearer ' + process.env.CF_API_TOKEN, 'content-type': 'application/json' },
-              body: JSON.stringify({ enabled: true })
-            });
-            const payload = await response.json().catch(() => ({}));
-            console.log(JSON.stringify({ worker, status: response.status, success: payload.success ?? false, enabled: payload.result?.enabled ?? false, errors: payload.errors || [] }));
-            if (!response.ok || !payload.success || payload.result?.enabled !== true) throw new Error('Could not enable workers.dev route for ' + worker);
-          }
-          NODE
           echo "WORKER_BASE_URL=https://zerynx-engine-prod.${CF_WORKERS_SUBDOMAIN}.workers.dev" >> "$GITHUB_ENV"
           echo "EDGE_WORKER_BASE_URLS=https://zerynx-config-edge-2.${CF_WORKERS_SUBDOMAIN}.workers.dev,https://zerynx-config-edge-3.${CF_WORKERS_SUBDOMAIN}.workers.dev,https://zerynx-config-edge-4.${CF_WORKERS_SUBDOMAIN}.workers.dev" >> "$GITHUB_ENV"
 

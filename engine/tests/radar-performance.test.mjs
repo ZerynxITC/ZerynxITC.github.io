@@ -166,7 +166,7 @@ test("data plane avoids a quota-cache lookup for every frame while keeping perio
 test("backup gateways deploy the full engine with shared D1/KV and their own worker hostname", async () => {
   const workflow = await readFile(new URL("../../.github/workflows/deploy-engine.yml", import.meta.url), "utf8");
   const start = workflow.indexOf("Deploy three additional Cloudflare route gateways");
-  const end = workflow.indexOf("Enable workers.dev routes for the four production gateways", start);
+  const end = workflow.indexOf("Set production gateway URLs", start);
   const deploy = workflow.slice(start, end);
   assert.match(deploy, /main = "src\/app\.ts"/);
   assert.match(deploy, /binding = "DB"/);
@@ -181,7 +181,7 @@ test("backup gateways deploy the full engine with shared D1/KV and their own wor
 test("core Worker binds its internal secret atomically with the Worker code", async () => {
   const workflow = await readFile(new URL("../../.github/workflows/deploy-engine.yml", import.meta.url), "utf8");
   const start = workflow.indexOf("Deploy Config Engine Worker in place");
-  const end = workflow.indexOf("Enable the core workers.dev route immediately after deployment", start);
+  const end = workflow.indexOf("Verify core Worker after atomic code and secret deployment", start);
   const deploy = workflow.slice(start, end);
   assert.match(deploy, /wrangler deploy --config wrangler\.toml --secrets-file/);
   assert.doesNotMatch(deploy, /wrangler secret put INTERNAL_TOKENS_JSON/);
