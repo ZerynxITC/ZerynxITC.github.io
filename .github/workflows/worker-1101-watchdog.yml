@@ -20,7 +20,7 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
       AUTO_REPAIR: ${{ vars.WORKER_1101_AUTOREPAIR_ENABLED }}
-      WORKER_SUBDOMAIN: ${{ vars.WORKERS_SUBDOMAIN || 'hithit-hess' }}
+      WORKER_SUBDOMAIN: ${{ vars.WORKERS_SUBDOMAIN || 'victor-www' }}
     steps:
       - name: Check all public Worker entrypoints
         id: probe
@@ -28,7 +28,7 @@ jobs:
         run: |
           set -uo pipefail
           workers=(
-            "zerynx-config-engine-v8"
+            "zerynx-config-engine-v9"
             "zerynx-config-edge-2"
             "zerynx-config-edge-3"
             "zerynx-config-edge-4"
