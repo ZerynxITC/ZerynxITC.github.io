@@ -658,6 +658,7 @@ jobs:
             const appProbeResponse = await fetch(base + "/query", {
               method: "POST",
               headers,
+              signal: AbortSignal.timeout(20000),
               body: JSON.stringify({
                 queryId: "zerynx-app-probe-" + now,
                 timeframe: { from: now - 10 * 60 * 1000, to: now },
