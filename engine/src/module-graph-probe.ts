@@ -2,6 +2,8 @@
 // the Worker isolate must not prevent the remaining modules from being tested.
 const modules: Array<[string, () => Promise<unknown>]> = [
   ["transport-profiles", () => import("./transport-profiles")],
+  ["vless-handler", () => import("./vless-handler")],
+  ["app", () => import("./app")],
   ["config-generator", () => import("./config-generator")],
   ["dns-resolver", () => import("./dns-resolver")],
   ["endpoint-selector", () => import("./endpoint-selector")],
