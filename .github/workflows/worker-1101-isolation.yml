@@ -92,7 +92,7 @@ jobs:
           trap cleanup EXIT
 
           run_probe() {
-            local label="$1" entry="$2" expected="$3"
+            local label="$1" entry="$2" expected="$3" request_path="${4:-/}"
             local name="zerynx-1101-$label-$GITHUB_RUN_ID"
             local config="wrangler.$label-probe.toml"
             WORKERS+=("$name")
@@ -102,9 +102,9 @@ jobs:
             echo "===== DEPLOY $label ($entry) ====="
             npx wrangler deploy --config "$config" --secrets-file "$SECRET_FILE"
             BASE="https://$name.$CF_WORKERS_SUBDOMAIN.workers.dev"
-            sleep 120
+            sleep 15
             body_file=$(mktemp)
-            status=$(curl -sS --max-time 12 -o "$body_file" -w '%{http_code}' "$BASE/" || true)
+            status=$(curl -sS --max-time 12 -o "$body_file" -w '%{http_code}' "$BASE$request_path" || true)
             body=$(cat "$body_file" 2>/dev/null || true); rm -f "$body_file"
             echo "$label single readiness request => HTTP $status; ${body:0:700}"
             if [ "$status" != "200" ] || ! printf '%s' "$body" | grep -Fq "$expected"; then
@@ -124,7 +124,7 @@ jobs:
           WORKERS+=("$MINIMAL")
           npx wrangler deploy --config wrangler.minimal-probe.toml
           BASE="https://$MINIMAL.$CF_WORKERS_SUBDOMAIN.workers.dev"
-          sleep 120
+          sleep 15
           status=$(curl -sS --max-time 12 -o /tmp/minimal-body -w '%{http_code}' "$BASE/" || true)
           body=$(cat /tmp/minimal-body 2>/dev/null || true)
           echo "minimal single readiness request => HTTP $status"
@@ -134,7 +134,9 @@ jobs:
           FAILED=0
           run_probe sockets "src/sockets-probe.ts" '"sockets-module"' || FAILED=1
           run_probe boot "src/boot-probe.ts" '"boot":true' || FAILED=1
-          run_probe graph "src/module-graph-probe.ts" '"boot":"module-graph"' || FAILED=1
+          for module in transport-profiles config-generator dns-resolver endpoint-selector sha224 connectivity-diagnostics vless admin-dashboard embedded-panel-assets embedded-vpn-panel-worker; do
+            run_probe "module-$module" "src/module-graph-probe.ts" "\"module\":\"$module\"" "/?module=$module" || FAILED=1
+          done
           run_probe app-import "src/app-import-probe.ts" '"status":"ready"' || FAILED=1
           run_probe app-direct "src/app.ts" '"status":"ready"' || FAILED=1
           echo "All isolated runtime probes completed with one request per probe. Production Worker was never modified."
@@ -148,5 +150,5 @@ jobs:
             echo "- Production Worker deployment was not run."
             echo "- Existing D1/KV resources were reused; resource creation was disabled."
             echo "- Temporary probe Workers are deleted by the job cleanup trap."
-            echo "- Inspect the per-probe warmup/repeat HTTP results above to identify the first failing layer."
+            echo "- Each production module is tested in an isolated Worker request."
           } >> "$GITHUB_STEP_SUMMARY"
