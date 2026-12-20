@@ -74,8 +74,8 @@ test("root readiness is a simple status check; D1 health is checked separately",
   assert.match(source, /return json\(\{ ok: true, status: "ready" \}\)/);
   const guarded = await readFile(new URL("../src/guarded-entry.ts", import.meta.url), "utf8");
   assert.match(guarded, /url\.pathname === "\/__boot"/);
-  assert.match(guarded, /guarded_entry_ready: true/);
-  assert.match(guarded, /app_module_loaded: false/);
+  assert.match(guarded, /guarded_entry_ready\\":true/);
+  assert.match(guarded, /app_module_loaded\\":false/);
   assert.match(workflow, /__boot/);
   assert.doesNotMatch(watchdog, /__boot/);
 });
