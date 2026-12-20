@@ -39,7 +39,7 @@ export default {
     let requestId = "zrx-" + Date.now().toString(36);
     try {
       // Keep every operation, including request-ID generation, inside the guard.
-      requestId = globalThis.crypto?.randomUUID?.() ?? requestId;
+      requestId = crypto.randomUUID();
       const worker = await loadApp();
       const url = new URL(request.url);
       if (url.pathname === "/__boot") {
