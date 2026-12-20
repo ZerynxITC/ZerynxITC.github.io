@@ -37,8 +37,8 @@ test("new subscriptions expose one canonical URL for dashboard navigation and cl
 });
 
 test("new subscriptions generate 16 multi-protocol profiles across Worker and DNS pools", () => {
-  assert.match(worker, /const \{ TRANSPORT_PROFILES \} = await import\("\.\/transport-profiles"\)/);
-  assert.match(worker, /const \{ resolveWorkerIPv4s \} = await import\("\.\/dns-resolver"\)/);
+  assert.match(worker, /import \{ TRANSPORT_PROFILES \} from "\.\/transport-profiles"|const \{ TRANSPORT_PROFILES \} = await import\("\.\/transport-profiles"\)/);
+  assert.match(worker, /import \{ resolveWorkerIPv4s \} from "\.\/dns-resolver"|const \{ resolveWorkerIPv4s \} = await import\("\.\/dns-resolver"\)/);
   assert.match(worker, /protocols:\["VLESS","Trojan"\]/);
   assert.match(worker, /buildTransportConfigs\(clientUuid, endpoint\.host, \[profile\], 443, route, index, endpoint\.address\)/);
   assert.match(worker, /buildTrojanConfigs\(clientUuid, endpoint\.host, \[profile\], 443, route, index \+ 4, endpoint\.address\)/);
