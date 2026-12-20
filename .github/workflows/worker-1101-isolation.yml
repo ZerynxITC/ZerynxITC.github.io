@@ -154,6 +154,7 @@ jobs:
           run_probe connectivity-diagnostics-static "src/connectivity-diagnostics-static-probe.ts" '"ok":true' || FAILED=1
           run_probe app-module-static "src/app-module-static-probe.ts" '"app_fetch_type":"function"' || FAILED=1
           run_probe vless-handler-dynamic "src/vless-handler-dynamic-probe.ts" '"handler_type":"function"' || FAILED=1
+          run_probe app-fetch-isolation "src/app-fetch-isolation-probe.ts" '"ok":true' || FAILED=1
           echo "All isolated runtime probes completed with one request per probe. Production Worker was never modified."
           [ "$FAILED" -eq 0 ] || exit 1
 
