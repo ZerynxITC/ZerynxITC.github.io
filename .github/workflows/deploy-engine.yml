@@ -585,7 +585,7 @@ jobs:
           NODE
 
       - name: Collect Cloudflare runtime exception details
-        if: failure() && (steps.verify-core-atomic.outcome == 'failure' || steps.verify-core-postsecret.outcome == 'failure' || steps.verify-health-capacity.outcome == 'failure')
+        if: failure() && (steps.verify-core-atomic.outcome == 'failure' || steps.verify-core-postsecret.outcome == 'failure' || steps.verify-health-capacity.outcome == 'failure' || steps.verify-engine-replicas.outcome == 'failure')
         working-directory: engine
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
@@ -715,9 +715,9 @@ jobs:
           set +e
           export CLOUDFLARE_API_TOKEN="$CF_API_TOKEN"
           export CLOUDFLARE_ACCOUNT_ID="$CF_ACCOUNT_ID"
-          for worker in zerynx-config-edge-2 zerynx-config-edge-3 zerynx-config-edge-4; do
+          for worker in zerynx-config-engine-live zerynx-config-edge-2 zerynx-config-edge-3 zerynx-config-edge-4; do
             echo "Capturing runtime logs for $worker"
-            timeout 18s npx wrangler tail "$worker" --format json --sampling-rate 1.0 > "/tmp/$worker-tail.log" 2>&1 &
+            timeout 18s npx wrangler tail "$worker" --format json --sampling-rate 0.99 > "/tmp/$worker-tail.log" 2>&1 &
             tail_pid=$!
             sleep 4
             curl -sS --max-time 10 "https://$worker.$CF_WORKERS_SUBDOMAIN.workers.dev/__boot" > "/tmp/$worker-response.txt" 2>&1 || true
