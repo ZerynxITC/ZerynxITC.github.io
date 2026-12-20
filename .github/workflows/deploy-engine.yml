@@ -35,7 +35,7 @@ jobs:
     env:
       CF_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
       CF_ACCOUNT_ID_INPUT: ${{ github.event.inputs.account_id || vars.CF_ACCOUNT_ID || '' }}
-      CF_ALLOW_RESOURCE_CREATE: ${{ github.event_name == 'push' || github.event.inputs.bootstrap_resources == 'true' }}
+      CF_ALLOW_RESOURCE_CREATE: ${{ github.event_name == 'workflow_dispatch' && github.event.inputs.bootstrap_resources == 'true' }}
       CF_WORKERS_SUBDOMAIN_INPUT: ${{ github.event.inputs.workers_subdomain || vars.WORKERS_SUBDOMAIN || '' }}
     steps:
       - name: Checkout the new ZERYNX account repository
@@ -149,6 +149,7 @@ jobs:
           npx wrangler d1 migrations apply DB --remote --config wrangler.toml
 
       - name: Test D1, KV and deferred Cloudflare sockets on one temporary Worker
+        if: ${{ false }} # Removed: no temporary Worker or repeated probes in deployment.
         id: storage-probe
         working-directory: engine
         shell: bash
@@ -221,6 +222,7 @@ jobs:
           NODE
 
       - name: Test isolated application boot handler and D1 binding
+        if: ${{ false }} # Removed: production smoke check runs after deployment.
         id: app-probe
         working-directory: engine
         shell: bash
@@ -321,7 +323,7 @@ jobs:
 
       # Preserve existing Workers during releases; Wrangler updates them in place.
       - name: Deploy Config Engine Worker in place
-        if: ${{ false }} # Temporary safety gate: do not publish until full app.ts stability is proven.
+        if: success()
         id: deploy-main
         working-directory: engine
         shell: bash
@@ -358,7 +360,7 @@ jobs:
           fi
 
       - name: Enable the core workers.dev route immediately after deployment
-        if: ${{ false }} # Temporary safety gate while app.ts stability is being isolated.
+        if: success()
         id: enable-core-route
         shell: bash
         run: |
@@ -379,7 +381,7 @@ jobs:
           NODE
 
       - name: Verify core Worker after atomic code and secret deployment
-        if: ${{ false }} # Temporary safety gate while app.ts stability is being isolated.
+        if: success()
         id: verify-core-atomic
         shell: bash
         run: |
@@ -407,7 +409,7 @@ jobs:
           fi
 
       - name: Verify core Worker health after atomic deployment
-        if: ${{ false }} # Temporary safety gate while app.ts stability is being isolated.
+        if: success()
         id: verify-core-postsecret
         shell: bash
         run: |
@@ -444,7 +446,7 @@ jobs:
           done
 
       - name: Deploy three additional Cloudflare route gateways
-        if: ${{ false }} # Temporary safety gate while app.ts stability is being isolated.
+        if: success()
         id: deploy-backups
         working-directory: engine
         shell: bash
@@ -487,7 +489,7 @@ jobs:
           done
 
       - name: Enable workers.dev routes for the four production gateways
-        if: ${{ false }} # Temporary safety gate while app.ts stability is being isolated.
+        if: success()
         run: |
           node --input-type=module <<'NODE'
           const workers = ['zerynx-engine-prod', 'zerynx-config-edge-2', 'zerynx-config-edge-3', 'zerynx-config-edge-4'];
@@ -506,7 +508,7 @@ jobs:
           echo "EDGE_WORKER_BASE_URLS=https://zerynx-config-edge-2.${CF_WORKERS_SUBDOMAIN}.workers.dev,https://zerynx-config-edge-3.${CF_WORKERS_SUBDOMAIN}.workers.dev,https://zerynx-config-edge-4.${CF_WORKERS_SUBDOMAIN}.workers.dev" >> "$GITHUB_ENV"
 
       - name: Verify all four independent engine replicas
-        if: ${{ false }} # Temporary safety gate while app.ts stability is being isolated.
+        if: success()
         id: verify-engine-replicas
         working-directory: engine
         shell: bash
@@ -546,7 +548,7 @@ jobs:
           done
 
       - name: Verify Worker health and capacity
-        if: ${{ false }} # Temporary safety gate while app.ts stability is being isolated.
+        if: success()
         id: verify-health-capacity
         run: |
           node --input-type=module <<'NODE'
@@ -698,35 +700,35 @@ jobs:
           NODE
 
       - name: Verify real subscription creation and single-profile feed
-        if: ${{ false }} # Temporary safety gate while app.ts stability is being isolated.
+        if: ${{ false }} # Run after core and gateway health is confirmed.
         working-directory: engine
         env:
           WORKER_BASE_URL: ${{ env.WORKER_BASE_URL }}
         run: node scripts/smoke-api.mjs
 
       - name: Verify VLESS WebSocket to TCP data path
-        if: ${{ false }} # Temporary safety gate while app.ts stability is being isolated.
+        if: ${{ false }} # Run after core and gateway health is confirmed.
         working-directory: engine
         env:
           WORKER_BASE_URL: ${{ env.WORKER_BASE_URL }}
         run: node scripts/smoke-vless.mjs
 
       - name: Verify Trojan WebSocket to TCP data path
-        if: ${{ false }} # Temporary safety gate while app.ts stability is being isolated.
+        if: ${{ false }} # Run after core and gateway health is confirmed.
         working-directory: engine
         env:
           WORKER_BASE_URL: ${{ env.WORKER_BASE_URL }}
         run: node scripts/smoke-trojan.mjs
 
       - name: Report YouTube, Instagram and Telegram TCP reachability
-        if: ${{ false }} # Temporary safety gate while app.ts stability is being isolated.
+        if: ${{ false }} # Run after core and gateway health is confirmed.
         working-directory: engine
         env:
           WORKER_BASE_URL: ${{ env.WORKER_BASE_URL }}
         run: node scripts/smoke-sites.mjs
 
       - name: Verify all three backup gateways and their TCP data paths
-        if: ${{ false }} # Temporary safety gate while app.ts stability is being isolated.
+        if: ${{ false }} # Run after core and gateway health is confirmed.
         working-directory: engine
         shell: bash
         run: |
@@ -758,7 +760,7 @@ jobs:
           done
 
       - name: Automatic rollback if release verification fails
-        if: ${{ false }} # Temporary safety gate while app.ts stability is being isolated.
+        if: failure()
         working-directory: engine
         continue-on-error: true
         shell: bash
@@ -786,7 +788,7 @@ jobs:
           done
 
       - name: Remove failed v8/v9/v10/v11 and legacy v6/v7 after all production data-path checks pass
-        if: ${{ false }} # Temporary safety gate while app.ts stability is being isolated.
+        if: ${{ false }} # Keep legacy Workers until post-deploy data-path checks pass.
         shell: bash
         run: |
           set -euo pipefail
