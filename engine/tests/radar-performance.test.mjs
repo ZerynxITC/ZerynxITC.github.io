@@ -155,7 +155,7 @@ test("1101 watchdog scans every Worker and uses a bounded, opt-in repair budget"
 
 
 test("data plane avoids a quota-cache lookup for every frame while keeping periodic access checks", async () => {
-  const proxy = await readFile(new URL("../src/vless.ts", import.meta.url), "utf8");
+  const proxy = await readFile(new URL("../src/vless-handler.ts", import.meta.url), "utf8");
   const reserveStart = proxy.indexOf("const reserveQuota = async");
   const reserveEnd = proxy.indexOf("const releaseUnusedReservation", reserveStart);
   const reserve = proxy.slice(reserveStart, reserveEnd);
