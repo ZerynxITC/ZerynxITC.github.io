@@ -287,7 +287,7 @@ jobs:
         run: |
           set +e
           echo "Starting live exception capture for $ZERYNX_APP_PROBE_NAME before triggering a fresh request"
-          timeout 35s npx wrangler tail "$ZERYNX_APP_PROBE_NAME" --format json --sampling-rate 1.0 > /tmp/zerynx-app-probe-tail.log 2>&1 &
+          timeout 35s npx wrangler tail "$ZERYNX_APP_PROBE_NAME" --format json --sampling-rate 0.99 > /tmp/zerynx-app-probe-tail.log 2>&1 &
           TAIL_PID=$!
           sleep 6
           PROBE_URL="https://$ZERYNX_APP_PROBE_NAME.$CF_WORKERS_SUBDOMAIN.workers.dev/__boot?diagnostic=$(date +%s%N)"
