@@ -37,10 +37,6 @@
 | `WORKER_USAGE_INGEST_TOKEN` | توکن محرمانهٔ ثبت مصرف |
 
 این Repository Variableها را بسازید:
-| `WORKER_ADMIN_API_TOKEN` | توکن محرمانهٔ مدیریت API |
-| `WORKER_USAGE_INGEST_TOKEN` | توکن محرمانهٔ ثبت مصرف |
-
-این Repository Variableها را بسازید:
 
 | نام | مقدار |
 |---|---|
