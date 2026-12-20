@@ -265,13 +265,19 @@ async function capacity(env: Env, ctx?: ExecutionContext): Promise<Response> {
     const counts = new Map((countsResult.results||[]).map(r=>[r.server_code,Number(r.active_accounts||0)]));
     const nodes = new Map((nodeResult.results||[]).map(n=>[String(n.id),n]));
     const definitions = SERVER_PLANS;
+    // These are four logical issuance lanes over one shared engine and gateway pool,
+    // not four independent country servers. A fresh healthy gateway keeps every
+    // lane issuable; the selected lane remains encoded in its own profile path.
+    const sharedEngineOnline = (nodeResult.results || []).some((node) => {
+      const checkedAt = Date.parse(String(node.last_check_at || ""));
+      return Number(node.enabled) === 1 && node.status === "online" &&
+        Number.isFinite(checkedAt) && Date.now() - checkedAt <= 120_000;
+    });
     const plans = definitions.map(p=>{
       const active_accounts=counts.get(p.server_code)||0;
-      const node=nodes.get(p.server_code);
-      const configured=Boolean(node && Number(node.enabled)===1);
-      const online=configured && node?.status==="online";
       const capacityAvailable=active_accounts<p.capacity;
-      const availability=online&&capacityAvailable?"available":!configured?"unconfigured":!online?"unavailable":"capacity_reached";
+      const online=sharedEngineOnline;
+      const availability=online&&capacityAvailable?"available":!online?"unavailable":"capacity_reached";
       return {
         server_code:p.server_code,
         name:p.name,
