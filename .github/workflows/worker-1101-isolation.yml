@@ -15,7 +15,6 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
-      CF_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
       CF_ACCOUNT_ID_INPUT: ${{ vars.CF_ACCOUNT_ID || '' }}
       CF_WORKERS_SUBDOMAIN_INPUT: ${{ vars.WORKERS_SUBDOMAIN || '' }}
     steps:
@@ -28,6 +27,8 @@ jobs:
         run: npm install --no-audit --no-fund
 
       - name: Resolve account without creating resources
+        env:
+          CF_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
         shell: bash
         run: |
           set -euo pipefail
@@ -53,6 +54,8 @@ jobs:
           echo "Resolved account and workers.dev subdomain; no resource creation is permitted."
 
       - name: Reuse existing D1/KV IDs only
+        env:
+          CF_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
         working-directory: engine
         env:
           CF_ALLOW_RESOURCE_CREATE: "false"
@@ -64,6 +67,8 @@ jobs:
           ! grep -Eq '__[A-Z0-9_]+__' wrangler.toml
 
       - name: Deploy isolated probes with one request each
+        env:
+          CF_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
         working-directory: engine
         shell: bash
         run: |
