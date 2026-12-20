@@ -267,7 +267,7 @@ jobs:
             exit 1
           fi
 
-      - name: Verify core Worker after atomic code and secret deployment
+      - name: Verify core Worker app root readiness after atomic code and secret deployment
         if: success()
         id: verify-core-atomic
         shell: bash
@@ -276,12 +276,12 @@ jobs:
           BASE="https://zerynx-engine-prod-v2.$CF_WORKERS_SUBDOMAIN.workers.dev"
           sleep 120
           body_file=$(mktemp)
-          status=$(curl -sS --max-time 12 -o "$body_file" -w '%{http_code}' "$BASE/__boot" || true)
+          status=$(curl -sS --max-time 12 -o "$body_file" -w '%{http_code}' "$BASE/" || true)
           body=$(cat "$body_file" 2>/dev/null || true)
           rm -f "$body_file"
-          echo "Core guarded boot probe => HTTP $status; response: ${body:0:1000}"
-          if [ "$status" != "200" ] || ! printf '%s' "$body" | grep -q '"guarded_entry_ready":true'; then
-            echo "::error::Core Worker guarded boot probe failed after deployment (HTTP $status)."
+          echo "Core app root readiness probe => HTTP $status; response: ${body:0:1000}"
+          if [ "$status" != "200" ] || ! printf '%s' "$body" | grep -q '"status":"ready"'; then
+            echo "::error::Core Worker app root readiness probe failed after deployment (HTTP $status)."
             exit 1
           fi
 

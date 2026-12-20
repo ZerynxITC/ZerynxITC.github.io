@@ -70,25 +70,23 @@ test("manual diagnostic Workers use workers.dev; production deploys directly to 
 test("root readiness is a simple status check; D1 health is checked separately", async () => {
   const workflow = await readFile(new URL("../../.github/workflows/deploy-engine.yml", import.meta.url), "utf8");
   const watchdog = await readFile(new URL("../../.github/workflows/worker-1101-watchdog.yml", import.meta.url), "utf8");
-  assert.match(source, /path === "\/" && request\.method === "GET"/);
-  assert.match(source, /return json\(\{ ok: true, status: "ready" \}\)/);
-  const guarded = await readFile(new URL("../src/guarded-entry.ts", import.meta.url), "utf8");
-  assert.match(guarded, /url\.pathname === "\/__boot"/);
-  assert.ok(guarded.includes('"guarded_entry_ready":true'));
-  assert.ok(guarded.includes('"app_module_loaded":false'));
-  assert.match(workflow, /__boot/);
-  assert.doesNotMatch(watchdog, /__boot/);
+  assert.match(source, /path === "\\/" && request\\.method === "GET"/);
+  assert.match(source, /return json\\(\\{ ok: true, status: "ready" \\}\\)/);
+  assert.match(workflow, /Core app root readiness probe/);
+  assert.match(workflow, /curl[^\\n]*"\\$BASE\\/"[\\s\\S]*?grep -q '"status":"ready"'/);
+  assert.doesNotMatch(workflow, /\\/__boot/);
+  assert.doesNotMatch(watchdog, /\\/__boot/);
 });
 
-test("production Worker uses guarded lazy boot and verifies the app after deployment", async () => {
+test("production Worker uses the static app entrypoint and verifies its root after deployment", async () => {
   const template = await readFile(new URL("../wrangler.template.toml", import.meta.url), "utf8");
   const workflow = await readFile(new URL("../../.github/workflows/deploy-engine.yml", import.meta.url), "utf8");
   const app = await readFile(new URL("../src/app.ts", import.meta.url), "utf8");
-  assert.ok(template.split(/\r?\n/).includes('main = "src/guarded-entry.ts"'));
-  assert.match(workflow, /Deploy Config Engine Worker in place[\s\S]*?Verify core Worker after atomic code and secret deployment/);
-  assert.match(workflow, /Verify core Worker health after atomic deployment[\s\S]*?api\/v1\/health/);
-  assert.match(app, /export default \{/);
-  assert.doesNotMatch(workflow, /app-import-probe\.ts|wrangler\.app-probe\.toml/);
+  assert.ok(template.split(/\\r?\\n/).includes('main = "src/app.ts"'));
+  assert.match(workflow, /Deploy Config Engine Worker in place[\\s\\S]*?Verify core Worker app root readiness/);
+  assert.match(workflow, /Verify core Worker health after atomic deployment[\\s\\S]*?api\\/v1\\/health/);
+  assert.match(app, /export default \\{/);
+  assert.doesNotMatch(workflow, /app-import-probe\\.ts|wrangler\\.app-probe\\.toml/);
   assert.ok(!template.includes('main = "src/diagnostic-entry.ts"'));
 });
 

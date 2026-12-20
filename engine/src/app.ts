@@ -1008,16 +1008,27 @@ export default {
         return await handleVlessWebSocket(request, env, "trojan");
       }
       const response = await handle(request, env, ctx);
-      const headers = new Headers(response.headers);
-      for (const [key, value] of Object.entries(corsHeaders(request, env))) headers.set(key, value);
-      headers.set("x-content-type-options", "nosniff");
-      headers.set("referrer-policy", "no-referrer");
-      headers.set("x-frame-options", "DENY");
-      headers.set("content-security-policy", "default-src 'none'; frame-ancestors 'none'");
-      return new Response(response.body, { status: response.status, headers });
+      try {
+        for (const [key, value] of Object.entries(corsHeaders(request, env))) {
+          response.headers.set(key, value);
+        }
+        response.headers.set("x-content-type-options", "nosniff");
+        response.headers.set("referrer-policy", "no-referrer");
+        response.headers.set("x-frame-options", "DENY");
+        response.headers.set("content-security-policy", "default-src 'none'; frame-ancestors 'none'");
+      } catch (headerError) {
+        console.error("ZERYNX_RESPONSE_HEADER_FAILURE", headerError instanceof Error ? headerError.message : String(headerError));
+      }
+      return response;
     } catch (error) {
       console.error("ZERYNX_REQUEST_FAILURE", error instanceof Error ? error.stack : String(error));
-      return json({ ok: false, error: "INTERNAL_ERROR" }, 500, corsHeaders(request, env));
+      return new Response(JSON.stringify({ ok: false, error: "INTERNAL_ERROR" }), {
+        status: 500,
+        headers: {
+          "content-type": "application/json; charset=utf-8",
+          "cache-control": "no-store"
+        }
+      });
     }
   }
 };
