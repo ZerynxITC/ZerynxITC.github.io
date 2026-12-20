@@ -96,7 +96,7 @@ const config = template
   .replaceAll("__NODE_HOST_ALLOWLIST__", ["zerynx-config-engine-live", "zerynx-config-edge-2", "zerynx-config-edge-3", "zerynx-config-edge-4"].map((name) => `${name}.${workersSubdomain}.workers.dev`).join(","))
   .replaceAll("__EDGE_WORKER_HOSTS__", ["zerynx-config-engine-live", "zerynx-config-edge-2", "zerynx-config-edge-3", "zerynx-config-edge-4"].map((name) => `${name}.${workersSubdomain}.workers.dev`).join(","));
 
-if (config.includes("__D1_DATABASE_ID__") || config.includes("__RATE_LIMIT_KV_ID__") || config.includes("__BOT_STATE_KV_ID__") || config.includes("__WORKERS_SUBDOMAIN__") || config.includes("__NODE_HOST_ALLOWLIST__")) {
+if (config.includes("__D1_DATABASE_ID__") || config.includes("__RATE_LIMIT_KV_ID__") || config.includes("__BOT_STATE_KV_ID__") || config.includes("__WORKERS_SUBDOMAIN__") || config.includes("__NODE_HOST_ALLOWLIST__") || config.includes("__EDGE_WORKER_HOSTS__")) {
   throw new Error("Cloudflare resource placeholders were not fully resolved.");
 }
 await writeFile("wrangler.toml", config, { mode: 0o600 });
