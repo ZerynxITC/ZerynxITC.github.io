@@ -397,8 +397,10 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          export CLOUDFLARE_API_TOKEN="$CF_API_TOKEN"
+          export CLOUDFLARE_ACCOUNT_ID="$CF_ACCOUNT_ID"
           rm -f /tmp/zerynx-secret-tail.log
-          timeout 40s npx wrangler tail zerynx-config-engine-v10 --format json --sampling-rate 1.0 > /tmp/zerynx-secret-tail.log 2>&1 &
+          timeout 40s npx wrangler tail zerynx-config-engine-v10 --format json --sampling-rate 0.99 > /tmp/zerynx-secret-tail.log 2>&1 &
           TAIL_PID=$!
           sleep 4
           printf '%s' "$WORKER_INTERNAL_TOKENS_JSON" | npx wrangler secret put INTERNAL_TOKENS_JSON --config wrangler.toml
