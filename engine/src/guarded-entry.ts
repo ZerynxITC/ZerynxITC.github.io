@@ -1,5 +1,6 @@
-// Guarded Worker entrypoint: isolate application boot and keep the error
-// handler independent of optional convenience APIs in the runtime.
+// Guarded Worker entrypoint. Keep basic liveness routes independent from the
+// application module graph so a broken application import cannot take down the
+// Worker root or the deployment boot probe.
 type AppWorker = typeof import("./app").default;
 type WorkerEnv = Parameters<AppWorker["fetch"]>[1];
 type WorkerExecutionContext = Parameters<AppWorker["fetch"]>[2];
@@ -38,19 +39,23 @@ export default {
   async fetch(request: Request, env: WorkerEnv, ctx: WorkerExecutionContext): Promise<Response> {
     let requestId = "zrx-" + Date.now().toString(36);
     try {
-      // Keep every operation, including request-ID generation, inside the guard.
       requestId = crypto.randomUUID();
-      const worker = await loadApp();
       const url = new URL(request.url);
-      if (url.pathname === "/__boot") {
+
+      // Liveness must not depend on importing the application bundle. This is
+      // deliberately the smallest possible runtime path for Cloudflare boot.
+      if (request.method === "GET" && (url.pathname === "/" || url.pathname === "/__boot")) {
         return json({
           ok: true,
           status: "ready",
           application: "ZERYNX Config Engine",
-          app_module_loaded: true,
+          guarded_entry_ready: true,
+          app_module_loaded: false,
           request_id: requestId
         });
       }
+
+      const worker = await loadApp();
       return await worker.fetch(request, env, ctx);
     } catch (error) {
       const detail = describeError(error);
