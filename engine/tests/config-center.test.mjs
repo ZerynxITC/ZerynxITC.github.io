@@ -28,7 +28,7 @@ test("fast edge ping is independent of D1 health and has explicit CORS", async (
 
 test("config page displays live cards and per-server account progress", async () => {
   const html = await readFile(new URL("../../config.html", import.meta.url), "utf8");
-  for (const text of ["مسیر اختصاصی ۰۱", "مسیر چنددرگاهی ۰۲", "مسیر چنددرگاهی ۰۳", "مسیر چنددرگاهی ۰۴", "LIVE", "account-track", "radarStatus", "__ping"]) {
+  for (const text of ["مسیر اختصاصی ۰۱", "مسیر چنددرگاهی ۰۲", "مسیر چنددرگاهی ۰۳", "مسیر چنددرگاهی ۰۴", "🇩🇪", "🇬🇧", "🇺🇸", "🇹🇷", "LIVE", "account-track", "radarStatus", "__ping", "deleteAllBtn", "/api/v1/vip/delete-all"]) {
     assert.ok(html.includes(text), "missing Config Center UI feature: " + text);
   }
   assert.match(html, /capacity\.toLocaleString/);
@@ -102,4 +102,22 @@ test("Config Center exposes logical lanes and the 16-profile multi-protocol pool
   assert.match(html, /مسیر اختصاصی ۰۱/);
   assert.match(source, /protocol: "VLESS \+ Trojan"/);
   assert.equal((source.match(/profile_count: 16/g) || []).length, 4);
+});
+
+
+test("logical route cards share engine health while retaining independent route codes", async () => {
+  const source = await readFile(new URL("../src/app.ts", import.meta.url), "utf8");
+  assert.match(source, /const sharedEngineOnline = \(nodeResult\.results \|\| \[\]\)\.some/);
+  assert.match(source, /selected lane remains encoded in its own profile path/);
+  assert.match(source, /const availability=online&&capacityAvailable\?"available"/);
+});
+
+test("DELETE ALL is validated separately and requires an explicit confirmation before IP-scoped revocation", async () => {
+  const html = await readFile(new URL("../../config.html", import.meta.url), "utf8");
+  const source = await readFile(new URL("../src/app.ts", import.meta.url), "utf8");
+  assert.match(html, /id="deleteAllBtn"/);
+  assert.match(html, /confirm\("هشدار: تمام اشتراک‌های متعلق به IP فعلی/);
+  assert.match(html, /\/api\/v1\/vip\/delete-all/);
+  assert.match(source, /code\.toUpperCase\(\)==="DELETE ALL"/);
+  assert.match(source, /DELETE FROM client_credentials WHERE subscription_id IN/);
 });
