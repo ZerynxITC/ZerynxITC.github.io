@@ -584,7 +584,7 @@ jobs:
           NODE
 
       - name: Collect Cloudflare runtime exception details
-        if: failure() && (steps.verify-core-postsecret.outcome == 'failure' || steps.verify-health-capacity.outcome == 'failure')
+        if: failure() && (steps.verify-core-atomic.outcome == 'failure' || steps.verify-core-postsecret.outcome == 'failure' || steps.verify-health-capacity.outcome == 'failure')
         working-directory: engine
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
