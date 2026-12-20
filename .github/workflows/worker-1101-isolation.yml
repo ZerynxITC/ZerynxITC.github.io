@@ -145,24 +145,24 @@ jobs:
           ROUTE=$(curl -fsS -X POST "https://api.cloudflare.com/client/v4/accounts/$CF_ACCOUNT_ID/workers/scripts/$MINIMAL/subdomain" -H "Authorization: Bearer $CF_API_TOKEN" -H "Content-Type: application/json" --data '{"enabled":true}')
           printf '%s' "$ROUTE" | jq -e '.success == true and .result.enabled == true' >/dev/null
           BASE="https://$MINIMAL.$CF_WORKERS_SUBDOMAIN.workers.dev"
-READY=0
-for attempt in $(seq 1 20); do
-  status=$(curl -sS --max-time 12 -o /tmp/minimal-body -w '%{http_code}' "$BASE/__boot?warm=$attempt" || true)
-  body=$(cat /tmp/minimal-body 2>/dev/null || true)
-  echo "minimal warmup $attempt => HTTP $status"
-  printf '%s' "$body" | head -c 250; echo
-  if [ "$status" = "200" ] && printf '%s' "$body" | grep -Fq "$MINIMAL"; then READY=1; break; fi
-  sleep 2
-done
-[ "$READY" -eq 1 ] || { echo "::error::minimal control never became ready"; exit 1; }
-for attempt in $(seq 1 25); do
-  status=$(curl -sS --max-time 12 -o /tmp/minimal-body -w '%{http_code}' "$BASE/__boot?repeat=$attempt" || true)
-  body=$(cat /tmp/minimal-body 2>/dev/null || true)
-  echo "minimal repeat $attempt => HTTP $status"
-  printf '%s' "$body" | head -c 250; echo
-  if [ "$status" != "200" ] || ! printf '%s' "$body" | grep -Fq "$MINIMAL"; then echo "::error::minimal control failed on repeat $attempt"; exit 1; fi
-  sleep 1
-done
+          READY=0
+          for attempt in $(seq 1 20); do
+            status=$(curl -sS --max-time 12 -o /tmp/minimal-body -w '%{http_code}' "$BASE/__boot?warm=$attempt" || true)
+            body=$(cat /tmp/minimal-body 2>/dev/null || true)
+            echo "minimal warmup $attempt => HTTP $status"
+            printf '%s' "$body" | head -c 250; echo
+            if [ "$status" = "200" ] && printf '%s' "$body" | grep -Fq "$MINIMAL"; then READY=1; break; fi
+            sleep 2
+          done
+          [ "$READY" -eq 1 ] || { echo "::error::minimal control never became ready"; exit 1; }
+          for attempt in $(seq 1 25); do
+            status=$(curl -sS --max-time 12 -o /tmp/minimal-body -w '%{http_code}' "$BASE/__boot?repeat=$attempt" || true)
+            body=$(cat /tmp/minimal-body 2>/dev/null || true)
+            echo "minimal repeat $attempt => HTTP $status"
+            printf '%s' "$body" | head -c 250; echo
+            if [ "$status" != "200" ] || ! printf '%s' "$body" | grep -Fq "$MINIMAL"; then echo "::error::minimal control failed on repeat $attempt"; exit 1; fi
+            sleep 1
+          done
 
           FAILED=0
           run_probe sockets "src/sockets-probe.ts" '"sockets-module"' || FAILED=1
