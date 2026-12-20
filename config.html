@@ -56,7 +56,7 @@
 <div class="server-row" id="servers" aria-label="مسیرهای اتصال"></div>
 <div class="radar-status" id="radarStatus" role="status"><span class="radar-chip"><i class="bi bi-radar"></i><strong>رادار زنده</strong> در حال بررسی…</span></div>
 <div class="controls">
-<div class="field"><label for="vipCode">کد VIP (اختیاری)</label><input class="vip-input" id="vipCode" type="text" autocomplete="off" placeholder="کد VIP را وارد کن"><button class="validate-btn" id="validateVip" type="button">بررسی کد</button><div class="field-help" id="vipHint">برای فعال‌سازی مزایای کد، آن را بررسی کن.</div></div>
+<div class="field"><label for="vipCode">کد VIP (اختیاری)</label><input class="vip-input" id="vipCode" type="text" autocomplete="off" placeholder="کد VIP را وارد کن"><button class="validate-btn" id="validateVip" type="button">بررسی کد</button><button class="validate-btn" id="deleteAllBtn" type="button" hidden style="display:block;margin-top:9px;border-color:#ff718d;background:#3a1c2b;color:#ffb5c3">حذف همه اشتراک‌های این IP</button><div class="field-help" id="vipHint">برای فعال‌سازی مزایای کد، آن را بررسی کن.</div></div>
 <div class="field"><label for="quota">حجم اشتراک</label><select id="quota" disabled><option value="100">۱۰۰ گیگابایت</option><option value="15">۱۵ گیگابایت</option><option value="30">۳۰ گیگابایت</option><option value="50">۵۰ گیگابایت</option></select><div class="field-help" id="quotaHint">حجم و انقضا مطابق طرح سرور انتخابی است.</div></div>
 </div>
 <div class="alert-box" id="errorBox" role="alert"></div>
@@ -78,7 +78,7 @@
 (function(){
 "use strict";
 const API="https://zerynx-config-engine-v8.hithit-hess.workers.dev", $=id=>document.getElementById(id);
-const countryInfo={DE:{name:"مسیر اختصاصی ۰۱",flag:"R1"},GB:{name:"مسیر چنددرگاهی ۰۲",flag:"R2"},US:{name:"مسیر چنددرگاهی ۰۳",flag:"R3"},TR:{name:"مسیر چنددرگاهی ۰۴",flag:"R4"}};
+const countryInfo={DE:{name:"مسیر اختصاصی ۰۱",flag:"🇩🇪"},GB:{name:"مسیر چنددرگاهی ۰۲",flag:"🇬🇧"},US:{name:"مسیر چنددرگاهی ۰۳",flag:"🇺🇸"},TR:{name:"مسیر چنددرگاهی ۰۴",flag:"🇹🇷"}};
 const fallback=[{server_code:"DE",name:"مسیر اختصاصی ۰۱",route_id:"route-de",route_path_prefix:"de",quota_gb:100,validity_days:7,protocol:"VLESS + Trojan",profile_count:16,availability:"unconfigured",issuance_enabled:false},{server_code:"GB",name:"مسیر چنددرگاهی ۰۲",route_id:"route-gb",route_path_prefix:"gb",quota_gb:50,validity_days:7,protocol:"VLESS + Trojan",profile_count:16,availability:"unconfigured",issuance_enabled:false},{server_code:"US",name:"مسیر چنددرگاهی ۰۳",route_id:"route-us",route_path_prefix:"us",quota_gb:30,validity_days:7,protocol:"VLESS + Trojan",profile_count:16,availability:"unconfigured",issuance_enabled:false},{server_code:"TR",name:"مسیر چنددرگاهی ۰۴",route_id:"route-tr",route_path_prefix:"tr",quota_gb:15,validity_days:7,protocol:"VLESS + Trojan",profile_count:16,availability:"unconfigured",issuance_enabled:false}];
 let plans=fallback,apiOnline=false,isLoading=true,isRadarRefreshing=false,radarPollTimer=null,radarBusy=false,vipType="",vipCheckedCode="",pingMs=null,pingJitterMs=null,pingMinMs=null,radarCheckedAt=null;
 function status(ok,message){apiOnline=ok;$("healthDot").className=ok?"dot":"dot off";$("healthText").textContent=message;}
@@ -185,6 +185,7 @@ async function load(){
 }
 async function validateVip(){
  clearError();const code=$("vipCode").value.trim();
+ $("deleteAllBtn").hidden=true;
  if(!code){vipType="";vipCheckedCode="";$("quota").disabled=true;$("vipHint").textContent="کد VIP وارد نشده است.";render();return true;}
  $("validateVip").disabled=true;
  try{
@@ -193,12 +194,34 @@ async function validateVip(){
   vipType=d.type;vipCheckedCode=code;
   if(vipType==="unlimited"){$("quota").disabled=true;$("vipHint").textContent="کد تأیید شد؛ حجم و انقضا نامحدود است.";$("quotaHint").textContent="اشتراک بدون محدودیت حجم و زمان.";}
   else if(vipType==="expiry_only"){$("quota").disabled=false;$("quota").value="100";$("vipHint").textContent="کد تأیید شد؛ انقضا نامحدود است. حجم را انتخاب کن.";$("quotaHint").textContent="حجم انتخابی با انقضای نامحدود اعمال می‌شود.";}
-  else if(vipType==="delete_all"){vipCheckedCode=code;$("quota").disabled=true;$("vipHint").textContent="این عبارت کد ساخت اشتراک نیست؛ عملیات حذف اشتراک جداگانه و مخرب است.";throw new Error("عبارت DELETE ALL برای ساخت کانفیگ قابل استفاده نیست.");}
+  else if(vipType==="delete_all"){
+   $("quota").disabled=true;
+   $("deleteAllBtn").hidden=false;
+   $("vipHint").textContent="کد ویژه شناسایی شد؛ با دکمه قرمز، اشتراک‌های همین IP حذف و دسترسی کانفیگ‌های قبلی لغو می‌شود.";
+   render();return true;
+  }
   else throw new Error("نوع کد VIP پشتیبانی نمی‌شود.");
   render();return true;
  }catch(e){vipType="";vipCheckedCode="";$("quota").disabled=true;$("vipHint").textContent="کد تأیید نشد.";render();showError(e.message||"خطا در بررسی کد.");return false;}
  finally{$("validateVip").disabled=false;}
 }
+$("deleteAllBtn").addEventListener("click",async()=>{
+ const code=$("vipCode").value.trim();
+ if(vipType!=="delete_all"||code.toUpperCase()!=="DELETE ALL"||code!==vipCheckedCode){
+  showError("ابتدا کد DELETE ALL را دوباره بررسی کن.");return;
+ }
+ if(!confirm("هشدار: تمام اشتراک‌های متعلق به IP فعلی لغو می‌شوند و UUIDها و پروفایل‌هایشان حذف می‌شود. ادامه می‌دهی؟"))return;
+ const button=$("deleteAllBtn");button.disabled=true;button.textContent="در حال حذف…";
+ try{
+  const response=await fetch(API+"/api/v1/vip/delete-all",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({code}),cache:"no-store",signal:AbortSignal.timeout(15000)});
+  const data=await response.json().catch(()=>({}));
+  if(!response.ok||!data.ok)throw new Error(data.error||"DELETE_ALL_FAILED");
+  vipType="";vipCheckedCode="";$("vipCode").value="";$("quota").disabled=true;button.hidden=true;
+  $("vipHint").textContent="عملیات موفق: "+Number(data.deleted_count||0)+" اشتراک بررسی شد و "+Number(data.revoked_count||0)+" اشتراک فعال لغو شد.";
+  clearError();await load();
+ }catch(error){showError("حذف کامل انجام نشد: "+(error.message||"خطای ارتباط"));}
+ finally{button.disabled=false;button.textContent="حذف همه اشتراک‌های این IP";}
+});
 let buildReport = null;
 function buildLog(message,type="info"){
  const line=document.createElement("span");line.className="terminal-line "+type;
@@ -226,6 +249,7 @@ async function generate(serverCode,button){
  buildLog("ZERYNX CONFIG ENGINE initialized");buildLog("Target route: "+serverCode);buildProgress(8,"بررسی اولیه");
  try{
   const code=$("vipCode").value.trim();
+  if(code.toUpperCase()==="DELETE ALL")throw new Error("برای اجرای DELETE ALL از دکمهٔ حذف همه اشتراک‌های این IP استفاده کن.");
   if(code&&code!==vipCheckedCode&&!await validateVip())throw new Error("کد VIP تأیید نشد؛ کد را بررسی و دوباره تلاش کن.");
   buildLog("Client-side validation passed");buildProgress(20,"آماده‌سازی درخواست");
   const body={server_code:serverCode};if(code){body.vip_code=code;if(vipType==="expiry_only")body.quota_gb=Number($("quota").value);}
@@ -269,7 +293,7 @@ async function generate(serverCode,button){
  }
 }
 $("validateVip").addEventListener("click",validateVip);
-$("vipCode").addEventListener("input",()=>{vipType="";vipCheckedCode="";$("quota").disabled=true;$("vipHint").textContent="برای فعال‌سازی کد، آن را بررسی کن.";render();});
+$("vipCode").addEventListener("input",()=>{vipType="";vipCheckedCode="";$("deleteAllBtn").hidden=true;$("quota").disabled=true;$("vipHint").textContent="برای فعال‌سازی کد، آن را بررسی کن.";render();});
 $("quota").addEventListener("change",render);
 $("reload").addEventListener("click",load);
 document.addEventListener("visibilitychange",()=>{if(!document.hidden){scheduleRadarRefresh(250);}});
