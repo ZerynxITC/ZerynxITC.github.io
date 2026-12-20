@@ -150,7 +150,7 @@ test("backup gateways deploy the full engine with shared D1/KV and their own wor
   assert.match(deploy, /binding = "DB"/);
   assert.match(deploy, /binding = "RATE_LIMIT"/);
   assert.match(deploy, /binding = "BOT_STATE"/);
-  assert.match(deploy, /secret put INTERNAL_TOKENS_JSON/);
+  assert.match(deploy, /--secrets-file \.secrets\.json/);
   assert.doesNotMatch(deploy, /src\/edge-gateway\.ts|binding = "CORE"/);
   assert.match(workflow, /Verify all four independent engine replicas/);
 });
