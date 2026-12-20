@@ -1,0 +1,172 @@
+name: ZERYNX Worker 1101 Isolation Diagnostics
+
+on:
+  push:
+    branches:
+      - diagnostics/worker-1101-isolation
+    paths:
+      - .github/workflows/worker-1101-isolation.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: zerynx-worker-1101-isolation
+  cancel-in-progress: false
+
+jobs:
+  isolate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      CF_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CF_ACCOUNT_ID_INPUT: ${{ vars.CF_ACCOUNT_ID || '' }}
+      CF_WORKERS_SUBDOMAIN_INPUT: ${{ vars.WORKERS_SUBDOMAIN || '' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install Wrangler
+        working-directory: engine
+        run: npm install --no-audit --no-fund
+
+      - name: Resolve account without creating resources
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "$CF_API_TOKEN" || { echo "::error::Missing CLOUDFLARE_API_TOKEN"; exit 1; }
+          ACCOUNT_ID="$CF_ACCOUNT_ID_INPUT"
+          if [ -z "$ACCOUNT_ID" ]; then
+            MEMBERSHIPS=$(curl -fsS -H "Authorization: Bearer $CF_API_TOKEN" "https://api.cloudflare.com/client/v4/memberships?per_page=50")
+            ACCOUNT_ID=$(printf '%s' "$MEMBERSHIPS" | jq -r 'if .success == true then ([.result[].account.id // empty] | unique | if length == 1 then .[0] else empty end) else empty end')
+          fi
+          if [ -z "$ACCOUNT_ID" ]; then
+            ACCOUNTS=$(curl -fsS -H "Authorization: Bearer $CF_API_TOKEN" "https://api.cloudflare.com/client/v4/accounts?per_page=50")
+            ACCOUNT_ID=$(printf '%s' "$ACCOUNTS" | jq -r 'if .success == true then .result[0].id // empty else empty end')
+          fi
+          [[ "$ACCOUNT_ID" =~ ^[a-fA-F0-9]{32}$ ]] || { echo "::error::Could not safely resolve one Cloudflare account"; exit 1; }
+          SUBDOMAIN="$CF_WORKERS_SUBDOMAIN_INPUT"
+          if [ -z "$SUBDOMAIN" ]; then
+            META=$(curl -fsS -H "Authorization: Bearer $CF_API_TOKEN" "https://api.cloudflare.com/client/v4/accounts/$ACCOUNT_ID/workers/subdomain")
+            SUBDOMAIN=$(printf '%s' "$META" | jq -r 'if .success == true then .result.subdomain // empty else empty end')
+          fi
+          [[ "$SUBDOMAIN" =~ ^[a-zA-Z0-9-]+$ ]] || { echo "::error::Could not resolve workers.dev subdomain"; exit 1; }
+          echo "CF_ACCOUNT_ID=$ACCOUNT_ID" >> "$GITHUB_ENV"
+          echo "CF_WORKERS_SUBDOMAIN=$SUBDOMAIN" >> "$GITHUB_ENV"
+          echo "Resolved account and workers.dev subdomain; no resource creation is permitted."
+
+      - name: Reuse existing D1/KV IDs only
+        working-directory: engine
+        env:
+          CF_ALLOW_RESOURCE_CREATE: "false"
+        run: |
+          set -euo pipefail
+          export CF_ACCOUNT_ID CF_API_TOKEN CF_WORKERS_SUBDOMAIN
+          node scripts/provision-cloudflare.mjs
+          test -s wrangler.toml
+          ! grep -Eq '__[A-Z0-9_]+__' wrangler.toml
+
+      - name: Deploy isolated probes and repeat requests
+        working-directory: engine
+        shell: bash
+        run: |
+          set -euo pipefail
+          export CLOUDFLARE_API_TOKEN="$CF_API_TOKEN"
+          export CLOUDFLARE_ACCOUNT_ID="$CF_ACCOUNT_ID"
+          SECRET_FILE=$(mktemp)
+          node --input-type=module - "$SECRET_FILE" <<'NODE'
+          import { writeFile } from "node:fs/promises";
+          import { randomBytes } from "node:crypto";
+          const value = JSON.stringify({admin:randomBytes(32).toString("hex"),usage:randomBytes(32).toString("hex")});
+          await writeFile(process.argv[2], JSON.stringify({INTERNAL_TOKENS_JSON:value}), {mode:0o600});
+          NODE
+          WORKERS=()
+          cleanup() {
+            for name in "${WORKERS[@]}"; do
+              curl -sS --max-time 15 -X DELETE "https://api.cloudflare.com/client/v4/accounts/$CF_ACCOUNT_ID/workers/scripts/$name" \
+                -H "Authorization: Bearer $CF_API_TOKEN" >/dev/null || true
+            done
+            rm -f "$SECRET_FILE"
+          }
+          trap cleanup EXIT
+
+          run_probe() {
+            local label="$1" entry="$2" expected="$3"
+            local name="zerynx-1101-$label-$GITHUB_RUN_ID"
+            local config="wrangler.$label-probe.toml"
+            WORKERS+=("$name")
+            sed -e "s/name = \"zerynx-engine-prod\"/name = \"$name\"/" \
+                -e "s#main = \"src/app.ts\"#main = \"$entry\"#" \
+                -e 's/^workers_dev = true/workers_dev = false/' \
+                -e '/^\[triggers\]/,+1d' wrangler.toml > "$config"
+            echo "===== DEPLOY $label ($entry) ====="
+            npx wrangler deploy --config "$config" --secrets-file "$SECRET_FILE"
+            ROUTE=$(curl -fsS -X POST "https://api.cloudflare.com/client/v4/accounts/$CF_ACCOUNT_ID/workers/scripts/$name/subdomain" \
+              -H "Authorization: Bearer $CF_API_TOKEN" -H "Content-Type: application/json" --data '{"enabled":true}')
+            printf '%s' "$ROUTE" | jq -e '.success == true and .result.enabled == true' >/dev/null
+            BASE="https://$name.$CF_WORKERS_SUBDOMAIN.workers.dev"
+            ready=0
+            for attempt in $(seq 1 20); do
+              body_file=$(mktemp)
+              status=$(curl -sS --max-time 12 -o "$body_file" -w '%{http_code}' "$BASE/__boot?warm=$attempt" || true)
+              body=$(cat "$body_file" 2>/dev/null || true); rm -f "$body_file"
+              echo "$label warmup $attempt => HTTP $status; ${body:0:500}"
+              if [ "$status" = "200" ] && printf '%s' "$body" | grep -Fq "$expected"; then ready=1; break; fi
+              sleep 2
+            done
+            [ "$ready" -eq 1 ] || { echo "::error::$label never reached its expected boot response"; return 1; }
+            for attempt in $(seq 1 25); do
+              body_file=$(mktemp)
+              status=$(curl -sS --max-time 12 -o "$body_file" -w '%{http_code}' "$BASE/__boot?repeat=$attempt" || true)
+              body=$(cat "$body_file" 2>/dev/null || true); rm -f "$body_file"
+              echo "$label repeat $attempt => HTTP $status; ${body:0:500}"
+              if [ "$status" != "200" ] || ! printf '%s' "$body" | grep -Fq "$expected"; then
+                echo "::error::$label failed on repeated request $attempt"
+                return 1
+              fi
+              sleep 1
+            done
+            echo "PASS: $label completed 25 consecutive requests after warmup."
+          }
+
+          # Control group: no application code and no Cloudflare bindings.
+          cat > wrangler.minimal-probe.toml <<EOF
+          name = "zerynx-1101-minimal-$GITHUB_RUN_ID"
+          main = "src/minimal-probe.ts"
+          compatibility_date = "2025-03-01"
+          workers_dev = false
+          EOF
+          # The generic runner uses the generated production bindings; minimal is deployed separately below.
+          MINIMAL="zerynx-1101-minimal-$GITHUB_RUN_ID"
+          WORKERS+=("$MINIMAL")
+          npx wrangler deploy --config wrangler.minimal-probe.toml
+          ROUTE=$(curl -fsS -X POST "https://api.cloudflare.com/client/v4/accounts/$CF_ACCOUNT_ID/workers/scripts/$MINIMAL/subdomain" -H "Authorization: Bearer $CF_API_TOKEN" -H "Content-Type: application/json" --data '{"enabled":true}')
+          printf '%s' "$ROUTE" | jq -e '.success == true and .result.enabled == true' >/dev/null
+          BASE="https://$MINIMAL.$CF_WORKERS_SUBDOMAIN.workers.dev"
+          for attempt in $(seq 1 25); do
+            status=$(curl -sS --max-time 12 -o /tmp/minimal-body -w '%{http_code}' "$BASE/__boot?repeat=$attempt" || true)
+            body=$(cat /tmp/minimal-body 2>/dev/null || true)
+            echo "minimal repeat $attempt => HTTP $status; ${body:0:250}"
+            [ "$status" = "200" ] || { echo "::error::minimal control failed"; exit 1; }
+            sleep 1
+          done
+
+          run_probe sockets "src/sockets-probe.ts" '"sockets-module"'
+          run_probe boot "src/boot-probe.ts" '"boot":true'
+          run_probe graph "src/module-graph-probe.ts" '"boot":"module-graph"'
+          run_probe app-import "src/app-import-probe.ts" '"boot":"entrypoint"'
+          run_probe app-direct "src/app.ts" '"boot":"entrypoint"'
+          echo "All isolated runtime probes completed. Production Worker was never modified."
+
+      - name: Upload no-secret diagnostic summary
+        if: always()
+        run: |
+          {
+            echo "## Worker 1101 isolation"
+            echo "- Production Worker deployment was not run."
+            echo "- Existing D1/KV resources were reused; resource creation was disabled."
+            echo "- Temporary probe Workers are deleted by the job cleanup trap."
+            echo "- Inspect the per-probe warmup/repeat HTTP results above to identify the first failing layer."
+          } >> "$GITHUB_STEP_SUMMARY"
