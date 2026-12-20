@@ -8,7 +8,7 @@ const dashboard = readFileSync(new URL("../../subscription.html", import.meta.ur
 test("subscription status header is permitted by Worker CORS preflight", () => {
   assert.match(worker, /Access-Control-Allow-Headers[^\n]*X-Zerynx-Subscription-Mode/);
   assert.match(dashboard, /X-Zerynx-Subscription-Mode/);
-  assert.match(dashboard, /zerynx-config-engine-v11\.victor-www\.workers\.dev/);
+  assert.match(dashboard, /zerynx-config-engine\.victor-www\.workers\.dev/);
   assert.doesNotMatch(dashboard, /zerynx-config-engine-v6\.victor-www\.workers\.dev/);
 });
 
