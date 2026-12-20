@@ -39,17 +39,17 @@ jobs:
           test -n "$CF_API_TOKEN" || { echo "::error::Missing CLOUDFLARE_API_TOKEN"; exit 1; }
           ACCOUNT_ID="$CF_ACCOUNT_ID_INPUT"
           if [ -z "$ACCOUNT_ID" ]; then
-            MEMBERSHIPS=$(curl -fsS -H "Authorization: Bearer $CF_API_TOKEN" "https://api.cloudflare.com/client/v4/memberships?per_page=50")
+            MEMBERSHIPS=$(curl -sS -H "Authorization: Bearer $CF_API_TOKEN" "https://api.cloudflare.com/client/v4/memberships?per_page=50")
             ACCOUNT_ID=$(printf '%s' "$MEMBERSHIPS" | jq -r 'if .success == true then ([.result[].account.id // empty] | unique | if length == 1 then .[0] else empty end) else empty end')
           fi
           if [ -z "$ACCOUNT_ID" ]; then
-            ACCOUNTS=$(curl -fsS -H "Authorization: Bearer $CF_API_TOKEN" "https://api.cloudflare.com/client/v4/accounts?per_page=50")
+            ACCOUNTS=$(curl -sS -H "Authorization: Bearer $CF_API_TOKEN" "https://api.cloudflare.com/client/v4/accounts?per_page=50")
             ACCOUNT_ID=$(printf '%s' "$ACCOUNTS" | jq -r 'if .success == true then .result[0].id // empty else empty end')
           fi
           [[ "$ACCOUNT_ID" =~ ^[a-fA-F0-9]{32}$ ]] || { echo "::error::Could not safely resolve one Cloudflare account"; exit 1; }
           SUBDOMAIN="$CF_WORKERS_SUBDOMAIN_INPUT"
           if [ -z "$SUBDOMAIN" ]; then
-            META=$(curl -fsS -H "Authorization: Bearer $CF_API_TOKEN" "https://api.cloudflare.com/client/v4/accounts/$ACCOUNT_ID/workers/subdomain")
+            META=$(curl -sS -H "Authorization: Bearer $CF_API_TOKEN" "https://api.cloudflare.com/client/v4/accounts/$ACCOUNT_ID/workers/subdomain")
             SUBDOMAIN=$(printf '%s' "$META" | jq -r 'if .success == true then .result.subdomain // empty else empty end')
           fi
           [[ "$SUBDOMAIN" =~ ^[a-zA-Z0-9-]+$ ]] || { echo "::error::Could not resolve workers.dev subdomain"; exit 1; }
