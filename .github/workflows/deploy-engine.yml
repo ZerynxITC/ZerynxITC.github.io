@@ -300,10 +300,17 @@ jobs:
           export CLOUDFLARE_API_TOKEN="$CF_API_TOKEN"
           export CLOUDFLARE_ACCOUNT_ID="$CF_ACCOUNT_ID"
           echo "Wrangler entrypoint: $(grep '^main' wrangler.toml)"
+          trap 'rm -f .secrets.json' EXIT
+          node --input-type=module <<'NODE'
+          import { writeFile } from "node:fs/promises";
+          const value = process.env.WORKER_INTERNAL_TOKENS_JSON;
+          if (!value) throw new Error("MISSING_WORKER_INTERNAL_TOKENS_JSON");
+          await writeFile(".secrets.json", JSON.stringify({ INTERNAL_TOKENS_JSON: value }), { mode: 0o600 });
+          NODE
           deployed=0
           for attempt in 1 2 3; do
             echo "Production Worker deployment attempt $attempt/3"
-            if npx wrangler deploy --config wrangler.toml; then
+            if npx wrangler deploy --config wrangler.toml --secrets-file .secrets.json; then
               deployed=1
               break
             fi
@@ -338,8 +345,8 @@ jobs:
           }
           NODE
 
-      - name: Verify core Worker before binding secrets
-        id: verify-core-presecret
+      - name: Verify core Worker after atomic code and secret deployment
+        id: verify-core-atomic
         shell: bash
         run: |
           set -euo pipefail
@@ -356,17 +363,17 @@ jobs:
             status=$(curl -sS --max-time 12 -o "$body_file" -w '%{http_code}' "$BASE$path" || true)
             body=$(cat "$body_file" 2>/dev/null || true)
             rm -f "$body_file"
-            echo "Pre-secret boot attempt $attempt => HTTP $status; response: ${body:0:1000}"
+            echo "Atomic-deploy boot attempt $attempt => HTTP $status; response: ${body:0:1000}"
             if [ "$status" = "200" ] && printf '%s' "$body" | grep -q '"boot":"entrypoint"'; then break; fi
             [ "$attempt" -eq 10 ] || sleep 2
           done
           if [ "$status" != "200" ] || ! printf '%s' "$body" | grep -q '"boot":"entrypoint"'; then
-            echo "::error::Core Worker entrypoint did not become ready before secrets were bound (HTTP $status)."
+            echo "::error::Core Worker entrypoint did not become ready after atomic deployment (HTTP $status)."
             exit 1
           fi
 
       - name: Capture main Worker runtime exception before rollback
-        if: failure() && steps.verify-core-presecret.outcome == 'failure'
+        if: failure() && steps.verify-core-atomic.outcome == 'failure'
         working-directory: engine
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
@@ -392,30 +399,7 @@ jobs:
           head -c 1200 /tmp/zerynx-main-response.txt 2>/dev/null || true
           exit 0
 
-      - name: Bind required production secrets and capture immediate runtime diagnostics
-        working-directory: engine
-        shell: bash
-        run: |
-          set -euo pipefail
-          export CLOUDFLARE_API_TOKEN="$CF_API_TOKEN"
-          export CLOUDFLARE_ACCOUNT_ID="$CF_ACCOUNT_ID"
-          rm -f /tmp/zerynx-secret-tail.log
-          timeout 40s npx wrangler tail zerynx-config-engine --format json --sampling-rate 0.99 > /tmp/zerynx-secret-tail.log 2>&1 &
-          TAIL_PID=$!
-          sleep 4
-          printf '%s' "$WORKER_INTERNAL_TOKENS_JSON" | npx wrangler secret put INTERNAL_TOKENS_JSON --config wrangler.toml
-          sleep 12
-          curl -sS --max-time 12 "https://zerynx-config-engine.$CF_WORKERS_SUBDOMAIN.workers.dev/__boot" > /tmp/zerynx-secret-probe.txt 2>&1 || true
-          sleep 3
-          kill "$TAIL_PID" 2>/dev/null || true
-          wait "$TAIL_PID" 2>/dev/null || true
-          echo "=== Runtime logs immediately after secret binding ==="
-          tail -n 160 /tmp/zerynx-secret-tail.log 2>/dev/null || true
-          echo "=== Boot response immediately after secret binding ==="
-          head -c 1000 /tmp/zerynx-secret-probe.txt 2>/dev/null || true
-          echo
-
-      - name: Verify core Worker after binding secrets
+      - name: Verify core Worker health after atomic deployment
         id: verify-core-postsecret
         shell: bash
         run: |
@@ -432,7 +416,7 @@ jobs:
               status=$(curl -sS --max-time 12 -o "$body_file" -w '%{http_code}' "$BASE$path" || true)
               body=$(cat "$body_file" 2>/dev/null || true)
               rm -f "$body_file"
-              echo "Post-secret $path attempt $attempt/$max_attempts => HTTP $status; response: ${body:0:1000}"
+              echo "Atomic-deploy $path attempt $attempt/$max_attempts => HTTP $status; response: ${body:0:1000}"
               if [ "$path" = "/__boot" ]; then
                 if [ "$status" = "200" ] && printf '%s' "$body" | grep -q '"boot":"entrypoint"'; then break; fi
               elif [ "$status" = "200" ] && printf '%s' "$body" | grep -q '"ok":true' && printf '%s' "$body" | grep -q '"status":"ready"'; then
@@ -442,7 +426,7 @@ jobs:
             done
             if [ "$path" = "/__boot" ]; then
               if [ "$status" != "200" ] || ! printf '%s' "$body" | grep -q '"boot":"entrypoint"'; then
-                echo "::error::Core Worker entrypoint failed after secrets were bound (HTTP $status)."
+                echo "::error::Core Worker entrypoint failed after atomic deployment (HTTP $status)."
                 exit 1
               fi
             elif [ "$status" != "200" ] || ! printf '%s' "$body" | grep -q '"ok":true' || ! printf '%s' "$body" | grep -q '"status":"ready"'; then
