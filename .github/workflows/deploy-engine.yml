@@ -315,6 +315,7 @@ jobs:
 
       # Preserve existing Workers during releases; Wrangler updates them in place.
       - name: Deploy Config Engine Worker in place
+        if: ${{ false }} # Temporary safety gate: do not publish until full app.ts stability is proven.
         id: deploy-main
         working-directory: engine
         shell: bash
