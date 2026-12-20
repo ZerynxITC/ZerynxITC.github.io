@@ -105,10 +105,12 @@ test("Config Center exposes logical lanes and the 16-profile multi-protocol pool
 });
 
 
-test("logical route cards share engine health while retaining independent route codes", async () => {
+test("logical route cards require their own fresh node health while retaining independent route codes", async () => {
   const source = await readFile(new URL("../src/app.ts", import.meta.url), "utf8");
-  assert.match(source, /const sharedEngineOnline = \(nodeResult\.results \|\| \[\]\)\.some/);
-  assert.match(source, /selected lane remains encoded in its own profile path/);
+  assert.match(source, /const node = nodes\.get\(p\.server_code\)/);
+  assert.match(source, /node\?\.status === "online"/);
+  assert.match(source, /Date\.now\(\) - checkedAt <= 120_000/);
+  assert.doesNotMatch(source, /const sharedEngineOnline/);
   assert.match(source, /const availability=online&&capacityAvailable\?"available"/);
 });
 
