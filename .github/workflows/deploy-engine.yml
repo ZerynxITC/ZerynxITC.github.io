@@ -2,6 +2,7 @@ name: ZERYNX Config Engine — Provision & Deploy
 
 on:
   # Approved bootstrap deployment: this push provisions missing resources and deploys the engine.
+  # Re-run after Cloudflare API token refresh (2026-12-20).
   push:
     branches: [main]
   workflow_dispatch:
