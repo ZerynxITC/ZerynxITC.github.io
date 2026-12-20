@@ -244,7 +244,7 @@ jobs:
           route_body=$(curl -sS --fail-with-body -X POST "https://api.cloudflare.com/client/v4/accounts/$CF_ACCOUNT_ID/workers/scripts/$APP_PROBE_NAME/subdomain" -H "Authorization: Bearer $CF_API_TOKEN" -H "Content-Type: application/json" --data '{"enabled":true}')
           printf '%s' "$route_body" | jq -e '.success == true and .result.enabled == true' >/dev/null
           echo "Checking the production application readiness after route propagation"
-          sleep 90
+          sleep 120
           body_file=$(mktemp)
           status=$(curl -sS --max-time 15 -o "$body_file" -w '%{http_code}' "https://$APP_PROBE_NAME.$CF_WORKERS_SUBDOMAIN.workers.dev/" || true)
           body=$(cat "$body_file" 2>/dev/null || true)
@@ -507,7 +507,7 @@ jobs:
             const base = process.argv[2];
             const expectedHost = new URL(base).hostname;
             const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
-            await pause(90000); // Allow newly enabled workers.dev routes to propagate before one request per replica.
+            await pause(120000); // Allow newly enabled workers.dev routes to propagate before one request per replica.
             let boot = null, bootBody = "";
             try {
               boot = await fetch(base + "/", { cache: "no-store", signal: AbortSignal.timeout(10000) });
