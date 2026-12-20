@@ -1,1 +1,3 @@
 Re-run production replacement Worker deployment after correcting Worker identity regression assertions.
+
+Run isolated runtime module diagnostics; production Worker untouched. 2026-12-20.
