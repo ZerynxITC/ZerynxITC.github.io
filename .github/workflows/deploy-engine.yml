@@ -485,11 +485,28 @@ jobs:
           if (!keysResponse.ok || !queryResponse.ok || queryPayload.success !== true) throw new Error("CLOUDFLARE_OBSERVABILITY_QUERY_FAILED");
           NODE
 
+      - name: Verify live Config Center pages point to the deployed Worker
+        if: success()
+        env:
+          WORKER_BASE_URL: ${{ env.WORKER_BASE_URL }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          for page in config.html subscription.html; do
+            html=$(curl -fsS --max-time 20 "https://zerynxitc.github.io/$page")
+            printf '%s' "$html" | grep -Fq "$WORKER_BASE_URL" || {
+              echo "::error::$page does not reference $WORKER_BASE_URL"
+              exit 1
+            }
+            echo "PASS: $page is live and points to $WORKER_BASE_URL"
+          done
+
       - name: Verify real subscription creation and single-profile feed
-        if: ${{ false }} # Run after core and gateway health is confirmed.
+        if: success()
         working-directory: engine
         env:
           WORKER_BASE_URL: ${{ env.WORKER_BASE_URL }}
+          WORKER_ADMIN_API_TOKEN: ""
         run: node scripts/smoke-api.mjs
 
       - name: Verify VLESS WebSocket to TCP data path
