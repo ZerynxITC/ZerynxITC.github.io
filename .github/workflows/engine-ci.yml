@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths:
       - "engine/**"
+      - "worker/**"
       - "config.html"
       - "subscription.html"
       - ".github/workflows/deploy-engine.yml"
@@ -13,6 +14,7 @@ on:
   pull_request:
     paths:
       - "engine/**"
+      - "worker/**"
       - "config.html"
       - "subscription.html"
   workflow_dispatch:
@@ -33,6 +35,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+      - name: Syntax-check config collector Worker
+        run: node --check worker/index.js
       - name: Install dependencies
         working-directory: engine
         run: npm install --no-audit --no-fund
