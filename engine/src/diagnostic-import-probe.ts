@@ -28,7 +28,7 @@ export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     try {
       const url = new URL(request.url);
-      const path = url.pathname.replace(/\\/+$/, "") || "/";
+      const path = url.pathname.replace(/\/+$/, "") || "/";
       if (path === "/__boot") {
         return json({
           ok: true,
