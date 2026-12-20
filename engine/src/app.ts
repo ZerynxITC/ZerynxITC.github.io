@@ -978,6 +978,7 @@ async function handle(request: Request, env: Env, ctx?: ExecutionContext): Promi
   return json({ ok: false, error: "NOT_FOUND" }, 404);
 }
 
+// Keep the production Worker entrypoint static; do not wrap this module in a runtime dynamic import.
 export default {
   async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     try {
