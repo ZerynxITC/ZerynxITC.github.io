@@ -618,6 +618,32 @@ jobs:
           head -n 1 /tmp/zerynx-probe-headers.txt 2>/dev/null || true
           head -c 500 /tmp/zerynx-probe-body.txt 2>/dev/null || true
           echo
+          echo "=== Query Cloudflare Workers Observability for uncaught exception details ==="
+          node --input-type=module <<'NODE'
+          const base = "https://api.cloudflare.com/client/v4/accounts/" + process.env.CLOUDFLARE_ACCOUNT_ID + "/workers/observability/telemetry";
+          const headers = { authorization: "Bearer " + process.env.CLOUDFLARE_API_TOKEN, "content-type": "application/json" };
+          const keysResponse = await fetch(base + "/keys", { method: "POST", headers, body: "{}" });
+          const keysPayload = await keysResponse.json().catch(() => ({}));
+          console.log("OBSERVABILITY_KEYS", JSON.stringify({ status: keysResponse.status, success: keysPayload.success, errors: keysPayload.errors, keys: (keysPayload.result || []).map(x => ({ key: x.key, type: x.type })) }));
+          const now = Date.now();
+          const queryResponse = await fetch(base + "/query", {
+            method: "POST",
+            headers,
+            body: JSON.stringify({
+              queryId: "zerynx-1101-" + now,
+              timeframe: { from: now - 10 * 60 * 1000, to: now },
+              view: "events",
+              limit: 100,
+              parameters: {
+                filters: [{ key: "$metadata.service", operation: "eq", type: "string", value: "zerynx-config-engine" }]
+              }
+            })
+          });
+          const queryPayload = await queryResponse.json().catch(() => ({}));
+          const events = queryPayload.result?.events?.events || [];
+          console.log("OBSERVABILITY_QUERY", JSON.stringify({ status: queryResponse.status, success: queryPayload.success, errors: queryPayload.errors, event_count: events.length }));
+          for (const event of events) console.log("WORKER_EVENT", JSON.stringify({ timestamp: event.timestamp, metadata: event.$metadata, workers: event.$workers, source: event.source }));
+          NODE
           exit 0
 
       - name: Verify real subscription creation and single-profile feed
