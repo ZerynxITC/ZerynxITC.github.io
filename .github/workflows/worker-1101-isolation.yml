@@ -3,7 +3,7 @@ name: ZERYNX Worker 1101 Isolation Diagnostics
 on:
   push:
     branches:
-      - diagnostics/worker-1101-isolation
+      - main
     paths:
       - .github/workflows/worker-1101-isolation.yml
   workflow_dispatch:
@@ -153,12 +153,14 @@ jobs:
             sleep 1
           done
 
-          run_probe sockets "src/sockets-probe.ts" '"sockets-module"'
-          run_probe boot "src/boot-probe.ts" '"boot":true'
-          run_probe graph "src/module-graph-probe.ts" '"boot":"module-graph"'
-          run_probe app-import "src/app-import-probe.ts" '"boot":"entrypoint"'
-          run_probe app-direct "src/app.ts" '"boot":"entrypoint"'
+          FAILED=0
+          run_probe sockets "src/sockets-probe.ts" '"sockets-module"' || FAILED=1
+          run_probe boot "src/boot-probe.ts" '"boot":true' || FAILED=1
+          run_probe graph "src/module-graph-probe.ts" '"boot":"module-graph"' || FAILED=1
+          run_probe app-import "src/app-import-probe.ts" '"boot":"entrypoint"' || FAILED=1
+          run_probe app-direct "src/app.ts" '"boot":"entrypoint"' || FAILED=1
           echo "All isolated runtime probes completed. Production Worker was never modified."
+          [ "$FAILED" -eq 0 ] || exit 1
 
       - name: Upload no-secret diagnostic summary
         if: always()
