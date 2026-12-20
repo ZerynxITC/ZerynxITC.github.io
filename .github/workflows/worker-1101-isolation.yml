@@ -132,28 +132,6 @@ jobs:
           if [ "$status" != "200" ] || ! printf '%s' "$body" | grep -Fq "$MINIMAL"; then echo "::error::minimal control failed its single request"; exit 1; fi
 
           FAILED=0
-          run_probe sockets "src/sockets-probe.ts" '"sockets-module"' || FAILED=1
-          run_probe boot "src/boot-probe.ts" '"boot":true' || FAILED=1
-          run_probe d1-query "src/d1-query-probe.ts" '"value":1' || FAILED=1
-          run_probe vless-protocol "src/vless-protocol-static-probe.ts" '"ok":true' || FAILED=1
-          run_probe trojan-protocol "src/trojan-protocol-static-probe.ts" '"ok":true' || FAILED=1
-          run_probe tcp-optimizer "src/tcp-optimizer-static-probe.ts" '"ok":true' || FAILED=1
-          run_probe vless-static "src/vless-static-probe.ts" '"ok":true' || FAILED=1
-          run_probe vless-handler-static "src/vless-handler-static-probe.ts" '"ok":true' || FAILED=1
-          run_probe app-health "src/app.ts" '"status":"ready"' "/api/v1/health" || FAILED=1
-          run_probe app-root "src/app.ts" '"status":"ready"' "/" || FAILED=1
-          run_probe app-import "src/app-import-probe.ts" '"status":"ready"' "/" || FAILED=1
-          run_probe module-graph-handler "src/module-graph-probe.ts" '"module":"vless-handler"' "/?module=vless-handler" || FAILED=1
-          run_probe module-graph-app "src/module-graph-probe.ts" '"module":"app"' "/?module=app" || FAILED=1
-          run_probe module-graph-transport "src/module-graph-probe.ts" '"module":"transport-profiles"' "/?module=transport-profiles" || FAILED=1
-          run_probe transport-profiles-static "src/transport-profiles-static-probe.ts" '"count":8' || FAILED=1
-          run_probe config-generator-static "src/config-generator-static-probe.ts" '"ok":true' || FAILED=1
-          run_probe endpoint-selector-static "src/endpoint-selector-static-probe.ts" '"ok":true' || FAILED=1
-          run_probe dns-resolver-static "src/dns-resolver-static-probe.ts" '"ok":true' || FAILED=1
-          run_probe sha224-static "src/sha224-static-probe.ts" '"digest_length":56' || FAILED=1
-          run_probe connectivity-diagnostics-static "src/connectivity-diagnostics-static-probe.ts" '"ok":true' || FAILED=1
-          run_probe app-module-static "src/app-module-static-probe.ts" '"app_fetch_type":"function"' || FAILED=1
-          run_probe vless-handler-dynamic "src/vless-handler-dynamic-probe.ts" '"handler_type":"function"' || FAILED=1
           run_probe app-fetch-isolation "src/app-fetch-isolation-probe.ts" '"ok":true' || FAILED=1
           echo "All isolated runtime probes completed with one request per probe. Production Worker was never modified."
           [ "$FAILED" -eq 0 ] || exit 1

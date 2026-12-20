@@ -10,3 +10,5 @@ probe-static-app-dependencies-2026-12-21
 probe-app-static-and-vless-dynamic-2026-12-21
 
 probe-app-fetch-controlled-env-2026-12-21
+
+run-only-app-fetch-diagnostic-2026-12-21
