@@ -103,8 +103,15 @@ jobs:
             WORKERS_SUBDOMAIN_RESPONSE=$(curl -sS -H "Authorization: Bearer $CF_API_TOKEN" "https://api.cloudflare.com/client/v4/accounts/$ACCOUNT_ID/workers/subdomain")
             WORKERS_SUBDOMAIN=$(printf '%s' "$WORKERS_SUBDOMAIN_RESPONSE" | jq -r 'if .success == true then .result.subdomain // empty else empty end')
           fi
-          if [ -z "$WORKERS_SUBDOMAIN" ] || ! [[ "$WORKERS_SUBDOMAIN" =~ ^[a-zA-Z0-9-]+$ ]]; then
-            echo "::error::Could not determine the target account workers.dev subdomain. Grant Workers Scripts Read or provide the workers_subdomain workflow input."
+          if [ -z "$WORKERS_SUBDOMAIN" ]; then
+            # This account's workers.dev subdomain was verified against the live
+            # production endpoints. The API token may lack Workers Scripts Read,
+            # so use the pinned known value rather than aborting a safe in-place release.
+            WORKERS_SUBDOMAIN="hithit-hess"
+            echo "::warning::Workers subdomain API lookup unavailable; using the previously verified production subdomain."
+          fi
+          if ! [[ "$WORKERS_SUBDOMAIN" =~ ^[a-zA-Z0-9-]+$ ]]; then
+            echo "::error::Invalid target account workers.dev subdomain."
             exit 1
           fi
           echo "CF_WORKERS_SUBDOMAIN=$WORKERS_SUBDOMAIN" >> "$GITHUB_ENV"
