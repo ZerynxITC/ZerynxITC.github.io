@@ -190,3 +190,16 @@ test("core Worker binds its internal secret atomically with the Worker code", as
   assert.match(deploy, /wrangler deploy --config wrangler\.toml --secrets-file/);
   assert.doesNotMatch(deploy, /wrangler secret put INTERNAL_TOKENS_JSON/);
 });
+
+test("Cloudflare workflows refuse ambiguous multi-account token selection", async () => {
+  for (const path of [
+    "../../.github/workflows/deploy-engine.yml",
+    "../../.github/workflows/worker-1101-isolation.yml"
+  ]) {
+    const workflow = await readFile(new URL(path, import.meta.url), "utf8");
+    assert.match(workflow, /ACCOUNT_IDS=.*\.result\[\]\.id/);
+    assert.match(workflow, /ACCOUNT_COUNT=/);
+    assert.match(workflow, /Token can access multiple Cloudflare accounts/);
+    assert.doesNotMatch(workflow, /\.result\[0\]\.id/, "never silently select the first account");
+  }
+});
