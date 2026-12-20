@@ -133,6 +133,8 @@ jobs:
 
           FAILED=0
           run_probe app-fetch-isolation "src/app-fetch-isolation-probe.ts" '"ok":true' || FAILED=1
+          run_probe app-fetch-direct-root "src/app-fetch-direct-probe.ts" '"status":"ready"' "/" || FAILED=1
+          run_probe app-fetch-direct-health "src/app-fetch-direct-probe.ts" '"status":"ready"' "/?path=/api/v1/health" || FAILED=1
           echo "All isolated runtime probes completed with one request per probe. Production Worker was never modified."
           [ "$FAILED" -eq 0 ] || exit 1
 
