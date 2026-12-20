@@ -96,7 +96,7 @@ jobs:
             local name="zerynx-1101-$label-$GITHUB_RUN_ID"
             local config="wrangler.$label-probe.toml"
             WORKERS+=("$name")
-            sed -e "s/name = \"zerynx-engine-prod\"/name = \"$name\"/" \
+            sed -e "s/name = \"zerynx-engine-prod-v2\"/name = \"$name\"/" \
                 -e "s#main = \"src/app.ts\"#main = \"$entry\"#" \
                 -e '/^\[triggers\]/,+1d' wrangler.toml > "$config"
             echo "===== DEPLOY $label ($entry) ====="

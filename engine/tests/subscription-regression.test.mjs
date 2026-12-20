@@ -51,6 +51,6 @@ test("public config pages and Cloudflare provisioner use the clean live Worker i
   const provisioner = readFileSync(new URL("../scripts/provision-cloudflare.mjs", import.meta.url), "utf8");
   assert.match(configPage, /zerynx-engine-prod\.victor-www\.workers\.dev/);
   assert.match(dashboard, /zerynx-engine-prod\.victor-www\.workers\.dev/);
-  assert.match(provisioner, /__NODE_HOST_ALLOWLIST__.*zerynx-engine-prod/);
-  assert.match(provisioner, /__EDGE_WORKER_HOSTS__.*zerynx-engine-prod/);
+  assert.match(provisioner, /__NODE_HOST_ALLOWLIST__ .*zerynx-engine-prod-v2-v2/);
+  assert.match(provisioner, /__EDGE_WORKER_HOSTS__ .*zerynx-engine-prod-v2-v2/);
 });
