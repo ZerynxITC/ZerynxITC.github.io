@@ -230,7 +230,7 @@ jobs:
           set -euo pipefail
           APP_PROBE_NAME="zerynx-config-engine-app-probe-${GITHUB_RUN_ID}"
           echo "ZERYNX_APP_PROBE_NAME=$APP_PROBE_NAME" >> "$GITHUB_ENV"
-          sed -e "s/name = \"zerynx-engine-prod\"/name = \"$APP_PROBE_NAME\"/" -e 's#main = "src/app.ts"#main = "src/app-import-probe.ts"#' -e 's/^workers_dev = true/workers_dev = false/' -e '/^\[triggers\]/,+1d' wrangler.toml > wrangler.app-probe.toml
+          sed -e "s/name = \"zerynx-engine-prod\"/name = \"$APP_PROBE_NAME\"/" -e 's/^workers_dev = true/workers_dev = false/' -e '/^\[triggers\]/,+1d' wrangler.toml > wrangler.app-probe.toml
           test -n "$WORKER_INTERNAL_TOKENS_JSON"
           SECRET_FILE=$(mktemp)
           trap 'rm -f "$SECRET_FILE"' EXIT
@@ -243,18 +243,27 @@ jobs:
           npx wrangler deploy --config wrangler.app-probe.toml --secrets-file "$SECRET_FILE"
           route_body=$(curl -sS --fail-with-body -X POST "https://api.cloudflare.com/client/v4/accounts/$CF_ACCOUNT_ID/workers/scripts/$APP_PROBE_NAME/subdomain" -H "Authorization: Bearer $CF_API_TOKEN" -H "Content-Type: application/json" --data '{"enabled":true}')
           printf '%s' "$route_body" | jq -e '.success == true and .result.enabled == true' >/dev/null
-          echo "Checking guarded application module import with one request"
-          sleep 3
+          echo "Checking the exact production app.ts entrypoint after route propagation"
+          sleep 12
           body_file=$(mktemp)
           status=$(curl -sS --max-time 15 -o "$body_file" -w '%{http_code}' "https://$APP_PROBE_NAME.$CF_WORKERS_SUBDOMAIN.workers.dev/__boot" || true)
           body=$(cat "$body_file" 2>/dev/null || true)
           rm -f "$body_file"
-          echo "Guarded app-import probe => HTTP $status; response: ${body:0:1600}"
+          echo "Production-entrypoint boot probe => HTTP $status; response: ${body:0:1600}"
           if [ "$status" != "200" ] || ! printf '%s' "$body" | grep -q '"boot":"entrypoint"'; then
-            echo "::error::Guarded application module import failed before production deployment."
+            echo "::error::The exact production app.ts entrypoint failed its boot request."
             exit 1
           fi
-          # One guarded boot request is enough here; no repeated/pressure probes.
+          body_file=$(mktemp)
+          status=$(curl -sS --max-time 15 -o "$body_file" -w '%{http_code}' "https://$APP_PROBE_NAME.$CF_WORKERS_SUBDOMAIN.workers.dev/api/v1/health" || true)
+          body=$(cat "$body_file" 2>/dev/null || true)
+          rm -f "$body_file"
+          echo "D1 application health probe => HTTP $status; response: ${body:0:1000}"
+          if [ "$status" != "200" ] || ! printf '%s' "$body" | grep -q '"status":"ready"'; then
+            echo "::error::The app.ts entrypoint loaded, but D1 health is not ready."
+            exit 1
+          fi
+          # No loops or load tests: one boot request and one real D1 query.
 
       - name: Capture application probe exception
         if: failure() && steps.app-probe.outcome == 'failure'
@@ -281,7 +290,7 @@ jobs:
           exit 0
 
       - name: Remove temporary application probe Worker
-        if: always() && env.ZERYNX_APP_PROBE_NAME != '' && steps.app-probe.outcome != 'failure'
+        if: always() && env.ZERYNX_APP_PROBE_NAME != ''
         env:
           APP_PROBE_NAME: ${{ env.ZERYNX_APP_PROBE_NAME }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
@@ -365,7 +374,7 @@ jobs:
         run: |
           set -euo pipefail
           BASE="https://zerynx-engine-prod.$CF_WORKERS_SUBDOMAIN.workers.dev"
-          sleep 5
+          sleep 15
           # This gate verifies only that the Worker entrypoint is serving.
           # D1 readiness is checked separately after secret binding, with its own
           # bounded retry window so a transient D1 warm-up cannot abort boot validation.
@@ -501,16 +510,17 @@ jobs:
             const expectedHost = new URL(base).hostname;
             const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
             let boot = null, bootBody = "";
-            for (let attempt = 1; attempt <= 1; attempt++) {
-              try {
-                boot = await fetch(base + "/__boot", { cache: "no-store", signal: AbortSignal.timeout(10000) });
-                bootBody = await boot.text();
-                const data = JSON.parse(bootBody);
-                if (boot.ok && data.boot === "entrypoint" && data.runtime_host === expectedHost &&
-                    data.bindings?.DB === true && data.bindings?.RATE_LIMIT === true && data.bindings?.BOT_STATE === true) break;
-              } catch {}
-              if (attempt === 10) throw new Error("Engine replica did not boot with its own identity and all bindings: " + expectedHost + " " + bootBody.slice(0, 500));
-              await pause(2000);
+            try {
+              boot = await fetch(base + "/__boot", { cache: "no-store", signal: AbortSignal.timeout(10000) });
+              bootBody = await boot.text();
+            } catch (error) {
+              throw new Error("Engine replica boot request failed for " + expectedHost + ": " + String(error));
+            }
+            let bootData = null;
+            try { bootData = JSON.parse(bootBody); } catch {}
+            if (!boot?.ok || bootData?.boot !== "entrypoint" || bootData?.runtime_host !== expectedHost ||
+                bootData?.bindings?.DB !== true || bootData?.bindings?.RATE_LIMIT !== true || bootData?.bindings?.BOT_STATE !== true) {
+              throw new Error("Engine replica did not boot with its own identity and all bindings: " + expectedHost + " " + bootBody.slice(0, 500));
             }
             const health = await fetch(base + "/api/v1/health", { cache: "no-store", signal: AbortSignal.timeout(12000) });
             const healthBody = await health.text();
@@ -735,34 +745,6 @@ jobs:
           NODE
             WORKER_BASE_URL="$edge_url" node scripts/smoke-vless.mjs
             WORKER_BASE_URL="$edge_url" node scripts/smoke-trojan.mjs
-          done
-
-      - name: Automatic rollback if release verification fails
-        if: failure() && steps.deploy-main.outcome == 'success'
-        working-directory: engine
-        continue-on-error: true
-        shell: bash
-        run: |
-          set -uo pipefail
-          export CLOUDFLARE_API_TOKEN="$CF_API_TOKEN"
-          export CLOUDFLARE_ACCOUNT_ID="$CF_ACCOUNT_ID"
-          echo "::warning::Post-deploy verification failed. Rolling back to the previously active Worker versions."
-          npx wrangler rollback --config wrangler.toml --message "ZERYNX automatic recovery after failed health/data-path verification" || true
-          for worker in zerynx-config-edge-2 zerynx-config-edge-3 zerynx-config-edge-4; do
-            if [ -f "wrangler.$worker.toml" ]; then
-              npx wrangler rollback --config "wrangler.$worker.toml" --message "ZERYNX automatic recovery after failed release verification" || true
-            else
-              npx wrangler rollback --name "$worker" --message "ZERYNX automatic recovery after failed release verification" || true
-            fi
-          done
-          for base in "${WORKER_BASE_URL:-}" "${EDGE_WORKER_BASE_URLS:-}"; do
-            [ -n "$base" ] || continue
-            IFS=',' read -r -a urls <<< "$base"
-            for url in "${urls[@]}"; do
-              status=$(curl -sS --max-time 12 -o /tmp/zerynx-rollback-body -w '%{http_code}' "$url/__boot" || true)
-              echo "Rollback probe $url => HTTP $status"
-              if [ "$status" != "200" ]; then echo "::error::Rollback probe still unhealthy for $url"; fi
-            done
           done
 
       - name: Remove failed v8/v9/v10/v11 and legacy v6/v7 after all production data-path checks pass

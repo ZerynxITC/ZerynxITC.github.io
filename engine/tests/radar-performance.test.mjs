@@ -58,22 +58,22 @@ test("local shared-edge checks never publish synthetic zero-millisecond latency"
 });
 
 
-test("production Worker uses the guarded entrypoint that imports and forwards to the real application", async () => {
+test("production Worker and isolated release probe use the exact static app.ts entrypoint", async () => {
   const template = await readFile(new URL("../wrangler.template.toml", import.meta.url), "utf8");
-  const wrapper = await readFile(new URL("../src/app-import-probe.ts", import.meta.url), "utf8");
-  assert.ok(template.split(/\r?\n/).includes('main = "src/app-import-probe.ts"'));
-  assert.match(wrapper, /await import\("\.\/app"\)/);
-  assert.match(wrapper, /await application\.fetch\(request, env as never, ctx\)/);
+  const workflow = await readFile(new URL("../../.github/workflows/deploy-engine.yml", import.meta.url), "utf8");
+  assert.ok(template.split(/\r?\n/).includes('main = "src/app.ts"'));
+  assert.match(workflow, /Test isolated application boot handler and D1 binding[\s\S]*?wrangler\.app-probe\.toml/);
+  assert.doesNotMatch(workflow, /app-import-probe\.ts/);
   assert.ok(!template.includes('main = "src/diagnostic-entry.ts"'));
 });
 
-test("production deployment is manual or explicitly one-shot gated and includes automatic rollback", async () => {
+test("production deployment is gated and does not roll back a failed release", async () => {
   const workflow = await readFile(new URL("../../.github/workflows/deploy-engine.yml", import.meta.url), "utf8");
   assert.match(workflow, /workflow_dispatch:/);
   assert.match(workflow, /^\s+push:/m);
   assert.match(workflow, /CF_ALLOW_RESOURCE_CREATE:.*github\.event_name == 'workflow_dispatch'.*bootstrap_resources == 'true'/);
-  assert.match(workflow, /Automatic rollback if release verification fails/);
-  assert.match(workflow, /wrangler rollback/);
+  assert.doesNotMatch(workflow, /Automatic rollback if release verification fails/);
+  assert.doesNotMatch(workflow, /wrangler rollback/);
   assert.match(workflow, /inputs\.bootstrap_resources/);
   assert.match(workflow, /workers_subdomain:/);
 });
@@ -113,8 +113,6 @@ test("deployment bootstraps four gateway hosts only when explicitly selected", a
     "legacy core must only be deleted after canonical core and all gateway bindings and data-path checks are deployed");
   const appSource = await readFile(new URL("../src/app.ts", import.meta.url), "utf8");
   assert.doesNotMatch(appSource, /async scheduled\s*\(/, "core Worker must not export the crashing scheduled handler");
-  const rollbackStart = workflow.indexOf("Automatic rollback if release verification fails");
-  assert.ok(workflow.slice(rollbackStart).includes("for worker in zerynx-config-edge-2 zerynx-config-edge-3 zerynx-config-edge-4"));
   assert.match(workflow, /--secrets-file/);
   assert.match(workflow, /WORKER_INTERNAL_TOKENS_JSON/);
   assert.match(workflow, /Generate internal Worker secrets automatically/);
