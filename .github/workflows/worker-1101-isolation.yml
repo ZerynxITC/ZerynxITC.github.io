@@ -142,6 +142,10 @@ jobs:
           run_probe vless-handler-static "src/vless-handler-static-probe.ts" '"ok":true' || FAILED=1
           run_probe app-health "src/app.ts" '"status":"ready"' "/api/v1/health" || FAILED=1
           run_probe app-root "src/app.ts" '"status":"ready"' "/" || FAILED=1
+          run_probe app-import "src/app-import-probe.ts" '"status":"ready"' "/" || FAILED=1
+          run_probe module-graph-handler "src/module-graph-probe.ts" '"module":"vless-handler"' "/?module=vless-handler" || FAILED=1
+          run_probe module-graph-app "src/module-graph-probe.ts" '"module":"app"' "/?module=app" || FAILED=1
+          run_probe module-graph-transport "src/module-graph-probe.ts" '"module":"transport-profiles"' "/?module=transport-profiles" || FAILED=1
           echo "All isolated runtime probes completed with one request per probe. Production Worker was never modified."
           [ "$FAILED" -eq 0 ] || exit 1
 
