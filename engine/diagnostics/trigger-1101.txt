@@ -1,1 +1,1 @@
-Retest static VLESS barrel export and core health after removing nested dynamic import.
+Verify dedicated root readiness fast path and static VLESS export after production root 1101.
