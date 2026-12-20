@@ -180,6 +180,9 @@ jobs:
           printf '%s' "$WORKER_INTERNAL_TOKENS_JSON" | npx wrangler secret put INTERNAL_TOKENS_JSON --config wrangler.probe.toml
           echo "Checking after combined internal auth secret"
           probe_runtime
+          echo "Checking minimal Worker stability after five seconds"
+          sleep 5
+          probe_runtime
 
       - name: Capture temporary runtime probe exception
         if: failure() && steps.storage-probe.outcome == 'failure'
