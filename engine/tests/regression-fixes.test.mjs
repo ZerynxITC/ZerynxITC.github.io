@@ -86,6 +86,6 @@ test("DELETE ALL clears the exact public-issuance rate-limit window", async () =
 
 
 test("production deployments are not cancelled by a newer push mid-release", async () => {
-  const workflow = await read("../../.github/workflows/deploy-engine.yml");
+  const workflow = await read("../.github/workflows/deploy-engine.yml");
   assert.match(workflow, /concurrency:[\s\S]*?cancel-in-progress: false/);
 });
