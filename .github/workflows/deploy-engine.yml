@@ -11,8 +11,12 @@ on:
         required: true
         default: false
         type: boolean
+      account_id:
+        description: "Target Cloudflare Account ID (or set repository variable CF_ACCOUNT_ID)"
+        required: false
+        type: string
       workers_subdomain:
-        description: "Target account workers.dev subdomain (leave empty to read it from Cloudflare)"
+        description: "Target account workers.dev subdomain (or set repository variable WORKERS_SUBDOMAIN)"
         required: false
         type: string
 
@@ -29,9 +33,9 @@ jobs:
     timeout-minutes: 35
     env:
       CF_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-      CF_ACCOUNT_ID_INPUT: "07488aeef4bcd5b5eba2cbaf754dbde6"
+      CF_ACCOUNT_ID_INPUT: ${{ github.event.inputs.account_id || vars.CF_ACCOUNT_ID || '' }}
       CF_ALLOW_RESOURCE_CREATE: ${{ github.event_name == 'push' || github.event.inputs.bootstrap_resources == 'true' }}
-      CF_WORKERS_SUBDOMAIN_INPUT: ${{ github.event.inputs.workers_subdomain || '' }}
+      CF_WORKERS_SUBDOMAIN_INPUT: ${{ github.event.inputs.workers_subdomain || vars.WORKERS_SUBDOMAIN || '' }}
     steps:
       - name: Checkout the new ZERYNX account repository
         uses: actions/checkout@v4
@@ -104,11 +108,8 @@ jobs:
             WORKERS_SUBDOMAIN=$(printf '%s' "$WORKERS_SUBDOMAIN_RESPONSE" | jq -r 'if .success == true then .result.subdomain // empty else empty end')
           fi
           if [ -z "$WORKERS_SUBDOMAIN" ]; then
-            # This account's workers.dev subdomain was verified against the live
-            # production endpoints. The API token may lack Workers Scripts Read,
-            # so use the pinned known value rather than aborting a safe in-place release.
-            WORKERS_SUBDOMAIN="hithit-hess"
-            echo "::warning::Workers subdomain API lookup unavailable; using the previously verified production subdomain."
+            echo "::error::Could not resolve the target workers.dev subdomain. Set repository variable WORKERS_SUBDOMAIN or pass the workflow input."
+            exit 1
           fi
           if ! [[ "$WORKERS_SUBDOMAIN" =~ ^[a-zA-Z0-9-]+$ ]]; then
             echo "::error::Invalid target account workers.dev subdomain."
@@ -289,20 +290,8 @@ jobs:
           if (!response.ok && response.status !== 404) throw new Error('Application probe cleanup failed: ' + JSON.stringify(payload.errors || response.status));
           NODE
 
-      - name: Delete stale v8 Worker before clean recreation
-        shell: bash
-        run: |
-          set -euo pipefail
-          for worker in zerynx-config-edge-2 zerynx-config-edge-3 zerynx-config-edge-4; do
-            response=$(curl -sS -X DELETE "https://api.cloudflare.com/client/v4/accounts/$CF_ACCOUNT_ID/workers/scripts/$worker" -H "Authorization: Bearer $CF_API_TOKEN")
-            printf '%s' "$response" | jq --arg worker "$worker" '{worker: $worker, success, errors}'
-            printf '%s' "$response" | jq -e '.success == true or any(.errors[]?; .code == 10007)' >/dev/null
-          done
-          response=$(curl -sS -X DELETE "https://api.cloudflare.com/client/v4/accounts/$CF_ACCOUNT_ID/workers/scripts/zerynx-config-engine-v8" -H "Authorization: Bearer $CF_API_TOKEN")
-          printf '%s' "$response" | jq '{success, errors}'
-          printf '%s' "$response" | jq -e '.success == true or any(.errors[]?; .code == 10007)' >/dev/null
-
-      - name: Recreate Config Engine Worker from a clean script
+      # Preserve existing Workers during releases; Wrangler updates them in place.
+      - name: Deploy Config Engine Worker in place
         id: deploy-main
         working-directory: engine
         shell: bash
