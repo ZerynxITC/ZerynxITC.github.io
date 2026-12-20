@@ -33,14 +33,18 @@
 | نام | کاربرد |
 |---|---|
 | `CLOUDFLARE_API_TOKEN` | توکن محدودشدهٔ Cloudflare |
-| `CF_ACCOUNT_ID` | Account ID حساب مقصد؛ برای جلوگیری از انتخاب حساب اشتباه، بهتر است همیشه تنظیم شود |
 | `WORKER_ADMIN_API_TOKEN` | توکن محرمانهٔ مدیریت API |
 | `WORKER_USAGE_INGEST_TOKEN` | توکن محرمانهٔ ثبت مصرف |
 
-این Repository Variable را هم بسازید:
+این Repository Variableها را بسازید:
+| `WORKER_ADMIN_API_TOKEN` | توکن محرمانهٔ مدیریت API |
+| `WORKER_USAGE_INGEST_TOKEN` | توکن محرمانهٔ ثبت مصرف |
+
+این Repository Variableها را بسازید:
 
 | نام | مقدار |
 |---|---|
+| `CF_ACCOUNT_ID` | شناسهٔ ۳۲ کاراکتری حساب مقصد |
 | `WORKERS_SUBDOMAIN` | زیردامنهٔ فعال حساب، بدون `.workers.dev`؛ در حساب تازه ابتدا از Dashboard آن را فعال کنید |
 
 دو توکن برنامه را با مقادیر تصادفی و طولانی بسازید؛ آن‌ها را در پیام، کد، فایل عمومی یا متغیر معمولی GitHub قرار ندهید.
@@ -49,8 +53,8 @@
 
 1. وارد تب **Actions** مخزن شوید.
 2. Workflow با نام **ZERYNX Config Engine — Provision & Deploy** را باز کنید.
-3. گزینهٔ **Run workflow** را بزنید.
-4. برای حساب تازه، `bootstrap_resources` را فعال کنید تا فقط منابع مفقود D1 و KV ساخته شوند.
+3. گزینهٔ **Run workflow** را بزنید و شاخهٔ `main` را انتخاب کنید.
+4. برای حساب تازه، `bootstrap_resources` را فعال کنید تا منابع مفقود D1 و KV ساخته شوند و چهار Worker ایجاد شوند.
 5. اگر زیردامنه از API خوانده نمی‌شود، مقدار `workers_subdomain` را وارد کنید.
 6. اجرا را آغاز کنید و تا پایان بررسی‌های خودکار صبر کنید.
 
