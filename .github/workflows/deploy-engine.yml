@@ -571,7 +571,7 @@ jobs:
           NODE
 
       - name: Collect Cloudflare runtime exception details
-        if: failure() && (steps.verify-core-atomic.outcome == 'failure' || steps.verify-core-postsecret.outcome == 'failure' || steps.verify-health-capacity.outcome == 'failure' || steps.verify-engine-replicas.outcome == 'failure')
+        if: failure() && (steps.app-probe.outcome == 'failure' || steps.verify-core-atomic.outcome == 'failure' || steps.verify-core-postsecret.outcome == 'failure' || steps.verify-health-capacity.outcome == 'failure' || steps.verify-engine-replicas.outcome == 'failure')
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ env.CF_ACCOUNT_ID }}
@@ -579,7 +579,7 @@ jobs:
         run: |
           set -euo pipefail
           echo "Waiting for Cloudflare Workers logs ingestion."
-          sleep 20
+          sleep 60
           node --input-type=module <<'NODE'
           const base = "https://api.cloudflare.com/client/v4/accounts/" + process.env.CLOUDFLARE_ACCOUNT_ID + "/workers/observability/telemetry";
           const headers = { authorization: "Bearer " + process.env.CLOUDFLARE_API_TOKEN, "content-type": "application/json" };
@@ -624,6 +624,27 @@ jobs:
           const errors = errorPayload.result?.events?.events || [];
           console.log("OBSERVABILITY_ERRORS", JSON.stringify({ status: errorResponse.status, success: errorPayload.success, errors: errorPayload.errors, event_count: errors.length }));
           for (const event of errors) console.log("WORKER_EXCEPTION", JSON.stringify({ timestamp: event.timestamp, metadata: event.$metadata, workers: event.$workers, source: event.source }));
+          const appProbeName = process.env.ZERYNX_APP_PROBE_NAME || "";
+          if (appProbeName) {
+            const appProbeResponse = await fetch(base + "/query", {
+              method: "POST",
+              headers,
+              body: JSON.stringify({
+                queryId: "zerynx-app-probe-" + now,
+                timeframe: { from: now - 10 * 60 * 1000, to: now },
+                view: "events",
+                limit: 100,
+                parameters: {
+                  filters: [{ key: "$metadata.service", operation: "eq", type: "string", value: appProbeName }]
+                }
+              })
+            });
+            const appProbePayload = await appProbeResponse.json().catch(() => ({}));
+            const appProbeEvents = appProbePayload.result?.events?.events || [];
+            console.log("APP_PROBE_OBSERVABILITY", JSON.stringify({ worker: appProbeName, status: appProbeResponse.status, success: appProbePayload.success, errors: appProbePayload.errors, event_count: appProbeEvents.length }));
+            for (const event of appProbeEvents) console.log("APP_PROBE_EVENT", JSON.stringify({ timestamp: event.timestamp, metadata: event.$metadata, workers: event.$workers, source: event.source }));
+            if (!appProbeResponse.ok || appProbePayload.success !== true) throw new Error("APP_PROBE_OBSERVABILITY_QUERY_FAILED");
+          }
           if (!keysResponse.ok || !queryResponse.ok || !errorResponse.ok || queryPayload.success !== true || errorPayload.success !== true) throw new Error("CLOUDFLARE_OBSERVABILITY_QUERY_FAILED");
           NODE
 
