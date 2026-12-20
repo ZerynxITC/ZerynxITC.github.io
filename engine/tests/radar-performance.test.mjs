@@ -137,8 +137,10 @@ test("deployment bootstraps four gateway hosts only when explicitly selected", a
   assert.doesNotMatch(appSource, /async scheduled\s*\(/, "core Worker must not export the crashing scheduled handler");
   assert.match(workflow, /--secrets-file/);
   assert.match(workflow, /WORKER_INTERNAL_TOKENS_JSON/);
-  assert.match(workflow, /Generate internal Worker secrets automatically/);
-  assert.match(workflow, /openssl rand -hex 32/);
+  assert.match(workflow, /Derive stable internal Worker credentials/);
+  assert.match(workflow, /createHmac\("sha256", master\)/);
+  assert.match(workflow, /zerynx-worker-internal-v1:/);
+  assert.match(workflow, /backup gateway rollout is paused/);
 });
 
 test("1101 watchdog scans every Worker and uses a bounded, opt-in repair budget", async () => {
