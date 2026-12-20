@@ -146,7 +146,7 @@ test("backup gateways deploy the full engine with shared D1/KV and their own wor
   const start = workflow.indexOf("Deploy three additional Cloudflare route gateways");
   const end = workflow.indexOf("Enable workers.dev routes for the four production gateways", start);
   const deploy = workflow.slice(start, end);
-  assert.match(deploy, /main = "src\/diagnostic-entry\.ts"/);
+  assert.match(deploy, /main = "src\/app\.ts"/);
   assert.match(deploy, /binding = "DB"/);
   assert.match(deploy, /binding = "RATE_LIMIT"/);
   assert.match(deploy, /binding = "BOT_STATE"/);
