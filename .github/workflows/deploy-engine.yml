@@ -280,7 +280,7 @@ jobs:
           body=$(cat "$body_file" 2>/dev/null || true)
           rm -f "$body_file"
           echo "Core guarded boot probe => HTTP $status; response: ${body:0:1000}"
-          if [ "$status" != "200" ] || ! printf '%s' "$body" | grep -q '"app_module_loaded":true'; then
+          if [ "$status" != "200" ] || ! printf '%s' "$body" | grep -q '"guarded_entry_ready":true'; then
             echo "::error::Core Worker guarded boot probe failed after deployment (HTTP $status)."
             exit 1
           fi
