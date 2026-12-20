@@ -85,7 +85,7 @@ test("production Worker uses the static app entrypoint and verifies its root aft
   const app = await readFile(new URL("../src/app.ts", import.meta.url), "utf8");
   assert.ok(template.includes('main = "src/app.ts"'));
   assert.ok(workflow.includes("Verify core Worker app root readiness"));
-  assert.ok(workflow.includes('grep -q '"status":"ready"''));
+  assert.ok(workflow.includes("grep -q '\"status\":\"ready\"'"));
   assert.ok(app.includes("export default {"));
   assert.ok(!workflow.includes("app-import-probe.ts"));
   assert.ok(!template.includes('main = "src/diagnostic-entry.ts"'));
