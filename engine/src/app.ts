@@ -1,13 +1,4 @@
-import { TRANSPORT_PROFILES } from "./transport-profiles";
-import { buildTransportConfigs, buildTrojanConfigs } from "./config-generator";
-import { selectProfileEndpoint } from "./endpoint-selector";
-import { resolveWorkerIPv4s } from "./dns-resolver";
-import { sha224Hex } from "./sha224";
-import { probeCriticalServices } from "./connectivity-diagnostics";
-import { handleVlessWebSocket } from "./vless";
-import { connect } from "cloudflare:sockets";
-
-// @ts-ignore -- Cloudflare runtime binding types are supplied by Wrangler.
+// @ts-ignore -- vendored JavaScript Worker source is bundled with Wrangler.
 interface Env {
   DB?: D1Database;
   APP_ENV?: string;
@@ -546,6 +537,10 @@ async function getEdgeWorkerHosts(request: Request, env: Env, preferredRoute = "
 }
 
 async function generateEdgeTransportProfiles(clientUuid: string, hosts: string[], route: string) {
+  const { TRANSPORT_PROFILES } = await import("./transport-profiles");
+  const { buildTransportConfigs, buildTrojanConfigs } = await import("./config-generator");
+  const { selectProfileEndpoint } = await import("./endpoint-selector");
+  const { resolveWorkerIPv4s } = await import("./dns-resolver");
   if (!hosts.length) throw new Error("NO_HEALTHY_EDGE_HOST");
 
   // Route 01 is deliberately isolated on its own Worker hostname/IP pool.
@@ -641,6 +636,7 @@ async function createSubscription(request: Request, env: Env, publicRequest = fa
   const clientUuid=crypto.randomUUID(),tokenHash=await sha256(token),uuidHash=await sha256(clientUuid.toLowerCase());
   const hosts=await getEdgeWorkerHosts(request,env,serverCode),tag=({DE:"Route 01",GB:"Route 02",US:"Route 03",TR:"Route 04"} as const)[serverCode as "DE"|"GB"|"US"|"TR"];
   const baseConfigs=await generateEdgeTransportProfiles(clientUuid,hosts,serverCode.toLowerCase());
+  const { sha224Hex } = await import("./sha224");
   const trojanHash=sha224Hex(clientUuid);
   const generatedConfigs = baseConfigs;
   const configUris=generatedConfigs.map((item)=>item.uri);
@@ -944,6 +940,8 @@ async function handle(request: Request, env: Env, ctx?: ExecutionContext): Promi
     if (!authorized(request, internalToken(env, "admin"))) return json({ ok: false, error: "UNAUTHORIZED" }, 401);
     const limited = await enforceRateLimit(request, env, "admin-connectivity-probe", 3, 60);
     if (limited) return limited;
+    const { connect } = await import("cloudflare:sockets");
+    const { probeCriticalServices } = await import("./connectivity-diagnostics");
     const connector = (hostname: string, port: number) => connect({ hostname, port });
     const result = await probeCriticalServices(connector);
     return json({ ok: true, ...result });
@@ -1000,9 +998,11 @@ export default {
         return json({ ok: false, error: "PANEL_WORKER_NOT_BOUND" }, 503);
       }
       if (normalizedPath === "/api/v1/connect" || /^\/api\/v1\/connect\/[a-z0-9-]+$/.test(normalizedPath)) {
+        const { handleVlessWebSocket } = await import("./vless");
         return await handleVlessWebSocket(request, env);
       }
       if (/^\/api\/v1\/trojan\/[a-z0-9-]+$/.test(normalizedPath)) {
+        const { handleVlessWebSocket } = await import("./vless");
         return await handleVlessWebSocket(request, env, "trojan");
       }
       const response = await handle(request, env, ctx);
