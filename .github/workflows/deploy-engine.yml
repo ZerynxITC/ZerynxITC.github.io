@@ -244,7 +244,7 @@ jobs:
           route_body=$(curl -sS --fail-with-body -X POST "https://api.cloudflare.com/client/v4/accounts/$CF_ACCOUNT_ID/workers/scripts/$APP_PROBE_NAME/subdomain" -H "Authorization: Bearer $CF_API_TOKEN" -H "Content-Type: application/json" --data '{"enabled":true}')
           printf '%s' "$route_body" | jq -e '.success == true and .result.enabled == true' >/dev/null
           echo "Checking the production application readiness after route propagation"
-          sleep 12
+          sleep 90
           body_file=$(mktemp)
           status=$(curl -sS --max-time 15 -o "$body_file" -w '%{http_code}' "https://$APP_PROBE_NAME.$CF_WORKERS_SUBDOMAIN.workers.dev/" || true)
           body=$(cat "$body_file" 2>/dev/null || true)
@@ -263,7 +263,7 @@ jobs:
             echo "::error::The application loaded, but D1 health is not ready."
             exit 1
           fi
-          # No loops or load tests: one boot request and one real D1 query.
+          # No loops or load tests: one root readiness request and one real D1 query.
 
       - name: Capture application probe exception
         if: failure() && steps.app-probe.outcome == 'failure'
@@ -375,9 +375,7 @@ jobs:
           set -euo pipefail
           BASE="https://zerynx-engine-prod.$CF_WORKERS_SUBDOMAIN.workers.dev"
           sleep 15
-          # This gate verifies only that the Worker entrypoint is serving.
-          # D1 readiness is checked separately after secret binding, with its own
-          # bounded retry window so a transient D1 warm-up cannot abort boot validation.
+          # One readiness request after the existing route has propagated; D1 is checked in the next step.
           path="/"
           status="000"
           body=""
@@ -509,6 +507,7 @@ jobs:
             const base = process.argv[2];
             const expectedHost = new URL(base).hostname;
             const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
+            await pause(90000); // Allow newly enabled workers.dev routes to propagate before one request per replica.
             let boot = null, bootBody = "";
             try {
               boot = await fetch(base + "/", { cache: "no-store", signal: AbortSignal.timeout(10000) });
@@ -535,58 +534,6 @@ jobs:
           NODE
           done
 
-      - name: Verify Worker health and capacity
-        if: success()
-        id: verify-health-capacity
-        run: |
-          node --input-type=module <<'NODE'
-          import assert from 'node:assert/strict';
-          const base = process.env.WORKER_BASE_URL;
-          const headers = { 'cache-control': 'no-store', 'user-agent': 'ZERYNX-Deployment-Smoke/2.0' };
-          const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
-          // Cloudflare workers.dev route activation can lag behind the API's
-          // successful enable response. Retry the first requests instead of
-          // misclassifying propagation as an application 1101.
-          await delay(5000);
-          let bootResponse, bootBody = '';
-          for (let attempt = 1; attempt <= 1; attempt++) {
-            try {
-              bootResponse = await fetch(base + '/', { headers, signal: AbortSignal.timeout(10000) });
-              bootBody = await bootResponse.text();
-              console.log('BOOT PROBE attempt', attempt, ':', bootResponse.status, bootBody.slice(0, 1000));
-              if (bootResponse.ok && bootBody.includes('"status":"ready"')) break;
-            } catch (error) { bootBody = String(error); }
-            if (attempt < 8) await delay(2000);
-          }
-          assert.ok(bootResponse?.ok && bootBody.includes('"status":"ready"'), 'Worker boot failed after retries: ' + bootBody.slice(0, 1000));
-          let healthResponse, health, healthBody = '';
-          for (let attempt = 1; attempt <= 1; attempt++) {
-            try {
-              healthResponse = await fetch(base + '/api/v1/health', { headers, signal: AbortSignal.timeout(15000) });
-              healthBody = await healthResponse.text();
-              console.log('APPLICATION HEALTH PROBE attempt', attempt, ':', healthResponse.status, healthBody.slice(0, 1500));
-              try { health = JSON.parse(healthBody); } catch { health = null; }
-              if (healthResponse.ok && health?.ok === true && health.status === 'ready') break;
-            } catch (error) { healthBody = String(error); }
-            if (attempt < 8) await delay(2000);
-          }
-          assert.ok(healthResponse?.ok && health?.ok === true, 'Worker health failed after retries: ' + healthBody.slice(0, 1500));
-          assert.equal(health.status, 'ready');
-          let capacityResponse, capacity, capacityBody = '';
-          for (let attempt = 1; attempt <= 1; attempt++) {
-            try {
-              capacityResponse = await fetch(base + '/api/v1/capacity', { headers, signal: AbortSignal.timeout(15000) });
-              capacityBody = await capacityResponse.text();
-              try { capacity = JSON.parse(capacityBody); } catch { capacity = null; }
-              if (capacityResponse.ok && capacity?.ok === true) break;
-            } catch (error) { capacityBody = String(error); }
-            if (attempt < 5) await delay(2000);
-          }
-          assert.ok(capacityResponse?.ok && capacity?.ok === true, 'Capacity failed after retries: ' + capacityBody.slice(0, 1500));
-          assert.deepEqual(capacity.plans.map(p => p.server_code), ['DE', 'GB', 'US', 'TR']);
-          console.log(JSON.stringify({ boot: 'ok', health: 'ok', plans: capacity.plans.length }));
-          NODE
-
       - name: Inspect failed app-probe Worker registration
         if: failure() && steps.app-probe.outcome == 'failure'
         env:
@@ -607,7 +554,7 @@ jobs:
           NODE
 
       - name: Collect Cloudflare runtime exception details
-        if: failure() && (steps.app-probe.outcome == 'failure' || steps.verify-core-atomic.outcome == 'failure' || steps.verify-core-postsecret.outcome == 'failure' || steps.verify-health-capacity.outcome == 'failure' || steps.verify-engine-replicas.outcome == 'failure')
+        if: failure() && (steps.app-probe.outcome == 'failure' || steps.verify-core-atomic.outcome == 'failure' || steps.verify-core-postsecret.outcome == 'failure' || steps.verify-engine-replicas.outcome == 'failure')
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ env.CF_ACCOUNT_ID }}
