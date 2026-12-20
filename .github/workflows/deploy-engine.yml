@@ -583,13 +583,14 @@ jobs:
           node --input-type=module <<'NODE'
           const base = "https://api.cloudflare.com/client/v4/accounts/" + process.env.CLOUDFLARE_ACCOUNT_ID + "/workers/observability/telemetry";
           const headers = { authorization: "Bearer " + process.env.CLOUDFLARE_API_TOKEN, "content-type": "application/json" };
-          const keysResponse = await fetch(base + "/keys", { method: "POST", headers, body: "{}" });
+          const keysResponse = await fetch(base + "/keys", { method: "POST", headers, body: "{}", signal: AbortSignal.timeout(20000) });
           const keysPayload = await keysResponse.json().catch(() => ({}));
           console.log("OBSERVABILITY_KEYS", JSON.stringify({ status: keysResponse.status, success: keysPayload.success, errors: keysPayload.errors, keys: (keysPayload.result || []).map(x => ({ key: x.key, type: x.type })) }));
           const now = Date.now();
           const queryResponse = await fetch(base + "/query", {
             method: "POST",
             headers,
+            signal: AbortSignal.timeout(20000),
             body: JSON.stringify({
               queryId: "zerynx-1101-" + now,
               timeframe: { from: now - 10 * 60 * 1000, to: now },
@@ -607,6 +608,7 @@ jobs:
           const errorResponse = await fetch(base + "/query", {
             method: "POST",
             headers,
+            signal: AbortSignal.timeout(20000),
             body: JSON.stringify({
               queryId: "zerynx-1101-errors-" + now,
               timeframe: { from: now - 10 * 60 * 1000, to: now },
