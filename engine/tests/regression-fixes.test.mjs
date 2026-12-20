@@ -50,3 +50,27 @@ test("bootstrap workflow targets the selected account and never deletes producti
   assert.doesNotMatch(workflow, /Delete stale v8 Worker before clean recreation/);
   assert.match(workflow, /wrangler deploy --config wrangler\.toml/);
 });
+
+
+test("JSON request parsing enforces the byte limit while streaming chunked bodies", async () => {
+  const { readJson } = await import("../src/app.ts");
+  const valid = new Request("https://zerynx.test/api", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ ok: true }),
+  });
+  assert.deepEqual(await readJson(valid, { MAX_REQUEST_BODY_BYTES: "2048" }), { ok: true });
+
+  const oversized = new Request("https://zerynx.test/api", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ payload: "x".repeat(4096) }),
+  });
+  assert.equal(await readJson(oversized, { MAX_REQUEST_BODY_BYTES: "2048" }), null);
+});
+
+test("admin dashboard has a mounted same-origin route in the production handler", async () => {
+  const app = await read("../src/app.ts");
+  assert.match(app, /path === "\/admin" && request\.method === "GET"/);
+  assert.match(app, /await import\("\.\/admin-dashboard"\)/);
+});
