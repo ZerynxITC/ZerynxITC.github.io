@@ -33,7 +33,6 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 35
     env:
-      CF_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
       CF_ACCOUNT_ID_INPUT: ${{ github.event.inputs.account_id || vars.CF_ACCOUNT_ID || '' }}
       CF_ALLOW_RESOURCE_CREATE: ${{ github.event_name == 'workflow_dispatch' && github.event.inputs.bootstrap_resources == 'true' }}
       CF_WORKERS_SUBDOMAIN_INPUT: ${{ github.event.inputs.workers_subdomain || vars.WORKERS_SUBDOMAIN || '' }}
@@ -59,6 +58,8 @@ jobs:
         run: npm test
 
       - name: Resolve Cloudflare account
+        env:
+          CF_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
         shell: bash
         run: |
           set -euo pipefail
@@ -120,6 +121,8 @@ jobs:
           echo "Cloudflare account ID and workers.dev subdomain resolved: $WORKERS_SUBDOMAIN"
 
       - name: Derive stable internal Worker credentials
+        env:
+          CF_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
         shell: bash
         run: |
           set -euo pipefail
@@ -146,10 +149,14 @@ jobs:
           echo "Credentials remain stable across deployments while the Cloudflare API token remains unchanged."
 
       - name: Verify existing D1 and KV resources (create only during explicit bootstrap)
+        env:
+          CF_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
         working-directory: engine
         run: node scripts/provision-cloudflare.mjs
 
       - name: Apply pending D1 migrations
+        env:
+          CF_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
         working-directory: engine
         run: |
           export CLOUDFLARE_API_TOKEN="$CF_API_TOKEN"
@@ -232,6 +239,8 @@ jobs:
       # Preserve existing Workers during releases; Wrangler updates them in place.
       - name: Deploy Config Engine Worker in place
         if: success()
+        env:
+          CF_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
         id: deploy-main
         working-directory: engine
         shell: bash
