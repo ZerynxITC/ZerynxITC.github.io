@@ -374,7 +374,7 @@ jobs:
             }
             config = config.replace(nameMarker, 'name = "' + worker + '"');
             config = config.replace(urlMarker, 'WORKER_BASE_URL = "https://' + worker + '.');
-            if (!config.includes('main = "src/index.ts"') ||
+            if (!config.includes('main = "src/app.ts"') ||
                 !config.includes('binding = "DB"') ||
                 !config.includes('binding = "RATE_LIMIT"') ||
                 !config.includes('binding = "BOT_STATE"')) {
