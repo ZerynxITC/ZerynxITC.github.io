@@ -990,6 +990,7 @@ export default {
         return json({ ok: true, probe: "edge-rtt", timestamp: Date.now() }, 200, corsHeaders(request, env));
       }
       // Keep the boot probe independent of D1, KV, DNS, and optional transport imports.
+// Internal auth credentials are uploaded atomically with the Worker code by the release workflow.
       if (normalizedPath === "/__boot") return json({ ok: true, boot: "entrypoint", runtime_host: url.hostname, bindings: { DB: Boolean(env.DB), RATE_LIMIT: Boolean(env.RATE_LIMIT), BOT_STATE: Boolean(env.BOT_STATE) } });
       if (normalizedPath.startsWith("/panel/api/") || normalizedPath.startsWith("/panel/sub/") ||
           normalizedPath === "/panel/vless" || normalizedPath.startsWith("/panel/vless/")) {
