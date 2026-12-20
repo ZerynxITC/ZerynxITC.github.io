@@ -1,1 +1,1 @@
-Verify dedicated root readiness fast path and static VLESS export after production root 1101.
+Deploy and verify replacement Worker zerynx-engine-prod-v2; remove old 1101 Worker only after all data-path checks pass.

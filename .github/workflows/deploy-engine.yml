@@ -25,7 +25,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: zerynx-engine-prod-production-v18
+  group: zerynx-engine-prod-v2-production-v18
   cancel-in-progress: true
 
 jobs:
@@ -167,7 +167,7 @@ jobs:
           echo "ZERYNX_PROBE_NAME=$PROBE_NAME" >> "$GITHUB_ENV"
           export CLOUDFLARE_API_TOKEN="$CF_API_TOKEN"
           export CLOUDFLARE_ACCOUNT_ID="$CF_ACCOUNT_ID"
-          sed -e "s/name = \"zerynx-engine-prod\"/name = \"$PROBE_NAME\"/" -e 's#main = "src/app.ts"#main = "src/boot-probe.ts"#' -e '/^\[triggers\]/,+1d' wrangler.toml > wrangler.probe.toml
+          sed -e "s/name = \"zerynx-engine-prod-v2\"/name = \"$PROBE_NAME\"/" -e 's#main = "src/app.ts"#main = "src/boot-probe.ts"#' -e '/^\[triggers\]/,+1d' wrangler.toml > wrangler.probe.toml
           npx wrangler deploy --config wrangler.probe.toml
           route_body=$(curl -sS --fail-with-body -X POST "https://api.cloudflare.com/client/v4/accounts/$CF_ACCOUNT_ID/workers/scripts/$PROBE_NAME/subdomain" -H "Authorization: Bearer $CF_API_TOKEN" -H "Content-Type: application/json" --data '{"enabled":true}')
           printf '%s' "$route_body" | jq -e '.success == true and .result.enabled == true' >/dev/null
@@ -273,7 +273,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          BASE="https://zerynx-engine-prod.$CF_WORKERS_SUBDOMAIN.workers.dev"
+          BASE="https://zerynx-engine-prod-v2.$CF_WORKERS_SUBDOMAIN.workers.dev"
           sleep 120
           body_file=$(mktemp)
           status=$(curl -sS --max-time 12 -o "$body_file" -w '%{http_code}' "$BASE/" || true)
@@ -291,7 +291,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          BASE="https://zerynx-engine-prod.$CF_WORKERS_SUBDOMAIN.workers.dev"
+          BASE="https://zerynx-engine-prod-v2.$CF_WORKERS_SUBDOMAIN.workers.dev"
           body_file=$(mktemp)
           status=$(curl -sS --max-time 12 -o "$body_file" -w '%{http_code}' "$BASE/api/v1/health" || true)
           body=$(cat "$body_file" 2>/dev/null || true)
@@ -326,8 +326,8 @@ jobs:
             import { readFile, writeFile } from "node:fs/promises";
             const worker = process.argv[2];
             let config = await readFile("wrangler.toml", "utf8");
-            const nameMarker = 'name = "zerynx-engine-prod"';
-            const urlMarker = 'WORKER_BASE_URL = "https://zerynx-engine-prod.';
+            const nameMarker = 'name = "zerynx-engine-prod-v2"';
+            const urlMarker = 'WORKER_BASE_URL = "https://zerynx-engine-prod-v2.';
             if (!config.includes(nameMarker) || !config.includes(urlMarker)) {
               throw new Error("Core Wrangler template does not contain expected worker identity markers");
             }
@@ -348,7 +348,7 @@ jobs:
       - name: Set production gateway URLs
         if: success()
         run: |
-          echo "WORKER_BASE_URL=https://zerynx-engine-prod.${CF_WORKERS_SUBDOMAIN}.workers.dev" >> "$GITHUB_ENV"
+          echo "WORKER_BASE_URL=https://zerynx-engine-prod-v2.${CF_WORKERS_SUBDOMAIN}.workers.dev" >> "$GITHUB_ENV"
           echo "EDGE_WORKER_BASE_URLS=https://zerynx-config-edge-2.${CF_WORKERS_SUBDOMAIN}.workers.dev,https://zerynx-config-edge-3.${CF_WORKERS_SUBDOMAIN}.workers.dev,https://zerynx-config-edge-4.${CF_WORKERS_SUBDOMAIN}.workers.dev" >> "$GITHUB_ENV"
 
       - name: Verify all four independent engine replicas (paused during core stabilization)
@@ -358,7 +358,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          ENGINE_URLS="https://zerynx-engine-prod.$CF_WORKERS_SUBDOMAIN.workers.dev,$EDGE_WORKER_BASE_URLS"
+          ENGINE_URLS="https://zerynx-engine-prod-v2.$CF_WORKERS_SUBDOMAIN.workers.dev,$EDGE_WORKER_BASE_URLS"
           IFS=',' read -r -a URLS <<< "$ENGINE_URLS"
           sleep 120 # Allow all newly deployed workers.dev routes to propagate once.
           for base in "${URLS[@]}"; do
@@ -403,17 +403,17 @@ jobs:
           const token = process.env.CLOUDFLARE_API_TOKEN;
           const headers = { authorization: "Bearer " + token, "content-type": "application/json" };
           const api = "https://api.cloudflare.com/client/v4/accounts/" + account;
-          const routeResponse = await fetch(api + "/workers/scripts/zerynx-engine-prod/subdomain", { headers });
+          const routeResponse = await fetch(api + "/workers/scripts/zerynx-engine-prod-v2/subdomain", { headers });
           const route = await routeResponse.json().catch(() => ({}));
           console.log("CORE_WORKERS_DEV_ROUTE", JSON.stringify({ status: routeResponse.status, success: route.success, result: route.result, errors: route.errors }));
-          const deploymentResponse = await fetch(api + "/workers/scripts/zerynx-engine-prod/deployments", { headers });
+          const deploymentResponse = await fetch(api + "/workers/scripts/zerynx-engine-prod-v2/deployments", { headers });
           const deploymentPayload = await deploymentResponse.json().catch(() => ({}));
           const deployments = deploymentPayload.result?.deployments || [];
           const latestId = deployments[0]?.versions?.[0]?.version_id || "";
           console.log("CORE_WORKER_LATEST_DEPLOYMENT", JSON.stringify({ status: deploymentResponse.status, success: deploymentPayload.success, latestId, latestDeployment: deployments[0] }));
           const versionIds = [...new Set([latestId, "307d49b4-87be-462a-8bf1-49c77b50696a"].filter(Boolean))];
           for (const versionId of versionIds) {
-            const response = await fetch(api + "/workers/workers/zerynx-engine-prod/versions/" + versionId, { headers });
+            const response = await fetch(api + "/workers/workers/zerynx-engine-prod-v2/versions/" + versionId, { headers });
             const payload = await response.json().catch(() => ({}));
             const version = payload.result || {};
             const bindings = (version.bindings || []).map(binding => ({
@@ -446,10 +446,10 @@ jobs:
         shell: bash
         run: |
           set +e
-          BASE="https://zerynx-engine-prod.$CF_WORKERS_SUBDOMAIN.workers.dev"
+          BASE="https://zerynx-engine-prod-v2.$CF_WORKERS_SUBDOMAIN.workers.dev"
           LOG_FILE=$(mktemp)
           BODY_FILE=$(mktemp)
-          timeout 25s npx wrangler tail zerynx-engine-prod --format pretty > "$LOG_FILE" 2>&1 &
+          timeout 25s npx wrangler tail zerynx-engine-prod-v2 --format pretty > "$LOG_FILE" 2>&1 &
           TAIL_PID=$!
           sleep 4
           STATUS=$(curl -sS --max-time 10 -o "$BODY_FILE" -w '%{http_code}' "$BASE/" || true)
@@ -488,7 +488,7 @@ jobs:
               view: "events",
               limit: 100,
               parameters: {
-                filters: [{ key: "$workers.scriptName", operation: "eq", type: "string", value: "zerynx-engine-prod" }]
+                filters: [{ key: "$workers.scriptName", operation: "eq", type: "string", value: "zerynx-engine-prod-v2" }]
               }
             })
           });
@@ -507,12 +507,21 @@ jobs:
         run: |
           set -euo pipefail
           for page in config.html subscription.html; do
-            html=$(curl -fsS --max-time 20 "https://zerynxitc.github.io/$page")
-            printf '%s' "$html" | grep -Fq "$WORKER_BASE_URL" || {
-              echo "::error::$page does not reference $WORKER_BASE_URL"
+            found=0
+            for attempt in $(seq 1 20); do
+              html=$(curl -fsS --max-time 20 "https://zerynxitc.github.io/$page" || true)
+              if printf '%s' "$html" | grep -Fq "$WORKER_BASE_URL"; then
+                echo "PASS: $page is live and points to $WORKER_BASE_URL"
+                found=1
+                break
+              fi
+              echo "Waiting for GitHub Pages to publish $page with the replacement Worker URL ($attempt/20)."
+              sleep 15
+            done
+            if [ "$found" -ne 1 ]; then
+              echo "::error::$page did not publish $WORKER_BASE_URL"
               exit 1
-            }
-            echo "PASS: $page is live and points to $WORKER_BASE_URL"
+            fi
           done
 
       - name: Verify real subscription creation and single-profile feed
@@ -576,12 +585,12 @@ jobs:
             WORKER_BASE_URL="$edge_url" node scripts/smoke-trojan.mjs
           done
 
-      - name: Remove failed v8/v9/v10/v11 and legacy v6/v7 after all production data-path checks pass
-        if: ${{ false }} # Keep legacy Workers until post-deploy data-path checks pass.
+      - name: Remove old 1101 core Worker and legacy gateways after all production data-path checks pass
+        if: ${{ success() }} # Delete the old 1101 core Worker only after every new Worker check passes.
         shell: bash
         run: |
           set -euo pipefail
-          for worker in zerynx-config-engine-v8 zerynx-config-engine-v9 zerynx-config-engine-v10 zerynx-config-engine-v11 zerynx-config-engine-v6 zerynx-config-engine-v7; do
+          for worker in zerynx-engine-prod zerynx-config-engine-v8 zerynx-config-engine-v9 zerynx-config-engine-v10 zerynx-config-engine-v11 zerynx-config-engine-v6 zerynx-config-engine-v7; do
             response=$(curl -sS -X DELETE "https://api.cloudflare.com/client/v4/accounts/$CF_ACCOUNT_ID/workers/scripts/$worker" -H "Authorization: Bearer $CF_API_TOKEN")
             printf '%s' "$response" | jq --arg worker "$worker" '{worker: $worker, success, errors}'
             printf '%s' "$response" | jq -e '.success == true or any(.errors[]?; .code == 10007)' >/dev/null
