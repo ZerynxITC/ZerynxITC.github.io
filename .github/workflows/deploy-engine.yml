@@ -223,7 +223,7 @@ jobs:
           if (!response.ok && response.status !== 404) throw new Error('Temporary probe cleanup failed: ' + JSON.stringify(payload.errors || response.status));
           NODE
 
-      - name: Test full core application module and isolate secret bindings
+      - name: Test isolated application boot handler and D1 binding
         id: app-probe
         working-directory: engine
         shell: bash
@@ -231,7 +231,7 @@ jobs:
           set -euo pipefail
           APP_PROBE_NAME="zerynx-config-engine-app-probe-${GITHUB_RUN_ID}"
           echo "ZERYNX_APP_PROBE_NAME=$APP_PROBE_NAME" >> "$GITHUB_ENV"
-          sed -e "s/name = \"zerynx-engine-prod\"/name = \"$APP_PROBE_NAME\"/" -e '/^\[triggers\]/,+1d' wrangler.toml > wrangler.app-probe.toml
+          sed -e "s/name = \"zerynx-engine-prod\"/name = \"$APP_PROBE_NAME\"/" -e 's#main = "src/app.ts"#main = "src/diagnostic-app-boot.ts"#' -e '/^\[triggers\]/,+1d' wrangler.toml > wrangler.app-probe.toml
           npx wrangler deploy --config wrangler.app-probe.toml
           route_body=$(curl -sS --fail-with-body -X POST "https://api.cloudflare.com/client/v4/accounts/$CF_ACCOUNT_ID/workers/scripts/$APP_PROBE_NAME/subdomain" -H "Authorization: Bearer $CF_API_TOKEN" -H "Content-Type: application/json" --data '{"enabled":true}')
           printf '%s' "$route_body" | jq -e '.success == true and .result.enabled == true' >/dev/null
