@@ -17,11 +17,13 @@ async function subscriptionIsActive(db: D1Database, subscriptionId: string, cach
   if (cached && cached.expiresAt > now) return cached.active;
   if (cached?.pending) return cached.pending;
   const pending = db.prepare(
-    "SELECT status, expires_at, quota_bytes, used_bytes FROM subscriptions WHERE id = ? LIMIT 1"
+    "SELECT status, expires_at FROM subscriptions WHERE id = ? LIMIT 1"
   ).bind(subscriptionId).first<Record<string, unknown>>().then((row) => {
+    // Quota bytes are reserved atomically before transfer. A fully reserved
+    // quota must not revoke bytes already granted to this active session.
+    // Quota exhaustion is enforced by reserveQuota(), not this access check.
     const active = Boolean(row && row.status === "active" &&
-      Date.parse(String(row.expires_at)) > Date.now() &&
-      (row.quota_bytes === null || Number(row.used_bytes || 0) < Number(row.quota_bytes)));
+      Date.parse(String(row.expires_at)) > Date.now());
     accessCache.set(subscriptionId, { expiresAt: Date.now() + cacheMs, active });
     if (accessCache.size > 4096) {
       const oldest = accessCache.keys().next().value;
