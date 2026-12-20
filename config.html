@@ -77,7 +77,7 @@
 <script>
 (function(){
 "use strict";
-const API="https://zerynx-config-engine.victor-www.workers.dev", $=id=>document.getElementById(id);
+const API="https://zerynx-config-engine-live.victor-www.workers.dev", $=id=>document.getElementById(id);
 const countryInfo={DE:{name:"مسیر اختصاصی ۰۱",flag:"🇩🇪"},GB:{name:"مسیر چنددرگاهی ۰۲",flag:"🇬🇧"},US:{name:"مسیر چنددرگاهی ۰۳",flag:"🇺🇸"},TR:{name:"مسیر چنددرگاهی ۰۴",flag:"🇹🇷"}};
 const fallback=[{server_code:"DE",name:"مسیر اختصاصی ۰۱",route_id:"route-de",route_path_prefix:"de",quota_gb:100,validity_days:7,protocol:"VLESS + Trojan",profile_count:16,availability:"unconfigured",issuance_enabled:false},{server_code:"GB",name:"مسیر چنددرگاهی ۰۲",route_id:"route-gb",route_path_prefix:"gb",quota_gb:50,validity_days:7,protocol:"VLESS + Trojan",profile_count:16,availability:"unconfigured",issuance_enabled:false},{server_code:"US",name:"مسیر چنددرگاهی ۰۳",route_id:"route-us",route_path_prefix:"us",quota_gb:30,validity_days:7,protocol:"VLESS + Trojan",profile_count:16,availability:"unconfigured",issuance_enabled:false},{server_code:"TR",name:"مسیر چنددرگاهی ۰۴",route_id:"route-tr",route_path_prefix:"tr",quota_gb:15,validity_days:7,protocol:"VLESS + Trojan",profile_count:16,availability:"unconfigured",issuance_enabled:false}];
 let plans=fallback,apiOnline=false,isLoading=true,isRadarRefreshing=false,radarPollTimer=null,radarBusy=false,vipType="",vipCheckedCode="",pingMs=null,pingJitterMs=null,pingMinMs=null,radarCheckedAt=null;
