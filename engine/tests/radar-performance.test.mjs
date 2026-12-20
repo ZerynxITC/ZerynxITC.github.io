@@ -58,6 +58,16 @@ test("local shared-edge checks never publish synthetic zero-millisecond latency"
 });
 
 
+test("temporary diagnostic Workers are actually deployed to workers.dev", async () => {
+  const workflow = await readFile(new URL("../../.github/workflows/deploy-engine.yml", import.meta.url), "utf8");
+  const isolation = await readFile(new URL("../../.github/workflows/worker-1101-isolation.yml", import.meta.url), "utf8");
+  assert.doesNotMatch(workflow, /workers_dev = false/);
+  assert.doesNotMatch(workflow, /scripts\/\$APP_PROBE_NAME\/subdomain/);
+  assert.match(workflow, /npx wrangler deploy --config wrangler\.app-probe\.toml/);
+  assert.doesNotMatch(isolation, /workers_dev = false/);
+  assert.doesNotMatch(isolation, /scripts\/\$name\/subdomain/);
+});
+
 test("root readiness is the only public boot check and reports its bindings", async () => {
   const workflow = await readFile(new URL("../../.github/workflows/deploy-engine.yml", import.meta.url), "utf8");
   const watchdog = await readFile(new URL("../../.github/workflows/worker-1101-watchdog.yml", import.meta.url), "utf8");
