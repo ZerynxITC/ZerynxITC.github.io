@@ -32,6 +32,13 @@ body{min-height:100vh;background:radial-gradient(ellipse at 12% 18%,#5a66d51c,tr
 @media(max-width:390px){.hero{display:block}.hero .pill{margin-bottom:5px}.grid{gap:7px}.item small{font-size:.68rem}.item b{font-size:.86rem}.actions{grid-template-columns:1fr}}
 @media(prefers-reduced-motion:no-preference){body:after{content:"";position:fixed;inset:-30%;z-index:-1;pointer-events:none;background:conic-gradient(from 180deg at 50% 50%,transparent,#6de0ed08,transparent,#9b78ff09,transparent);filter:blur(70px);animation:subAurora 24s linear infinite}@keyframes subAurora{to{transform:rotate(360deg)}}.panel{animation:subEnter .38s cubic-bezier(.2,.8,.2,1) both}.item{transition:transform .22s,border-color .22s,background .22s}.item:hover{transform:translateY(-3px);border-color:#68deec99;background:#68deec0b}}
 
+
+/* Responsive hero: keep the status paragraph full-width instead of squeezing it into a narrow flex column. */
+.hero{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;justify-content:initial;column-gap:18px;row-gap:5px;text-align:right}
+.hero>.pill{justify-self:start;max-width:100%;white-space:normal}
+.hero>h1{min-width:0;margin:6px 0;overflow-wrap:anywhere}
+.hero>p{grid-column:1/-1;width:100%;min-width:0;margin:0;line-height:1.8}
+@media(max-width:560px){.hero{grid-template-columns:minmax(0,1fr);gap:7px}.hero>.pill{justify-self:start}.hero>h1{font-size:clamp(1.45rem,7vw,2rem)}.hero>p{grid-column:1}}
 </style></head><body>
 <header class="top"><div class="wrap nav"><a class="brand" href="/"><span class="logo">Z</span>ZERYNX</a><a href="/config.html" class="muted">مرکز تولید کانفیگ ←</a></div></header>
 <main class="wrap"><section class="hero"><span class="pill"><i class="bi bi-shield-check"></i> MULTI LOCATION · PRIVATE SUBSCRIPTION</span><h1>اشتراک اختصاصی<br><span class="grad">ZERYNX</span></h1><p class="muted">وضعیت و مصرف از دیتابیس مشترک چهار موتور Multi Location خوانده می‌شود.</p></section>
@@ -64,6 +71,6 @@ async function load(){if(!token){$("empty").hidden=false;return;}$("empty").hidd
  $("feed").textContent=API+"/api/v1/subscriptions/"+encodeURIComponent(token);$("profiles").innerHTML="";profiles.forEach(p=>{const e=document.createElement("div");e.className="profile";e.textContent=p.name||p.protocol||"ZERYNX profile";$("profiles").appendChild(e);});
  $("content").hidden=false;$("error").classList.remove("show");
  }catch(e){const message=e instanceof TypeError?"ارتباط با موتور برقرار نشد؛ احتمالاً Worker در دسترس نیست یا درخواست مرورگر توسط CORS متوقف شده است.":(e.message||"خطا در دریافت اطلاعات اشتراک.");fail(message);}}
-$("copy").addEventListener("click",async()=>{try{await navigator.clipboard.writeText($("feed").textContent);$("copy").textContent="لینک کپی شد";}catch{$("copy").textContent="لینک را دستی کپی کن";}});$("refresh").addEventListener("click",load);load();
+$("copy").addEventListener("click",async()=>{try{await navigator.clipboard.writeText($("feed").textContent);$("copy").textContent="لینک کپی شد";}catch{$("copy").textContent="لینک را دستی کپی کن";}});$("refresh").addEventListener("click",load);load();setInterval(()=>{if(!document.hidden&&token)load();},15000);
 })();
 </script></body></html>
