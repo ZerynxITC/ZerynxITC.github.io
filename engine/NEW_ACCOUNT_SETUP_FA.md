@@ -17,7 +17,7 @@
 
 در Cloudflare، یک Custom API Token بسازید و فقط دسترسی‌های لازم را بدهید:
 
-- Account — Workers Scripts: Edit
+- Account — Workers Scripts: Admin (needed because this bootstrap creates four new Workers; Editor/Edit alone cannot create a Worker)
 - Account — D1: Edit
 - Account — Workers KV Storage: Edit
 - در صورت تمایل به خواندن خودکار زیردامنه از API، Workers Scripts: Read نیز لازم است.
@@ -33,15 +33,15 @@
 | نام | کاربرد |
 |---|---|
 | `CLOUDFLARE_API_TOKEN` | توکن محدودشدهٔ Cloudflare |
-| `CF_ACCOUNT_ID` | Account ID حساب مقصد؛ اختیاری اگر Workflow بتواند آن را تشخیص دهد |
 | `WORKER_ADMIN_API_TOKEN` | توکن محرمانهٔ مدیریت API |
 | `WORKER_USAGE_INGEST_TOKEN` | توکن محرمانهٔ ثبت مصرف |
 
-این Repository Variable را هم بسازید:
+این Repository Variableها را بسازید:
 
 | نام | مقدار |
 |---|---|
-| `WORKERS_SUBDOMAIN` | زیردامنهٔ فعال حساب، بدون `.workers.dev` |
+| `CF_ACCOUNT_ID` | شناسهٔ ۳۲ کاراکتری حساب مقصد |
+| `WORKERS_SUBDOMAIN` | زیردامنهٔ فعال حساب، بدون `.workers.dev`؛ در حساب تازه ابتدا از Dashboard آن را فعال کنید |
 
 دو توکن برنامه را با مقادیر تصادفی و طولانی بسازید؛ آن‌ها را در پیام، کد، فایل عمومی یا متغیر معمولی GitHub قرار ندهید.
 
@@ -49,8 +49,8 @@
 
 1. وارد تب **Actions** مخزن شوید.
 2. Workflow با نام **ZERYNX Config Engine — Provision & Deploy** را باز کنید.
-3. گزینهٔ **Run workflow** را بزنید.
-4. برای حساب تازه، `bootstrap_resources` را فعال کنید تا فقط منابع مفقود D1 و KV ساخته شوند.
+3. گزینهٔ **Run workflow** را بزنید و شاخهٔ `main` را انتخاب کنید.
+4. برای حساب تازه، `bootstrap_resources` را فعال کنید تا منابع مفقود D1 و KV ساخته شوند و چهار Worker ایجاد شوند.
 5. اگر زیردامنه از API خوانده نمی‌شود، مقدار `workers_subdomain` را وارد کنید.
 6. اجرا را آغاز کنید و تا پایان بررسی‌های خودکار صبر کنید.
 

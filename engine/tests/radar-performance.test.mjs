@@ -103,7 +103,7 @@ test("deployment bootstraps four gateway hosts only when explicitly selected", a
   assert.match(workflow, /EDGE_WORKER_BASE_URLS=.*zerynx-config-edge-4/);
   assert.ok(provision.includes('"zerynx-config-engine-v8"'), "radar host list must target the v7 core");
   assert.ok(!provision.includes('"zerynx-config-engine-v6"'), "radar host list must not retain the legacy v6 core");
-  const deployMainIndex = workflow.indexOf("Recreate Config Engine Worker from a clean script");
+  const deployMainIndex = workflow.indexOf("Deploy Config Engine Worker in place");
   const deployEdgesIndex = workflow.indexOf("Deploy three additional Cloudflare route gateways");
   const cleanupLegacyIndex = workflow.indexOf("Remove legacy v6 and v7 after all production data-path checks pass");
   assert.ok(deployMainIndex >= 0 && deployEdgesIndex > deployMainIndex && cleanupLegacyIndex > deployEdgesIndex,
