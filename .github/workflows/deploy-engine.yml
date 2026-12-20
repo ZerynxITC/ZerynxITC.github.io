@@ -643,8 +643,7 @@ jobs:
               limit: 100,
               parameters: {
                 filters: [
-                  { key: "$metadata.service", operation: "eq", type: "string", value: "zerynx-engine-prod" },
-                  { key: "$workers.outcome", operation: "in", type: "string", value: "exception,exceededCpu,exceededMemory" }
+                  { key: "$metadata.service", operation: "eq", type: "string", value: process.env.ZERYNX_APP_PROBE_NAME || "zerynx-engine-prod" }
                 ]
               }
             })
