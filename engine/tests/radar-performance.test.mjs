@@ -72,16 +72,18 @@ test("root readiness is a simple status check; D1 health is checked separately",
   const watchdog = await readFile(new URL("../../.github/workflows/worker-1101-watchdog.yml", import.meta.url), "utf8");
   assert.match(source, /path === "\/" && request\.method === "GET"/);
   assert.match(source, /return json\(\{ ok: true, status: "ready" \}\)/);
-  assert.doesNotMatch(source, /__boot/);
-  assert.doesNotMatch(workflow, /__boot/);
+  const guarded = await readFile(new URL("../src/guarded-entry.ts", import.meta.url), "utf8");
+  assert.match(guarded, /url\\.pathname === "\/__boot"/);
+  assert.match(guarded, /app_module_loaded: true/);
+  assert.match(workflow, /__boot/);
   assert.doesNotMatch(watchdog, /__boot/);
 });
 
-test("production Worker uses the original app entrypoint and verifies it after deployment", async () => {
+test("production Worker uses guarded lazy boot and verifies the app after deployment", async () => {
   const template = await readFile(new URL("../wrangler.template.toml", import.meta.url), "utf8");
   const workflow = await readFile(new URL("../../.github/workflows/deploy-engine.yml", import.meta.url), "utf8");
   const app = await readFile(new URL("../src/app.ts", import.meta.url), "utf8");
-  assert.ok(template.split(/\r?\n/).includes('main = "src/app.ts"'));
+  assert.ok(template.split(/\r?\n/).includes('main = "src/guarded-entry.ts"'));
   assert.match(workflow, /Deploy Config Engine Worker in place[\s\S]*?Verify core Worker after atomic code and secret deployment/);
   assert.match(workflow, /Verify core Worker health after atomic deployment[\s\S]*?api\/v1\/health/);
   assert.match(app, /export default \{/);
