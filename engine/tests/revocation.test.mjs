@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 
 const root = new URL("../", import.meta.url);
 const worker = readFileSync(new URL("../src/app.ts", import.meta.url), "utf8");
-const relay = readFileSync(new URL("../src/vless.ts", import.meta.url), "utf8");
+const relay = readFileSync(new URL("../src/vless-handler.ts", import.meta.url), "utf8");
 const capacityMigration = readFileSync(new URL("../migrations/0009_germany_capacity_full.sql", import.meta.url), "utf8");
 
 test("DELETE ALL removes credentials and profiles and revokes every subscription owned by the request IP", () => {

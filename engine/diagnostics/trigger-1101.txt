@@ -1,1 +1,1 @@
-Retest lightweight VLESS wrapper and deferred WebSocket handler after isolating its module load.
+Retest deferred VLESS handler and app health after updating source-level regression tests.

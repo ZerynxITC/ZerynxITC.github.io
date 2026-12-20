@@ -25,7 +25,7 @@ test("subscription page keeps the hero description full-width and refreshes live
 });
 
 test("active-session accounting is connected to protocol handshakes and heartbeat cleanup", async () => {
-  const tunnel = await read("src/vless.ts");
+  const tunnel = await read("src/vless-handler.ts");
   const app = await read("src/app.ts");
   assert.match(tunnel, /INSERT INTO active_sessions/);
   assert.match(tunnel, /UPDATE active_sessions SET last_seen_at/);

@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
-const source = readFileSync(new URL("../src/vless.ts", import.meta.url), "utf8");
+const source = readFileSync(new URL("../src/vless-handler.ts", import.meta.url), "utf8");
 const optimizer = readFileSync(new URL("../src/tcp-optimizer.ts", import.meta.url), "utf8");
 
 test("VLESS relay has bounded handshake timeout", () => {
