@@ -150,7 +150,18 @@ test("backup gateways deploy the full engine with shared D1/KV and their own wor
   assert.match(deploy, /binding = "DB"/);
   assert.match(deploy, /binding = "RATE_LIMIT"/);
   assert.match(deploy, /binding = "BOT_STATE"/);
-  assert.match(deploy, /--secrets-file \.secrets\.json/);
+  assert.match(deploy, /wrangler secret put INTERNAL_TOKENS_JSON/);
+  assert.doesNotMatch(deploy, /--secrets-file/);
   assert.doesNotMatch(deploy, /src\/edge-gateway\.ts|binding = "CORE"/);
   assert.match(workflow, /Verify all four independent engine replicas/);
+});
+
+test("core Worker binds its internal secret through the verified secret-put path", async () => {
+  const workflow = await readFile(new URL("../../.github/workflows/deploy-engine.yml", import.meta.url), "utf8");
+  const start = workflow.indexOf("Deploy Config Engine Worker in place");
+  const end = workflow.indexOf("Enable the core workers.dev route immediately after deployment", start);
+  const deploy = workflow.slice(start, end);
+  assert.match(deploy, /wrangler deploy --config wrangler\.toml/);
+  assert.match(deploy, /wrangler secret put INTERNAL_TOKENS_JSON/);
+  assert.doesNotMatch(deploy, /--secrets-file/);
 });
