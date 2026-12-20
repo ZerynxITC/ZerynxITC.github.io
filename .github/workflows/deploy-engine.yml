@@ -450,6 +450,14 @@ jobs:
           export CLOUDFLARE_API_TOKEN="$CF_API_TOKEN"
           export CLOUDFLARE_ACCOUNT_ID="$CF_ACCOUNT_ID"
           test -n "$WORKER_INTERNAL_TOKENS_JSON"
+          SECRET_FILE=$(mktemp)
+          trap 'rm -f "$SECRET_FILE"' EXIT
+          node --input-type=module - "$SECRET_FILE" <<'NODE'
+          import { writeFile } from "node:fs/promises";
+          const secret = process.env.WORKER_INTERNAL_TOKENS_JSON || "";
+          JSON.parse(secret);
+          await writeFile(process.argv[2], JSON.stringify({ INTERNAL_TOKENS_JSON: secret }), { mode: 0o600 });
+          NODE
           for worker in zerynx-config-edge-2 zerynx-config-edge-3 zerynx-config-edge-4; do
             echo "Deploying independent ZERYNX engine replica: $worker"
             node --input-type=module - "$worker" <<'NODE'
@@ -472,8 +480,7 @@ jobs:
             await writeFile("wrangler." + worker + ".toml", config, { mode: 0o600 });
             console.log("Generated full engine config for", worker);
           NODE
-            npx wrangler deploy --config "wrangler.$worker.toml"
-            printf '%s' "$WORKER_INTERNAL_TOKENS_JSON" | npx wrangler secret put INTERNAL_TOKENS_JSON --config "wrangler.$worker.toml"
+            npx wrangler deploy --config "wrangler.$worker.toml" --secrets-file "$SECRET_FILE"
           done
 
       - name: Enable workers.dev routes for the four production gateways
