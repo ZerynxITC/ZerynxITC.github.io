@@ -1,4 +1,3 @@
-// @ts-ignore -- vendored JavaScript Worker source is bundled with Wrangler.
 import { TRANSPORT_PROFILES } from "./transport-profiles";
 import { buildTransportConfigs, buildTrojanConfigs } from "./config-generator";
 import { selectProfileEndpoint } from "./endpoint-selector";
@@ -7,6 +6,8 @@ import { sha224Hex } from "./sha224";
 import { probeCriticalServices } from "./connectivity-diagnostics";
 import { handleVlessWebSocket } from "./vless";
 import { connect } from "cloudflare:sockets";
+
+// @ts-ignore -- Cloudflare runtime binding types are supplied by Wrangler.
 interface Env {
   DB?: D1Database;
   APP_ENV?: string;
