@@ -986,7 +986,7 @@ export default {
     try {
       const url = new URL(request.url);
       const normalizedPath = url.pathname.replace(/\/+$/, "") || "/";
-        if (normalizedPath === "/__ping" && request.method === "GET") {
+        if (normalizedPath === "/api/v1/ping" && request.method === "GET") {
         return json({ ok: true, probe: "edge-rtt", timestamp: Date.now() }, 200, corsHeaders(request, env));
       }
       // Internal auth credentials are uploaded atomically with the Worker code by the release workflow.

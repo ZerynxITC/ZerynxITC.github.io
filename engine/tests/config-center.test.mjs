@@ -20,7 +20,7 @@ test("VIP digest mapping distinguishes unlimited and expiry-only codes", () => {
 
 test("fast edge ping is independent of D1 health and has explicit CORS", async () => {
   const source = await readFile(new URL("../src/app.ts", import.meta.url), "utf8");
-  assert.match(source, /normalizedPath === "\/__ping"/);
+  assert.match(source, /normalizedPath === "\/api\/v1\/ping"/);
   assert.match(source, /probe: "edge-rtt"/);
   assert.match(source, /RADAR_CACHE_MS = 30_000/);
   assert.match(source, /local-edge-fast-path/);
@@ -28,7 +28,7 @@ test("fast edge ping is independent of D1 health and has explicit CORS", async (
 
 test("config page displays live cards and per-server account progress", async () => {
   const html = await readFile(new URL("../../config.html", import.meta.url), "utf8");
-  for (const text of ["مسیر اختصاصی ۰۱", "مسیر چنددرگاهی ۰۲", "مسیر چنددرگاهی ۰۳", "مسیر چنددرگاهی ۰۴", "🇩🇪", "🇬🇧", "🇺🇸", "🇹🇷", "LIVE", "account-track", "radarStatus", "__ping", "deleteAllBtn", "/api/v1/vip/delete-all"]) {
+  for (const text of ["مسیر اختصاصی ۰۱", "مسیر چنددرگاهی ۰۲", "مسیر چنددرگاهی ۰۳", "مسیر چنددرگاهی ۰۴", "🇩🇪", "🇬🇧", "🇺🇸", "🇹🇷", "LIVE", "account-track", "radarStatus", "/api/v1/ping", "deleteAllBtn", "/api/v1/vip/delete-all"]) {
     assert.ok(html.includes(text), "missing Config Center UI feature: " + text);
   }
   assert.match(html, /capacity\.toLocaleString/);

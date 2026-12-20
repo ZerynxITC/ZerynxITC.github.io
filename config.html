@@ -131,7 +131,7 @@ async function loadCapacityFresh(){
 async function measureEdgePing(){
  const samples=await Promise.all([0,1,2].map(async sample=>{
   const started=performance.now();
-  const response=await fetch(API+"/__ping?sample="+sample+"&ts="+Date.now(),{cache:"no-store",signal:AbortSignal.timeout(2500)});
+  const response=await fetch(API+"/api/v1/ping?sample="+sample+"&ts="+Date.now(),{cache:"no-store",signal:AbortSignal.timeout(2500)});
   if(!response.ok)throw new Error("PING_UNAVAILABLE");
   await response.json();
   return Math.round(performance.now()-started);
