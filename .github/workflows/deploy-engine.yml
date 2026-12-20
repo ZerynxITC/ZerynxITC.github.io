@@ -619,6 +619,7 @@ jobs:
           head -c 500 /tmp/zerynx-probe-body.txt 2>/dev/null || true
           echo
           echo "=== Query Cloudflare Workers Observability for uncaught exception details ==="
+          sleep 25 # Allow Workers Logs ingestion before querying telemetry.
           node --input-type=module <<'NODE'
           const base = "https://api.cloudflare.com/client/v4/accounts/" + process.env.CLOUDFLARE_ACCOUNT_ID + "/workers/observability/telemetry";
           const headers = { authorization: "Bearer " + process.env.CLOUDFLARE_API_TOKEN, "content-type": "application/json" };
