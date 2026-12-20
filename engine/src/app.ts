@@ -987,10 +987,7 @@ export default {
       const normalizedPath = url.pathname.replace(/\/+$/, "") || "/";
         // Keep the public root readiness check independent from the full route dispatcher.
       if (normalizedPath === "/" && request.method === "GET") {
-        return new Response('{"ok":true,"status":"ready"}', {
-          status: 200,
-          headers: JSON_HEADERS
-        });
+        return json({ ok: true, status: "ready" });
       }
       if (normalizedPath === "/api/v1/ping" && request.method === "GET") {
         return json({ ok: true, probe: "edge-rtt", timestamp: Date.now() }, 200, corsHeaders(request, env));
