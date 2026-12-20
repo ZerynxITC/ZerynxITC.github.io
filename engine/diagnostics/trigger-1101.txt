@@ -4,3 +4,5 @@ Run isolated runtime module diagnostics; production Worker untouched. 2026-12-20
 probe-entrypoint-fix-2026-12-21
 
 probe-app-import-and-module-graph-2026-12-21
+
+probe-static-app-dependencies-2026-12-21
