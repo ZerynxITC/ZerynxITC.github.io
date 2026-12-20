@@ -15,7 +15,6 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
-      CF_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
       CF_ACCOUNT_ID_INPUT: ${{ vars.CF_ACCOUNT_ID || '' }}
       CF_WORKERS_SUBDOMAIN_INPUT: ${{ vars.WORKERS_SUBDOMAIN || '' }}
     steps:
@@ -28,6 +27,8 @@ jobs:
         run: npm install --no-audit --no-fund
 
       - name: Resolve account without creating resources
+        env:
+          CF_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
         shell: bash
         run: |
           set -euo pipefail
@@ -39,7 +40,14 @@ jobs:
           fi
           if [ -z "$ACCOUNT_ID" ]; then
             ACCOUNTS=$(curl -sS -H "Authorization: Bearer $CF_API_TOKEN" "https://api.cloudflare.com/client/v4/accounts?per_page=50")
-            ACCOUNT_ID=$(printf '%s' "$ACCOUNTS" | jq -r 'if .success == true then .result[0].id // empty else empty end')
+            ACCOUNT_IDS=$(printf '%s' "$ACCOUNTS" | jq -r 'if .success == true then [.result[].id // empty] | unique | .[] else empty end')
+            ACCOUNT_COUNT=$(printf '%s\n' "$ACCOUNT_IDS" | sed '/^$/d' | wc -l | tr -d ' ')
+            if [ "$ACCOUNT_COUNT" = "1" ]; then
+              ACCOUNT_ID="$ACCOUNT_IDS"
+            elif [ "$ACCOUNT_COUNT" -gt 1 ]; then
+              echo "::error::Token can access multiple Cloudflare accounts; set repository variable CF_ACCOUNT_ID explicitly."
+              exit 1
+            fi
           fi
           [[ "$ACCOUNT_ID" =~ ^[a-fA-F0-9]{32}$ ]] || { echo "::error::Could not safely resolve one Cloudflare account"; exit 1; }
           SUBDOMAIN="$CF_WORKERS_SUBDOMAIN_INPUT"
@@ -55,6 +63,7 @@ jobs:
       - name: Reuse existing D1/KV IDs only
         working-directory: engine
         env:
+          CF_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CF_ALLOW_RESOURCE_CREATE: "false"
         run: |
           set -euo pipefail
@@ -64,6 +73,8 @@ jobs:
           ! grep -Eq '__[A-Z0-9_]+__' wrangler.toml
 
       - name: Deploy isolated probes with one request each
+        env:
+          CF_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
         working-directory: engine
         shell: bash
         run: |

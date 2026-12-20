@@ -27,3 +27,11 @@ test("VLESS WebSocket frames are bounded before processing", () => {
   assert.match(source, /VLESS_FRAME_TOO_LARGE/);
   assert.match(source, /bytes\.byteLength > maxFrameBytes/);
 });
+
+test("reserved quota does not revoke a still-active subscription session", () => {
+  const activeCheck = source.match(/const active = Boolean\([\s\S]*?\);/);
+  assert.ok(activeCheck, "subscription access check should be present");
+  assert.match(activeCheck[0], /row\.status === "active"/);
+  assert.match(activeCheck[0], /row\.expires_at/);
+  assert.doesNotMatch(activeCheck[0], /quota_bytes|used_bytes/);
+});

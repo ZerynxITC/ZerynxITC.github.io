@@ -17,6 +17,7 @@ interface Env {
 
 const JSON_HEADERS = { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" };
 const MAX_BODY_BYTES = 16_384;
+const PUBLIC_CONFIG_RATE_WINDOW_SECONDS = 600;
 const SERVER_PLANS = [
   { server_code: "DE", name: "مسیر اختصاصی ۰۱", quota_gb: 100, capacity: 5, route_id: "route-01", route_path_prefix: "de", protocol: "VLESS + Trojan", transport: "WebSocket + TLS", profile_count: 16, validity_days: 7 },
   { server_code: "GB", name: "مسیر چنددرگاهی ۰۲", quota_gb: 50, capacity: 5, route_id: "route-02", route_path_prefix: "gb", protocol: "VLESS + Trojan", transport: "WebSocket + TLS", profile_count: 16, validity_days: 7 },
@@ -89,14 +90,42 @@ async function sha256(value: string): Promise<string> {
   return [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
 }
 
-async function readJson(request: Request, env: Env): Promise<Record<string, unknown> | null> {
+export async function readJson(request: Request, env: Env): Promise<Record<string, unknown> | null> {
   const configuredLimit = Number(env.MAX_REQUEST_BODY_BYTES || MAX_BODY_BYTES);
   const maxBytes = Math.max(1024, Math.min(65_536, Number.isFinite(configuredLimit) ? configuredLimit : MAX_BODY_BYTES));
-  const length = Number(request.headers.get("Content-Length") || 0);
-  if (length > maxBytes) return null;
-  const text = await request.text();
-  if (new TextEncoder().encode(text).byteLength > maxBytes) return null;
+  const contentLength = request.headers.get("Content-Length");
+  if (contentLength !== null) {
+    const length = Number(contentLength);
+    if (!Number.isSafeInteger(length) || length < 0 || length > maxBytes) return null;
+  }
+  if (!request.body) return null;
+  const reader = request.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
   try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > maxBytes) {
+        try { await reader.cancel("REQUEST_BODY_TOO_LARGE"); } catch {}
+        return null;
+      }
+      chunks.push(value);
+    }
+  } catch {
+    return null;
+  } finally {
+    try { reader.releaseLock(); } catch {}
+  }
+  const bytes = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  try {
+    const text = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
     const value: unknown = JSON.parse(text);
     return value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : null;
   } catch {
@@ -609,6 +638,15 @@ async function createSubscription(request: Request, env: Env, publicRequest = fa
   const expiresAt=unlimitedExpiry?"9999-12-31T23:59:59.000Z":new Date(Date.now()+7*86400000).toISOString();
   const ownerIp=request.headers.get("CF-Connecting-IP")||"";if(!ownerIp)return json({ok:false,error:"CLIENT_IP_UNAVAILABLE"},503);const ownerIpHash=await sha256("zerynx-owner-ip:"+ownerIp);
   const id=crypto.randomUUID(),userId=crypto.randomUUID();
+  const token=crypto.randomUUID().replaceAll("-","")+crypto.randomUUID().replaceAll("-","");
+  const clientUuid=crypto.randomUUID(),tokenHash=await sha256(token),uuidHash=await sha256(clientUuid.toLowerCase());
+  const hosts=await getEdgeWorkerHosts(request,env,serverCode),tag=({DE:"Route 01",GB:"Route 02",US:"Route 03",TR:"Route 04"} as const)[serverCode as "DE"|"GB"|"US"|"TR"];
+  const baseConfigs=await generateEdgeTransportProfiles(clientUuid,hosts,serverCode.toLowerCase());
+  const { sha224Hex } = await import("./sha224");
+  const trojanHash=sha224Hex(clientUuid);
+  const generatedConfigs = baseConfigs;
+  const configUris=generatedConfigs.map((item)=>item.uri);
+
   if(publicRequest){
     try{
       const lockUntil=new Date(Date.now()+7*86400000).toISOString();
@@ -632,14 +670,6 @@ async function createSubscription(request: Request, env: Env, publicRequest = fa
       }
     }catch{return json({ok:false,error:"IP_ISSUANCE_LOCK_FAILED"},503);}
   }
-  const token=crypto.randomUUID().replaceAll("-","")+crypto.randomUUID().replaceAll("-","");
-  const clientUuid=crypto.randomUUID(),tokenHash=await sha256(token),uuidHash=await sha256(clientUuid.toLowerCase());
-  const hosts=await getEdgeWorkerHosts(request,env,serverCode),tag=({DE:"Route 01",GB:"Route 02",US:"Route 03",TR:"Route 04"} as const)[serverCode as "DE"|"GB"|"US"|"TR"];
-  const baseConfigs=await generateEdgeTransportProfiles(clientUuid,hosts,serverCode.toLowerCase());
-  const { sha224Hex } = await import("./sha224");
-  const trojanHash=sha224Hex(clientUuid);
-  const generatedConfigs = baseConfigs;
-  const configUris=generatedConfigs.map((item)=>item.uri);
   // country_code is a legacy column constrained by the original schema to DE/GB.
   // server_code is the authoritative field for all four current plans.
   const countryCode=serverCode==="DE"?"DE":"GB",planCode=vipUnlimited?"UNLIMITED":selectedQuotaGb+"GB";
@@ -908,7 +938,7 @@ async function deleteAllForIp(request: Request, env: Env): Promise<Response> {
     ];
     await env.DB!.batch(statements);
     if(env.RATE_LIMIT) {
-      const window=Math.floor(Date.now()/(604800*1000));
+      const window=Math.floor(Date.now()/(PUBLIC_CONFIG_RATE_WINDOW_SECONDS*1000));
       await env.RATE_LIMIT.delete("rl:public-config-create:"+ip+":"+window);
     }
     return json({ok:true,deleted_count:ids.length,revoked_count:activeCount,credentials_removed:true,capacity_refreshed:true});
@@ -922,6 +952,10 @@ async function handle(request: Request, env: Env, ctx?: ExecutionContext): Promi
     const origin = request.headers.get("Origin") || "";
     if (origin && !getAllowedOrigins(env).includes(origin)) return json({ ok: false, error: "ORIGIN_NOT_ALLOWED" }, 403);
     return new Response(null, { status: 204, headers: corsHeaders(request, env) });
+  }
+  if (path === "/admin" && request.method === "GET") {
+    const { adminDashboard } = await import("./admin-dashboard");
+    return adminDashboard();
   }
   if (path === "/" && request.method === "GET") {
     return json({ ok: true, status: "ready" });
@@ -954,7 +988,7 @@ async function handle(request: Request, env: Env, ctx?: ExecutionContext): Promi
   if (path === "/api/v1/vip/validate" && request.method === "POST") return validateVip(request,env);
   if (path === "/api/v1/vip/delete-all" && request.method === "POST") return deleteAllForIp(request,env);
   if (path === "/api/v1/configs/create" && request.method === "POST") {
-    const limited = await enforceRateLimit(request, env, "public-config-create", 5, 600);
+    const limited = await enforceRateLimit(request, env, "public-config-create", 5, PUBLIC_CONFIG_RATE_WINDOW_SECONDS);
     if (limited) return limited;
     return createSubscription(request, env, true, ctx);
   }

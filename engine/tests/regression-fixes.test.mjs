@@ -50,3 +50,42 @@ test("bootstrap workflow targets the selected account and never deletes producti
   assert.doesNotMatch(workflow, /Delete stale v8 Worker before clean recreation/);
   assert.match(workflow, /wrangler deploy --config wrangler\.toml/);
 });
+
+
+test("JSON request parsing enforces the byte limit while streaming chunked bodies", async () => {
+  const { readJson } = await import("../src/app.ts");
+  const valid = new Request("https://zerynx.test/api", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ ok: true }),
+  });
+  assert.deepEqual(await readJson(valid, { MAX_REQUEST_BODY_BYTES: "2048" }), { ok: true });
+
+  const oversized = new Request("https://zerynx.test/api", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ payload: "x".repeat(4096) }),
+  });
+  assert.equal(await readJson(oversized, { MAX_REQUEST_BODY_BYTES: "2048" }), null);
+});
+
+test("admin dashboard has a mounted same-origin route in the production handler", async () => {
+  const app = await read("src/app.ts");
+  assert.match(app, /path === "\/admin" && request\.method === "GET"/);
+  assert.match(app, /await import\("\.\/admin-dashboard"\)/);
+});
+
+
+test("DELETE ALL clears the exact public-issuance rate-limit window", async () => {
+  const app = await read("src/app.ts");
+  assert.match(app, /const PUBLIC_CONFIG_RATE_WINDOW_SECONDS = 600/);
+  assert.match(app, /"public-config-create", 5, PUBLIC_CONFIG_RATE_WINDOW_SECONDS/);
+  assert.match(app, /Date\.now\(\)\/\(PUBLIC_CONFIG_RATE_WINDOW_SECONDS\*1000\)/);
+  assert.doesNotMatch(app, /Date\.now\(\)\/\(604800\*1000\)/);
+});
+
+
+test("production deployments are not cancelled by a newer push mid-release", async () => {
+  const workflow = await read("../.github/workflows/deploy-engine.yml");
+  assert.match(workflow, /concurrency:[\s\S]*?cancel-in-progress: false/);
+});

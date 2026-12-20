@@ -17,6 +17,46 @@ function b64decode(input) {
     return atob(normalized);
   } catch { return ""; }
 }
+async function readTextLimited(response, maxBytes) {
+  const declaredLength = Number(response.headers.get("content-length"));
+  if (Number.isFinite(declaredLength) && declaredLength > maxBytes) {
+    try { await response.body?.cancel(); } catch {}
+    throw new Error("source response exceeds byte limit");
+  }
+  const reader = response.body?.getReader();
+  if (!reader) {
+    const text = await response.text();
+    if (new TextEncoder().encode(text).byteLength > maxBytes) {
+      throw new Error("source response exceeds byte limit");
+    }
+    return text;
+  }
+  const chunks = [];
+  let total = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > maxBytes) {
+        try { await reader.cancel(); } catch {}
+        throw new Error("source response exceeds byte limit");
+      }
+      chunks.push(value);
+    }
+  } catch (error) {
+    try { await reader.cancel(); } catch {}
+    throw error;
+  }
+  const bytes = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+}
+
 function expandFeed(raw) {
   const text = raw.trim();
   const lines = text.split(/[\r\n]+/).map(x => x.trim()).filter(Boolean);
@@ -58,11 +98,12 @@ function idFor(uri) {
 async function tcpProbe(host, port) {
   const started = Date.now();
   let socket;
+  let timeoutId;
   try {
     socket = connect({ hostname: host, port }, { secureTransport: "off", allowHalfOpen: false });
     await Promise.race([
       socket.opened,
-      new Promise((_, reject) => setTimeout(() => reject(new Error("timeout")), 2800))
+      new Promise((_, reject) => { timeoutId = setTimeout(() => reject(new Error("timeout")), 2800); })
     ]);
     const ms = Date.now() - started;
     try { socket.close(); } catch {}
@@ -70,6 +111,8 @@ async function tcpProbe(host, port) {
   } catch {
     try { socket?.close(); } catch {}
     return null;
+  } finally {
+    if (timeoutId !== undefined) clearTimeout(timeoutId);
   }
 }
 async function mapLimit(items, limit, fn) {
@@ -93,7 +136,7 @@ async function refresh(env) {
       try {
         const r = await fetch(source, { headers: { "user-agent": "ZERYNX-Config-Engine/1.0" }, signal: AbortSignal.timeout(9000) });
         if (!r.ok) return { source, lines: [] };
-        const raw = (await r.text()).slice(0, MAX_SOURCE_BYTES);
+        const raw = await readTextLimited(r, MAX_SOURCE_BYTES);
         return { source, lines: expandFeed(raw) };
       } catch { return { source, lines: [] }; }
     }));
@@ -154,17 +197,20 @@ async function refresh(env) {
 }
 async function probeDiagnostic(host, port) {
   let socket;
+  let timeoutId;
   try {
     socket = connect({ hostname: host, port }, { secureTransport: "off", allowHalfOpen: false });
     await Promise.race([
       socket.opened,
-      new Promise((_, reject) => setTimeout(() => reject(new Error("timeout")), 3500))
+      new Promise((_, reject) => { timeoutId = setTimeout(() => reject(new Error("timeout")), 3500); })
     ]);
     try { socket.close(); } catch {}
     return { host, port, ok: true };
   } catch (e) {
     try { socket?.close(); } catch {}
     return { host, port, ok: false, error: String(e).slice(0, 180) };
+  } finally {
+    if (timeoutId !== undefined) clearTimeout(timeoutId);
   }
 }
 function json(data, status=200) {

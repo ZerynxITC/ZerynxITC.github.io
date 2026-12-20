@@ -137,7 +137,10 @@ test("deployment bootstraps four gateway hosts only when explicitly selected", a
   assert.doesNotMatch(appSource, /async scheduled\s*\(/, "core Worker must not export the crashing scheduled handler");
   assert.match(workflow, /--secrets-file/);
   assert.match(workflow, /WORKER_INTERNAL_TOKENS_JSON/);
-  assert.match(workflow, /Derive stable internal Worker credentials/);
+  assert.match(workflow, /zerynx-worker-internal-v1:/, "internal credentials are derived only inside the deploy step");
+  assert.doesNotMatch(workflow, /WORKER_INTERNAL_TOKENS_JSON=\$\{\{[^}]+\}\}.*GITHUB_ENV/);
+  const deployJob = workflow.match(/deploy-engine:\\n([\\s\\S]*?)\\n    steps:/)?.[1] || "";
+  assert.doesNotMatch(deployJob, /^\\s+CF_API_TOKEN:/m, "Cloudflare API token must not be job-wide");
   assert.match(workflow, /createHmac\("sha256", master\)/);
   assert.match(workflow, /zerynx-worker-internal-v1:/);
   assert.match(workflow, /backup gateway rollout is paused/);
@@ -187,4 +190,17 @@ test("core Worker binds its internal secret atomically with the Worker code", as
   const deploy = workflow.slice(start, end);
   assert.match(deploy, /wrangler deploy --config wrangler\.toml --secrets-file/);
   assert.doesNotMatch(deploy, /wrangler secret put INTERNAL_TOKENS_JSON/);
+});
+
+test("Cloudflare workflows refuse ambiguous multi-account token selection", async () => {
+  for (const path of [
+    "../../.github/workflows/deploy-engine.yml",
+    "../../.github/workflows/worker-1101-isolation.yml"
+  ]) {
+    const workflow = await readFile(new URL(path, import.meta.url), "utf8");
+    assert.match(workflow, /ACCOUNT_IDS=.*\.result\[\]\.id/);
+    assert.match(workflow, /ACCOUNT_COUNT=/);
+    assert.match(workflow, /Token can access multiple Cloudflare accounts/);
+    assert.doesNotMatch(workflow, /\.result\[0\]\.id/, "never silently select the first account");
+  }
 });

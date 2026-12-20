@@ -123,3 +123,11 @@ test("DELETE ALL is validated separately and requires an explicit confirmation b
   assert.match(source, /code\.toUpperCase\(\)==="DELETE ALL"/);
   assert.match(source, /DELETE FROM client_credentials WHERE subscription_id IN/);
 });
+
+test("public issuance lock is acquired only after gateway and profile generation succeeds", async () => {
+  const source = await readFile(new URL("../src/app.ts", import.meta.url), "utf8");
+  const profilesReady = source.indexOf("const baseConfigs=await generateEdgeTransportProfiles");
+  const lockAcquired = source.indexOf("INSERT INTO ip_issue_limits");
+  assert.ok(profilesReady >= 0 && lockAcquired > profilesReady);
+  assert.match(source, /DELETE FROM ip_issue_limits WHERE owner_ip_hash=\? AND subscription_id=\?/);
+});
