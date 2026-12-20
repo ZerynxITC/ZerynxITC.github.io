@@ -1,1 +1,1 @@
-Verify replacement Worker v2 probes and source tests after finalizing probe script naming.
+Re-run production replacement Worker deployment after correcting Worker identity regression assertions.
