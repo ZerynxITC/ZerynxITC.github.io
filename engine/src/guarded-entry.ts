@@ -1,14 +1,11 @@
-// Guarded Worker entrypoint inspired by MiLi-Bot's 1101 recovery pattern.
-// Load the application lazily so module-evaluation failures are logged and
-// returned as a controlled diagnostic response instead of an opaque 1101.
-// Type-only references preserve the app's exact Worker environment/context
-// contracts without creating a static runtime import of the application graph.
+// Guarded Worker entrypoint: isolate application boot and keep the error
+// handler independent of optional convenience APIs in the runtime.
 type AppWorker = typeof import("./app").default;
 type WorkerEnv = Parameters<AppWorker["fetch"]>[1];
 type WorkerExecutionContext = Parameters<AppWorker["fetch"]>[2];
 
 function json(data: unknown, status = 200): Response {
-  return Response.json(data, {
+  return new Response(JSON.stringify(data), {
     status,
     headers: {
       "cache-control": "no-store",
@@ -39,8 +36,10 @@ async function loadApp(): Promise<AppWorker> {
 
 export default {
   async fetch(request: Request, env: WorkerEnv, ctx: WorkerExecutionContext): Promise<Response> {
-    const requestId = crypto.randomUUID();
+    let requestId = "zrx-" + Date.now().toString(36);
     try {
+      // Keep every operation, including request-ID generation, inside the guard.
+      requestId = globalThis.crypto?.randomUUID?.() ?? requestId;
       const worker = await loadApp();
       const url = new URL(request.url);
       if (url.pathname === "/__boot") {
@@ -55,12 +54,16 @@ export default {
       return await worker.fetch(request, env, ctx);
     } catch (error) {
       const detail = describeError(error);
-      console.error("ZERYNX_GUARDED_BOOT_FAILURE", JSON.stringify({
-        request_id: requestId,
-        name: detail.name,
-        message: detail.message,
-        stack: detail.stack
-      }));
+      try {
+        console.error("ZERYNX_GUARDED_BOOT_FAILURE", JSON.stringify({
+          request_id: requestId,
+          name: detail.name,
+          message: detail.message,
+          stack: detail.stack
+        }));
+      } catch {
+        // Logging must never turn a recoverable boot error into an uncaught exception.
+      }
       return json({
         ok: false,
         error: "ENGINE_BOOT_FAILURE",
