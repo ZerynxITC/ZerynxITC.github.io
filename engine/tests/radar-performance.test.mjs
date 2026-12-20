@@ -58,12 +58,14 @@ test("local shared-edge checks never publish synthetic zero-millisecond latency"
 });
 
 
-test("production Worker and isolated release probe use the exact static app.ts entrypoint", async () => {
+test("production Worker and isolated release probe use the same guarded app loader", async () => {
   const template = await readFile(new URL("../wrangler.template.toml", import.meta.url), "utf8");
   const workflow = await readFile(new URL("../../.github/workflows/deploy-engine.yml", import.meta.url), "utf8");
-  assert.ok(template.split(/\r?\n/).includes('main = "src/app.ts"'));
-  assert.match(workflow, /Test isolated application boot handler and D1 binding[\s\S]*?wrangler\.app-probe\.toml/);
-  assert.doesNotMatch(workflow, /app-import-probe\.ts/);
+  const wrapper = await readFile(new URL("../src/app-import-probe.ts", import.meta.url), "utf8");
+  assert.ok(template.split(/\r?\n/).includes('main = "src/app-import-probe.ts"'));
+  assert.match(workflow, /Test isolated application boot handler and D1 binding[\s\S]*?app-import-probe\.ts/);
+  assert.match(wrapper, /await import\("\.\/app"\)/);
+  assert.match(wrapper, /await application\.fetch\(request, env as never, ctx\)/);
   assert.ok(!template.includes('main = "src/diagnostic-entry.ts"'));
 });
 

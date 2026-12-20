@@ -1,5 +1,5 @@
 name = "zerynx-engine-prod"
-main = "src/app.ts"
+main = "src/app-import-probe.ts"
 compatibility_date = "2025-03-01"
 workers_dev = true
 minify = false

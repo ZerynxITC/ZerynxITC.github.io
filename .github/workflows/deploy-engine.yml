@@ -230,7 +230,7 @@ jobs:
           set -euo pipefail
           APP_PROBE_NAME="zerynx-config-engine-app-probe-${GITHUB_RUN_ID}"
           echo "ZERYNX_APP_PROBE_NAME=$APP_PROBE_NAME" >> "$GITHUB_ENV"
-          sed -e "s/name = \"zerynx-engine-prod\"/name = \"$APP_PROBE_NAME\"/" -e 's/^workers_dev = true/workers_dev = false/' -e '/^\[triggers\]/,+1d' wrangler.toml > wrangler.app-probe.toml
+          sed -e "s/name = \"zerynx-engine-prod\"/name = \"$APP_PROBE_NAME\"/" -e 's#main = "src/app-import-probe.ts"#main = "src/app-import-probe.ts"#' -e 's/^workers_dev = true/workers_dev = false/' -e '/^\[triggers\]/,+1d' wrangler.toml > wrangler.app-probe.toml
           test -n "$WORKER_INTERNAL_TOKENS_JSON"
           SECRET_FILE=$(mktemp)
           trap 'rm -f "$SECRET_FILE"' EXIT
@@ -463,7 +463,7 @@ jobs:
             }
             config = config.replace(nameMarker, 'name = "' + worker + '"');
             config = config.replace(urlMarker, 'WORKER_BASE_URL = "https://' + worker + '.');
-            if (!config.includes('main = "src/app.ts"') ||
+            if (!config.includes('main = "src/app-import-probe.ts"') ||
                 !config.includes('binding = "DB"') ||
                 !config.includes('binding = "RATE_LIMIT"') ||
                 !config.includes('binding = "BOT_STATE"')) {
