@@ -1,5 +1,5 @@
-// Load each production dependency inside its own try/catch so the first
-// module-evaluation failure is reported instead of collapsing into Cloudflare 1101.
+// Isolate each production dependency in its own request. A module that crashes
+// the Worker isolate must not prevent the remaining modules from being tested.
 const modules: Array<[string, () => Promise<unknown>]> = [
   ["transport-profiles", () => import("./transport-profiles")],
   ["config-generator", () => import("./config-generator")],
@@ -17,25 +17,36 @@ const modules: Array<[string, () => Promise<unknown>]> = [
 ];
 
 export default {
-  async fetch(): Promise<Response> {
-    const loaded: string[] = [];
-    for (const [name, load] of modules) {
-      try {
-        await load();
-        loaded.push(name);
-      } catch (error) {
-        const value = error instanceof Error
-          ? { name: error.name, message: error.message, stack: error.stack || "" }
-          : { name: "UnknownError", message: String(error), stack: "" };
-        console.error("ZERYNX_MODULE_LOAD_FAILURE", name, JSON.stringify(value));
-        return Response.json({ ok: false, failed_module: name, loaded, ...value }, {
-          status: 500,
-          headers: { "cache-control": "no-store" }
-        });
-      }
+  async fetch(request: Request): Promise<Response> {
+    const requested = new URL(request.url).searchParams.get("module");
+    if (!requested) {
+      return Response.json({
+        ok: false,
+        error: "MODULE_NAME_REQUIRED",
+        available: modules.map(([name]) => name)
+      }, { status: 400, headers: { "cache-control": "no-store" } });
     }
-    return Response.json({ ok: true, boot: "module-graph", loaded }, {
-      headers: { "cache-control": "no-store" }
-    });
+    const selected = modules.find(([name]) => name === requested);
+    if (!selected) {
+      return Response.json({ ok: false, error: "UNKNOWN_MODULE", available: modules.map(([name]) => name) }, {
+        status: 404,
+        headers: { "cache-control": "no-store" }
+      });
+    }
+    try {
+      await selected[1]();
+      return Response.json({ ok: true, module: selected[0] }, {
+        headers: { "cache-control": "no-store" }
+      });
+    } catch (error) {
+      const value = error instanceof Error
+        ? { name: error.name, message: error.message, stack: error.stack || "" }
+        : { name: "UnknownError", message: String(error), stack: "" };
+      console.error("ZERYNX_MODULE_LOAD_FAILURE", selected[0], JSON.stringify(value));
+      return Response.json({ ok: false, failed_module: selected[0], ...value }, {
+        status: 500,
+        headers: { "cache-control": "no-store" }
+      });
+    }
   }
 };
