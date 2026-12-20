@@ -120,34 +120,6 @@ jobs:
           echo "CF_WORKERS_SUBDOMAIN=$WORKERS_SUBDOMAIN" >> "$GITHUB_ENV"
           echo "Cloudflare account ID and workers.dev subdomain resolved: $WORKERS_SUBDOMAIN"
 
-      - name: Derive stable internal Worker credentials
-        env:
-          CF_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          test -n "$CF_API_TOKEN" || { echo "::error::Cloudflare API token is required."; exit 1; }
-          TOKEN_SET=$(CF_API_TOKEN="$CF_API_TOKEN" node --input-type=module <<'NODE'
-          import { createHmac } from "node:crypto";
-          const master = process.env.CF_API_TOKEN;
-          const derive = (scope) => createHmac("sha256", master).update("zerynx-worker-internal-v1:" + scope).digest("hex");
-          process.stdout.write(JSON.stringify({ admin: derive("admin"), usage: derive("usage") }));
-          NODE
-          )
-          ADMIN_TOKEN=$(printf '%s' "$TOKEN_SET" | jq -r '.admin')
-          USAGE_TOKEN=$(printf '%s' "$TOKEN_SET" | jq -r '.usage')
-          echo "::add-mask::$ADMIN_TOKEN"
-          echo "::add-mask::$USAGE_TOKEN"
-          echo "::add-mask::$TOKEN_SET"
-          {
-            echo "WORKER_ADMIN_API_TOKEN=$ADMIN_TOKEN"
-            echo "WORKER_USAGE_INGEST_TOKEN=$USAGE_TOKEN"
-            echo "WORKER_INTERNAL_TOKENS_JSON=$TOKEN_SET"
-          } >> "$GITHUB_ENV"
-          unset ADMIN_TOKEN USAGE_TOKEN TOKEN_SET
-          echo "Derived stable, scope-separated internal Worker credentials; values are not printed."
-          echo "Credentials remain stable across deployments while the Cloudflare API token remains unchanged."
-
       - name: Verify existing D1 and KV resources (create only during explicit bootstrap)
         env:
           CF_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
@@ -249,15 +221,27 @@ jobs:
           export CLOUDFLARE_API_TOKEN="$CF_API_TOKEN"
           export CLOUDFLARE_ACCOUNT_ID="$CF_ACCOUNT_ID"
           echo "Wrangler entrypoint: $(grep '^main' wrangler.toml)"
-          test -n "$WORKER_INTERNAL_TOKENS_JSON"
+          TOKEN_SET=$(CF_API_TOKEN="$CF_API_TOKEN" node --input-type=module <<'NODE'
+          import { createHmac } from "node:crypto";
+          const master = process.env.CF_API_TOKEN;
+          const derive = (scope) => createHmac("sha256", master).update("zerynx-worker-internal-v1:" + scope).digest("hex");
+          process.stdout.write(JSON.stringify({ admin: derive("admin"), usage: derive("usage") }));
+          NODE
+          )
+          ADMIN_TOKEN=$(printf '%s' "$TOKEN_SET" | jq -r '.admin')
+          USAGE_TOKEN=$(printf '%s' "$TOKEN_SET" | jq -r '.usage')
+          echo "::add-mask::$ADMIN_TOKEN"
+          echo "::add-mask::$USAGE_TOKEN"
+          echo "::add-mask::$TOKEN_SET"
           SECRET_FILE=$(mktemp)
           trap 'rm -f "$SECRET_FILE"' EXIT
-          node --input-type=module - "$SECRET_FILE" <<'NODE'
+          WORKER_INTERNAL_TOKENS_JSON="$TOKEN_SET" node --input-type=module - "$SECRET_FILE" <<'NODE'
           import { writeFile } from "node:fs/promises";
           const secret = process.env.WORKER_INTERNAL_TOKENS_JSON || "";
           JSON.parse(secret);
           await writeFile(process.argv[2], JSON.stringify({ INTERNAL_TOKENS_JSON: secret }), { mode: 0o600 });
           NODE
+          unset ADMIN_TOKEN USAGE_TOKEN TOKEN_SET
           deployed=0
           for attempt in 1 2 3; do
             echo "Production Worker code+secret deployment attempt $attempt/3"
