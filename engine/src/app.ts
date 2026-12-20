@@ -17,6 +17,7 @@ interface Env {
 
 const JSON_HEADERS = { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" };
 const MAX_BODY_BYTES = 16_384;
+const PUBLIC_CONFIG_RATE_WINDOW_SECONDS = 600;
 const SERVER_PLANS = [
   { server_code: "DE", name: "مسیر اختصاصی ۰۱", quota_gb: 100, capacity: 5, route_id: "route-01", route_path_prefix: "de", protocol: "VLESS + Trojan", transport: "WebSocket + TLS", profile_count: 16, validity_days: 7 },
   { server_code: "GB", name: "مسیر چنددرگاهی ۰۲", quota_gb: 50, capacity: 5, route_id: "route-02", route_path_prefix: "gb", protocol: "VLESS + Trojan", transport: "WebSocket + TLS", profile_count: 16, validity_days: 7 },
@@ -936,7 +937,7 @@ async function deleteAllForIp(request: Request, env: Env): Promise<Response> {
     ];
     await env.DB!.batch(statements);
     if(env.RATE_LIMIT) {
-      const window=Math.floor(Date.now()/(604800*1000));
+      const window=Math.floor(Date.now()/(PUBLIC_CONFIG_RATE_WINDOW_SECONDS*1000));
       await env.RATE_LIMIT.delete("rl:public-config-create:"+ip+":"+window);
     }
     return json({ok:true,deleted_count:ids.length,revoked_count:activeCount,credentials_removed:true,capacity_refreshed:true});
@@ -986,7 +987,7 @@ async function handle(request: Request, env: Env, ctx?: ExecutionContext): Promi
   if (path === "/api/v1/vip/validate" && request.method === "POST") return validateVip(request,env);
   if (path === "/api/v1/vip/delete-all" && request.method === "POST") return deleteAllForIp(request,env);
   if (path === "/api/v1/configs/create" && request.method === "POST") {
-    const limited = await enforceRateLimit(request, env, "public-config-create", 5, 600);
+    const limited = await enforceRateLimit(request, env, "public-config-create", 5, PUBLIC_CONFIG_RATE_WINDOW_SECONDS);
     if (limited) return limited;
     return createSubscription(request, env, true, ctx);
   }
