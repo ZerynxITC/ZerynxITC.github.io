@@ -146,6 +146,12 @@ jobs:
           run_probe module-graph-handler "src/module-graph-probe.ts" '"module":"vless-handler"' "/?module=vless-handler" || FAILED=1
           run_probe module-graph-app "src/module-graph-probe.ts" '"module":"app"' "/?module=app" || FAILED=1
           run_probe module-graph-transport "src/module-graph-probe.ts" '"module":"transport-profiles"' "/?module=transport-profiles" || FAILED=1
+          run_probe transport-profiles-static "src/transport-profiles-static-probe.ts" '"count":8' || FAILED=1
+          run_probe config-generator-static "src/config-generator-static-probe.ts" '"ok":true' || FAILED=1
+          run_probe endpoint-selector-static "src/endpoint-selector-static-probe.ts" '"ok":true' || FAILED=1
+          run_probe dns-resolver-static "src/dns-resolver-static-probe.ts" '"ok":true' || FAILED=1
+          run_probe sha224-static "src/sha224-static-probe.ts" '"digest_length":56' || FAILED=1
+          run_probe connectivity-diagnostics-static "src/connectivity-diagnostics-static-probe.ts" '"ok":true' || FAILED=1
           echo "All isolated runtime probes completed with one request per probe. Production Worker was never modified."
           [ "$FAILED" -eq 0 ] || exit 1
 
