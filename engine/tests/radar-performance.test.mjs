@@ -70,8 +70,8 @@ test("manual diagnostic Workers use workers.dev; production deploys directly to 
 test("root readiness is a simple status check; D1 health is checked separately", async () => {
   const workflow = await readFile(new URL("../../.github/workflows/deploy-engine.yml", import.meta.url), "utf8");
   const watchdog = await readFile(new URL("../../.github/workflows/worker-1101-watchdog.yml", import.meta.url), "utf8");
-  assert.ok(source.includes('path === "/" && request.method === "GET"'));
-  assert.ok(source.includes('return json({ ok: true, status: "ready" });'));
+  assert.ok(source.includes('if (path === "/" && request.method === "GET")'));
+  assert.ok(source.includes('if (path === "/api/v1/health" && request.method === "GET")'));
   assert.ok(workflow.includes("Core app root readiness probe"));
   assert.ok(workflow.includes('"$BASE/"'));
   assert.ok(workflow.includes("grep -q '\"status\":\"ready\"'"));
