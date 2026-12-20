@@ -383,19 +383,51 @@ jobs:
           NODE
           done
 
-      - name: Inspect core Worker route and deployment registration after readiness failure
+      - name: Inspect core Worker route, current version and known stable version
         if: failure() && steps.verify-core-atomic.outcome == 'failure'
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ env.CF_ACCOUNT_ID }}
         shell: bash
         run: |
-          set +e
-          BASE="https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/scripts/zerynx-engine-prod"
-          ROUTE=$(curl -sS --max-time 15 -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "$BASE/subdomain")
-          DEPLOYMENTS=$(curl -sS --max-time 15 -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "$BASE/deployments")
-          echo "CORE_WORKERS_DEV_ROUTE $ROUTE"
-          echo "CORE_WORKER_DEPLOYMENTS $DEPLOYMENTS"
+          node --input-type=module <<'NODE'
+          const account = process.env.CLOUDFLARE_ACCOUNT_ID;
+          const token = process.env.CLOUDFLARE_API_TOKEN;
+          const headers = { authorization: "Bearer " + token, "content-type": "application/json" };
+          const api = "https://api.cloudflare.com/client/v4/accounts/" + account;
+          const routeResponse = await fetch(api + "/workers/scripts/zerynx-engine-prod/subdomain", { headers });
+          const route = await routeResponse.json().catch(() => ({}));
+          console.log("CORE_WORKERS_DEV_ROUTE", JSON.stringify({ status: routeResponse.status, success: route.success, result: route.result, errors: route.errors }));
+          const deploymentResponse = await fetch(api + "/workers/scripts/zerynx-engine-prod/deployments", { headers });
+          const deploymentPayload = await deploymentResponse.json().catch(() => ({}));
+          const deployments = deploymentPayload.result?.deployments || [];
+          const latestId = deployments[0]?.versions?.[0]?.version_id || "";
+          console.log("CORE_WORKER_LATEST_DEPLOYMENT", JSON.stringify({ status: deploymentResponse.status, success: deploymentPayload.success, latestId, latestDeployment: deployments[0] }));
+          const versionIds = [...new Set([latestId, "307d49b4-87be-462a-8bf1-49c77b50696a"].filter(Boolean))];
+          for (const versionId of versionIds) {
+            const response = await fetch(api + "/workers/workers/zerynx-engine-prod/versions/" + versionId, { headers });
+            const payload = await response.json().catch(() => ({}));
+            const version = payload.result || {};
+            const bindings = (version.bindings || []).map(binding => ({
+              name: binding.name, type: binding.type, id: binding.id,
+              database_id: binding.database_id, namespace_id: binding.namespace_id
+            }));
+            console.log("CORE_WORKER_VERSION_DETAILS", JSON.stringify({
+              requestedVersion: versionId, status: response.status, success: payload.success,
+              id: version.id, number: version.number, created_on: version.created_on,
+              source: version.source, annotations: version.annotations,
+              main_module: version.main_module, compatibility_date: version.compatibility_date,
+              compatibility_flags: version.compatibility_flags, startup_time_ms: version.startup_time_ms,
+              exports: version.exports, bindings, urls: version.urls, errors: payload.errors
+            }));
+            const url = version.urls?.[0];
+            if (url) {
+              const probe = await fetch(url.endsWith("/") ? url : url + "/", { signal: AbortSignal.timeout(12000) });
+              const body = await probe.text();
+              console.log("CORE_WORKER_VERSION_URL_PROBE", JSON.stringify({ versionId, url, status: probe.status, body: body.slice(0, 500) }));
+            }
+          }
+          NODE
 
       - name: Capture one core Worker runtime trace after readiness failure
         if: failure() && steps.verify-core-atomic.outcome == 'failure'
