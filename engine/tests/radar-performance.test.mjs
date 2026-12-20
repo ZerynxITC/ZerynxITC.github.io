@@ -71,8 +71,7 @@ test("root readiness is the only public boot check and reports its bindings", as
   const workflow = await readFile(new URL("../../.github/workflows/deploy-engine.yml", import.meta.url), "utf8");
   const watchdog = await readFile(new URL("../../.github/workflows/worker-1101-watchdog.yml", import.meta.url), "utf8");
   assert.match(source, /path === "\/" && request\.method === "GET"/);
-  assert.match(source, /runtime_host: new URL\(request\.url\)\.hostname/);
-  assert.match(source, /bindings: \{ DB: Boolean\(env\.DB\), RATE_LIMIT: Boolean\(env\.RATE_LIMIT\), BOT_STATE: Boolean\(env\.BOT_STATE\) \}/);
+  assert.match(source, /return json\(\{ ok: true, status: "ready" \}\)/);
   assert.doesNotMatch(source, /__boot/);
   assert.doesNotMatch(workflow, /__boot/);
   assert.doesNotMatch(watchdog, /__boot/);

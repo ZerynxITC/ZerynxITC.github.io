@@ -924,8 +924,7 @@ async function handle(request: Request, env: Env, ctx?: ExecutionContext): Promi
     return new Response(null, { status: 204, headers: corsHeaders(request, env) });
   }
   if (path === "/" && request.method === "GET") {
-    return json({ ok: true, status: "ready", runtime_host: new URL(request.url).hostname,
-      bindings: { DB: Boolean(env.DB), RATE_LIMIT: Boolean(env.RATE_LIMIT), BOT_STATE: Boolean(env.BOT_STATE) } });
+    return json({ ok: true, status: "ready" });
   }
   if (path === "/api/v1/health" && request.method === "GET") return health(env);
   if (path === "/api/v1/radar" && request.method === "GET") return radar(env, ctx);
