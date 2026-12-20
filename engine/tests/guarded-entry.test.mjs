@@ -10,8 +10,8 @@ test("production Worker uses guarded lazy application boot", () => {
   assert.match(entry, /await import\("\.\/app"\)/);
   assert.match(entry, /ZERYNX_GUARDED_BOOT_FAILURE/);
   assert.match(entry, /ENGINE_BOOT_FAILURE/);
-  assert.match(entry, /guarded_entry_ready\\":true/);
-  assert.match(entry, /app_module_loaded\\":false/);
+  assert.ok(entry.includes('"guarded_entry_ready":true'));
+  assert.ok(entry.includes('"app_module_loaded":false'));
 });
 
 test("guarded boot does not expose stack traces to public callers", () => {
