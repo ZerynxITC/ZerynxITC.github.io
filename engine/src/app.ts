@@ -36,7 +36,7 @@ export function resolveVipTypeFromDigest(digest: string): "unlimited" | "expiry_
 }
 
 function json(data: unknown, status = 200, extra: Record<string, string> = {}): Response {
-  return new Response(JSON.stringify(data), { status, headers: { ...JSON_HEADERS, ...extra } });
+  return Response.json(data, { status, headers: { ...JSON_HEADERS, ...extra } });
 }
 
 function getAllowedOrigins(env: Env): string[] {
@@ -979,14 +979,13 @@ async function handle(request: Request, env: Env, ctx?: ExecutionContext): Promi
 }
 
 // Keep the production Worker entrypoint static; do not wrap this module in a runtime dynamic import.
-// The deployed script name is the canonical zerynx-config-engine service bound by Cloudflare Pages.
+// The deployed script name is the canonical zerynx-engine-prod service bound by Cloudflare Pages.
 export default {
   async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     try {
       const url = new URL(request.url);
       const normalizedPath = url.pathname.replace(/\/+$/, "") || "/";
-      console.log("ZERYNX_FETCH_ENTRY", request.method, normalizedPath);
-      if (normalizedPath === "/__ping" && request.method === "GET") {
+        if (normalizedPath === "/__ping" && request.method === "GET") {
         return json({ ok: true, probe: "edge-rtt", timestamp: Date.now() }, 200, corsHeaders(request, env));
       }
       // Keep the boot probe independent of D1, KV, DNS, and optional transport imports.
