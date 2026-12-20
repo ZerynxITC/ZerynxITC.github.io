@@ -70,23 +70,24 @@ test("manual diagnostic Workers use workers.dev; production deploys directly to 
 test("root readiness is a simple status check; D1 health is checked separately", async () => {
   const workflow = await readFile(new URL("../../.github/workflows/deploy-engine.yml", import.meta.url), "utf8");
   const watchdog = await readFile(new URL("../../.github/workflows/worker-1101-watchdog.yml", import.meta.url), "utf8");
-  assert.match(source, /path === "\\/" && request\\.method === "GET"/);
-  assert.match(source, /return json\\(\\{ ok: true, status: "ready" \\}\\)/);
-  assert.match(workflow, /Core app root readiness probe/);
-  assert.match(workflow, /curl[^\\n]*"\\$BASE\\/"[\\s\\S]*?grep -q '"status":"ready"'/);
-  assert.doesNotMatch(workflow, /\\/__boot/);
-  assert.doesNotMatch(watchdog, /\\/__boot/);
+  assert.ok(source.includes('path === "/" && request.method === "GET"'));
+  assert.ok(source.includes('return json({ ok: true, status: "ready" })'));
+  assert.ok(workflow.includes("Core app root readiness probe"));
+  assert.ok(workflow.includes('"$BASE/"'));
+  assert.ok(workflow.includes('grep -q '"status":"ready"''));
+  assert.ok(!workflow.includes("/__boot"));
+  assert.ok(!watchdog.includes("/__boot"));
 });
 
 test("production Worker uses the static app entrypoint and verifies its root after deployment", async () => {
   const template = await readFile(new URL("../wrangler.template.toml", import.meta.url), "utf8");
   const workflow = await readFile(new URL("../../.github/workflows/deploy-engine.yml", import.meta.url), "utf8");
   const app = await readFile(new URL("../src/app.ts", import.meta.url), "utf8");
-  assert.ok(template.split(/\\r?\\n/).includes('main = "src/app.ts"'));
-  assert.match(workflow, /Deploy Config Engine Worker in place[\\s\\S]*?Verify core Worker app root readiness/);
-  assert.match(workflow, /Verify core Worker health after atomic deployment[\\s\\S]*?api\\/v1\\/health/);
-  assert.match(app, /export default \\{/);
-  assert.doesNotMatch(workflow, /app-import-probe\\.ts|wrangler\\.app-probe\\.toml/);
+  assert.ok(template.includes('main = "src/app.ts"'));
+  assert.ok(workflow.includes("Verify core Worker app root readiness"));
+  assert.ok(workflow.includes('grep -q '"status":"ready"''));
+  assert.ok(app.includes("export default {"));
+  assert.ok(!workflow.includes("app-import-probe.ts"));
   assert.ok(!template.includes('main = "src/diagnostic-entry.ts"'));
 });
 

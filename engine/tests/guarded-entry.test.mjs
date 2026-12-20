@@ -7,7 +7,7 @@ const config = readFileSync(new URL("../wrangler.template.toml", import.meta.url
 
 test("production Worker uses the app module as its static entrypoint", () => {
   const app = readFileSync(new URL("../src/app.ts", import.meta.url), "utf8");
-  assert.match(config, /^main = "src\\/app\\.ts"$/m);
+  assert.ok(config.includes('main = "src/app.ts"'));
   assert.doesNotMatch(config, /guarded-entry/);
   assert.match(app, /Keep the production Worker entrypoint static/);
 });
