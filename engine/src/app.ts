@@ -36,7 +36,7 @@ export function resolveVipTypeFromDigest(digest: string): "unlimited" | "expiry_
 }
 
 function json(data: unknown, status = 200, extra: Record<string, string> = {}): Response {
-  return Response.json(data, { status, headers: { ...JSON_HEADERS, ...extra } });
+  return new Response(JSON.stringify(data), { status, headers: { ...JSON_HEADERS, ...extra } });
 }
 
 function getAllowedOrigins(env: Env): string[] {
@@ -987,7 +987,10 @@ export default {
       const normalizedPath = url.pathname.replace(/\/+$/, "") || "/";
         // Keep the public root readiness check independent from the full route dispatcher.
       if (normalizedPath === "/" && request.method === "GET") {
-        return json({ ok: true, status: "ready" }, 200, corsHeaders(request, env));
+        return new Response('{"ok":true,"status":"ready"}', {
+          status: 200,
+          headers: JSON_HEADERS
+        });
       }
       if (normalizedPath === "/api/v1/ping" && request.method === "GET") {
         return json({ ok: true, probe: "edge-rtt", timestamp: Date.now() }, 200, corsHeaders(request, env));
