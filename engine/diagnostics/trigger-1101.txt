@@ -1,1 +1,1 @@
-Retest deferred VLESS handler and app health with all source-level tests aligned.
+Retest static VLESS barrel export and core health after removing nested dynamic import.
