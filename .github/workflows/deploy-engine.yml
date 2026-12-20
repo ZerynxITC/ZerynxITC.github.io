@@ -191,7 +191,7 @@ jobs:
         run: |
           set +e
           echo "Collecting runtime exception for $ZERYNX_PROBE_NAME"
-          timeout 20s npx wrangler tail "$ZERYNX_PROBE_NAME" --format json --sampling-rate 1.0 > /tmp/zerynx-probe-tail.log 2>&1 &
+          timeout 20s npx wrangler tail "$ZERYNX_PROBE_NAME" --format json --sampling-rate 0.99 > /tmp/zerynx-probe-tail.log 2>&1 &
           TAIL_PID=$!
           sleep 4
           curl -sS --max-time 10 "https://$ZERYNX_PROBE_NAME.$CF_WORKERS_SUBDOMAIN.workers.dev/" >/tmp/zerynx-probe-response.txt 2>&1 || true
@@ -301,17 +301,10 @@ jobs:
           export CLOUDFLARE_API_TOKEN="$CF_API_TOKEN"
           export CLOUDFLARE_ACCOUNT_ID="$CF_ACCOUNT_ID"
           echo "Wrangler entrypoint: $(grep '^main' wrangler.toml)"
-          trap 'rm -f .secrets.json' EXIT
-          node --input-type=module <<'NODE'
-          import { writeFile } from "node:fs/promises";
-          const value = process.env.WORKER_INTERNAL_TOKENS_JSON;
-          if (!value) throw new Error("MISSING_WORKER_INTERNAL_TOKENS_JSON");
-          await writeFile(".secrets.json", JSON.stringify({ INTERNAL_TOKENS_JSON: value }), { mode: 0o600 });
-          NODE
           deployed=0
           for attempt in 1 2 3; do
-            echo "Production Worker deployment attempt $attempt/3"
-            if npx wrangler deploy --config wrangler.toml --secrets-file .secrets.json; then
+            echo "Production Worker code deployment attempt $attempt/3"
+            if npx wrangler deploy --config wrangler.toml; then
               deployed=1
               break
             fi
@@ -322,9 +315,12 @@ jobs:
             fi
           done
           if [ "$deployed" -ne 1 ]; then
-            echo "::error::Production deployment failed after three attempts. The previous Worker remains available."
+            echo "::error::Production Worker code deployment failed after three attempts."
             exit 1
           fi
+          test -n "$WORKER_INTERNAL_TOKENS_JSON"
+          echo "Binding the internal auth secret using the same proven path as the successful app-probe."
+          printf '%s' "$WORKER_INTERNAL_TOKENS_JSON" | npx wrangler secret put INTERNAL_TOKENS_JSON --config wrangler.toml
 
       - name: Enable the core workers.dev route immediately after deployment
         id: enable-core-route
@@ -417,13 +413,7 @@ jobs:
           set -euo pipefail
           export CLOUDFLARE_API_TOKEN="$CF_API_TOKEN"
           export CLOUDFLARE_ACCOUNT_ID="$CF_ACCOUNT_ID"
-          trap 'rm -f .secrets.json' EXIT
-          node --input-type=module <<'NODE'
-          import { writeFile } from "node:fs/promises";
-          const value = process.env.WORKER_INTERNAL_TOKENS_JSON;
-          if (!value) throw new Error("MISSING_WORKER_INTERNAL_TOKENS_JSON");
-          await writeFile(".secrets.json", JSON.stringify({ INTERNAL_TOKENS_JSON: value }), { mode: 0o600 });
-          NODE
+          test -n "$WORKER_INTERNAL_TOKENS_JSON"
           for worker in zerynx-config-edge-2 zerynx-config-edge-3 zerynx-config-edge-4; do
             echo "Deploying independent ZERYNX engine replica: $worker"
             node --input-type=module - "$worker" <<'NODE'
@@ -446,7 +436,8 @@ jobs:
             await writeFile("wrangler." + worker + ".toml", config, { mode: 0o600 });
             console.log("Generated full engine config for", worker);
           NODE
-            npx wrangler deploy --config "wrangler.$worker.toml" --secrets-file .secrets.json
+            npx wrangler deploy --config "wrangler.$worker.toml"
+            printf '%s' "$WORKER_INTERNAL_TOKENS_JSON" | npx wrangler secret put INTERNAL_TOKENS_JSON --config "wrangler.$worker.toml"
           done
 
       - name: Enable workers.dev routes for the four production gateways
