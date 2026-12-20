@@ -60,7 +60,7 @@ test("local shared-edge checks never publish synthetic zero-millisecond latency"
 
 test("production Worker uses the real application entrypoint, never the diagnostic dynamic-import wrapper", async () => {
   const template = await readFile(new URL("../wrangler.template.toml", import.meta.url), "utf8");
-  assert.ok(template.split(/\r?\n/).includes('main = "src/diagnostic-entry.ts"'));
+  assert.ok(template.split(/\r?\n/).includes('main = "src/app.ts"'));
   assert.ok(!template.includes('main = "src/app-import-probe.ts"'));
 });
 
@@ -101,13 +101,13 @@ test("deployment bootstraps four gateway hosts only when explicitly selected", a
   assert.ok(template.includes('EDGE_WORKER_HOSTS = "__EDGE_WORKER_HOSTS__"'));
   assert.match(workflow, /bootstrap_resources:/);
   assert.match(workflow, /EDGE_WORKER_BASE_URLS=.*zerynx-config-edge-4/);
-  assert.ok(provision.includes('"zerynx-config-engine-v10"'), "radar host list must target the v10 core");
+  assert.ok(provision.includes('"zerynx-config-engine-v11"'), "radar host list must target the v11 core");
   assert.ok(!provision.includes('"zerynx-config-engine-v6"'), "radar host list must not retain the legacy v6 core");
   const deployMainIndex = workflow.indexOf("Deploy Config Engine Worker in place");
   const deployEdgesIndex = workflow.indexOf("Deploy three additional Cloudflare route gateways");
-  const cleanupLegacyIndex = workflow.indexOf("Remove failed v8/v9 and legacy v6/v7 after all production data-path checks pass");
+  const cleanupLegacyIndex = workflow.indexOf("Remove failed v8/v9/v10 and legacy v6/v7 after all production data-path checks pass");
   assert.ok(deployMainIndex >= 0 && deployEdgesIndex > deployMainIndex && cleanupLegacyIndex > deployEdgesIndex,
-    "legacy core must only be deleted after v10 core and all gateway bindings and data-path checks are deployed");
+    "legacy core must only be deleted after v11 core and all gateway bindings and data-path checks are deployed");
   const appSource = await readFile(new URL("../src/app.ts", import.meta.url), "utf8");
   assert.doesNotMatch(appSource, /async scheduled\s*\(/, "core Worker must not export the crashing scheduled handler");
   const rollbackStart = workflow.indexOf("Automatic rollback if release verification fails");
@@ -120,7 +120,7 @@ test("deployment bootstraps four gateway hosts only when explicitly selected", a
 
 test("1101 watchdog scans every Worker and uses a bounded, opt-in repair budget", async () => {
   const watchdog = await readFile(new URL("../../.github/workflows/worker-1101-watchdog.yml", import.meta.url), "utf8");
-  for (const worker of ["zerynx-config-engine-v10", "zerynx-config-edge-2", "zerynx-config-edge-3", "zerynx-config-edge-4"]) assert.ok(watchdog.includes(worker));
+  for (const worker of ["zerynx-config-engine-v11", "zerynx-config-edge-2", "zerynx-config-edge-3", "zerynx-config-edge-4"]) assert.ok(watchdog.includes(worker));
   assert.match(watchdog, /cron: "\*\/5 \* \* \* \*"/);
   assert.match(watchdog, /WORKER_1101_AUTOREPAIR_ENABLED/);
   assert.match(watchdog, /recent_count/);
