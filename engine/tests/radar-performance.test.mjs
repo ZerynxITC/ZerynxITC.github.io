@@ -137,7 +137,9 @@ test("deployment bootstraps four gateway hosts only when explicitly selected", a
   assert.doesNotMatch(appSource, /async scheduled\s*\(/, "core Worker must not export the crashing scheduled handler");
   assert.match(workflow, /--secrets-file/);
   assert.match(workflow, /WORKER_INTERNAL_TOKENS_JSON/);
-  assert.match(workflow, /Derive stable internal Worker credentials/);
+  assert.match(workflow, /zerynx-worker-internal-v1:/, "internal credentials are derived only inside the deploy step");
+  assert.doesNotMatch(workflow, /WORKER_INTERNAL_TOKENS_JSON=\$\{\{[^}]+\}\}.*GITHUB_ENV/);
+  assert.doesNotMatch(workflow, /jobs:\s*\n\s+deploy-engine:[\s\S]*?env:\s*\n\s+CF_API_TOKEN:/, "Cloudflare API token must not be job-wide");
   assert.match(workflow, /createHmac\("sha256", master\)/);
   assert.match(workflow, /zerynx-worker-internal-v1:/);
   assert.match(workflow, /backup gateway rollout is paused/);
