@@ -139,6 +139,7 @@ jobs:
           run_probe trojan-protocol "src/trojan-protocol-static-probe.ts" '"ok":true' || FAILED=1
           run_probe tcp-optimizer "src/tcp-optimizer-static-probe.ts" '"ok":true' || FAILED=1
           run_probe vless-static "src/vless-static-probe.ts" '"ok":true' || FAILED=1
+          run_probe vless-handler-static "src/vless-handler-static-probe.ts" '"ok":true' || FAILED=1
           run_probe app-health "src/app.ts" '"status":"ready"' "/api/v1/health" || FAILED=1
           echo "All isolated runtime probes completed with one request per probe. Production Worker was never modified."
           [ "$FAILED" -eq 0 ] || exit 1

@@ -1,1 +1,1 @@
-Run focused diagnostics for D1 execution and VLESS dependency modules. Production Worker remains untouched.
+Retest lightweight VLESS wrapper and deferred WebSocket handler after isolating its module load.
