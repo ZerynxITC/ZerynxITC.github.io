@@ -89,7 +89,7 @@ function quotaText(p){if(vipType==="unlimited")return "نامحدود";if(vipTyp
 function render(){
  $("servers").setAttribute("aria-busy",String(isLoading));
  $("servers").innerHTML=plans.map(p=>{
-  const code=p.server_code,country=countryInfo[code]||{name:p.name||"سرور",flag:"🌐"},ready=apiOnline&&p.availability==="available"&&p.issuance_enabled===true;
+  const code=String(p.server_code||"").trim().toUpperCase(),country=countryInfo[code]||{name:p.name||"سرور",flag:"🌐"},ready=apiOnline&&p.availability==="available"&&p.issuance_enabled===true;
   const label=p.availability==="unconfigured"?"در حال آماده‌سازی":p.availability==="unavailable"?"فعلاً در دسترس نیست":p.availability==="capacity_reached"?"ظرفیت تکمیل است":ready?"آماده اتصال":"در حال بررسی";
   const stateClass=ready?"ready":isLoading?"":"down";
   const active=Math.max(0,Number(p.active_accounts||0)),capacity=Math.max(1,Number(p.capacity||1)),percent=Math.min(100,Math.round(active/capacity*100));
