@@ -25,7 +25,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: zerynx-config-engine-live-production-v17
+  group: zerynx-engine-prod-production-v18
   cancel-in-progress: true
 
 jobs:
@@ -158,7 +158,7 @@ jobs:
           echo "ZERYNX_PROBE_NAME=$PROBE_NAME" >> "$GITHUB_ENV"
           export CLOUDFLARE_API_TOKEN="$CF_API_TOKEN"
           export CLOUDFLARE_ACCOUNT_ID="$CF_ACCOUNT_ID"
-          sed -e "s/name = \"zerynx-config-engine-live\"/name = \"$PROBE_NAME\"/" -e 's#main = "src/app.ts"#main = "src/boot-probe.ts"#' -e '/^\[triggers\]/,+1d' wrangler.toml > wrangler.probe.toml
+          sed -e "s/name = \"zerynx-engine-prod\"/name = \"$PROBE_NAME\"/" -e 's#main = "src/app.ts"#main = "src/boot-probe.ts"#' -e '/^\[triggers\]/,+1d' wrangler.toml > wrangler.probe.toml
           npx wrangler deploy --config wrangler.probe.toml
           route_body=$(curl -sS --fail-with-body -X POST "https://api.cloudflare.com/client/v4/accounts/$CF_ACCOUNT_ID/workers/scripts/$PROBE_NAME/subdomain" -H "Authorization: Bearer $CF_API_TOKEN" -H "Content-Type: application/json" --data '{"enabled":true}')
           printf '%s' "$route_body" | jq -e '.success == true and .result.enabled == true' >/dev/null
@@ -228,7 +228,7 @@ jobs:
           set -euo pipefail
           APP_PROBE_NAME="zerynx-config-engine-app-probe-${GITHUB_RUN_ID}"
           echo "ZERYNX_APP_PROBE_NAME=$APP_PROBE_NAME" >> "$GITHUB_ENV"
-          sed -e "s/name = \"zerynx-config-engine-live\"/name = \"$APP_PROBE_NAME\"/" -e '/^\[triggers\]/,+1d' wrangler.toml > wrangler.app-probe.toml
+          sed -e "s/name = \"zerynx-engine-prod\"/name = \"$APP_PROBE_NAME\"/" -e '/^\[triggers\]/,+1d' wrangler.toml > wrangler.app-probe.toml
           npx wrangler deploy --config wrangler.app-probe.toml
           route_body=$(curl -sS --fail-with-body -X POST "https://api.cloudflare.com/client/v4/accounts/$CF_ACCOUNT_ID/workers/scripts/$APP_PROBE_NAME/subdomain" -H "Authorization: Bearer $CF_API_TOKEN" -H "Content-Type: application/json" --data '{"enabled":true}')
           printf '%s' "$route_body" | jq -e '.success == true and .result.enabled == true' >/dev/null
@@ -328,7 +328,7 @@ jobs:
         run: |
           set -euo pipefail
           node --input-type=module <<'NODE'
-          const name = "zerynx-config-engine-live";
+          const name = "zerynx-engine-prod";
           const url = "https://api.cloudflare.com/client/v4/accounts/" + process.env.CF_ACCOUNT_ID + "/workers/scripts/" + name + "/subdomain";
           const response = await fetch(url, {
             method: "POST",
@@ -347,7 +347,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          BASE="https://zerynx-config-engine-live.$CF_WORKERS_SUBDOMAIN.workers.dev"
+          BASE="https://zerynx-engine-prod.$CF_WORKERS_SUBDOMAIN.workers.dev"
           sleep 5
           # This gate verifies only that the Worker entrypoint is serving.
           # D1 readiness is checked separately after secret binding, with its own
@@ -374,7 +374,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          BASE="https://zerynx-config-engine-live.$CF_WORKERS_SUBDOMAIN.workers.dev"
+          BASE="https://zerynx-engine-prod.$CF_WORKERS_SUBDOMAIN.workers.dev"
           sleep 5
           for path in "/__boot" "/api/v1/health"; do
             status="000"
@@ -420,8 +420,8 @@ jobs:
             import { readFile, writeFile } from "node:fs/promises";
             const worker = process.argv[2];
             let config = await readFile("wrangler.toml", "utf8");
-            const nameMarker = 'name = "zerynx-config-engine-live"';
-            const urlMarker = 'WORKER_BASE_URL = "https://zerynx-config-engine-live.';
+            const nameMarker = 'name = "zerynx-engine-prod"';
+            const urlMarker = 'WORKER_BASE_URL = "https://zerynx-engine-prod.';
             if (!config.includes(nameMarker) || !config.includes(urlMarker)) {
               throw new Error("Core Wrangler template does not contain expected worker identity markers");
             }
@@ -443,7 +443,7 @@ jobs:
       - name: Enable workers.dev routes for the four production gateways
         run: |
           node --input-type=module <<'NODE'
-          const workers = ['zerynx-config-engine-live', 'zerynx-config-edge-2', 'zerynx-config-edge-3', 'zerynx-config-edge-4'];
+          const workers = ['zerynx-engine-prod', 'zerynx-config-edge-2', 'zerynx-config-edge-3', 'zerynx-config-edge-4'];
           for (const worker of workers) {
             const response = await fetch('https://api.cloudflare.com/client/v4/accounts/' + process.env.CF_ACCOUNT_ID + '/workers/scripts/' + worker + '/subdomain', {
               method: 'POST',
@@ -455,7 +455,7 @@ jobs:
             if (!response.ok || !payload.success || payload.result?.enabled !== true) throw new Error('Could not enable workers.dev route for ' + worker);
           }
           NODE
-          echo "WORKER_BASE_URL=https://zerynx-config-engine-live.${CF_WORKERS_SUBDOMAIN}.workers.dev" >> "$GITHUB_ENV"
+          echo "WORKER_BASE_URL=https://zerynx-engine-prod.${CF_WORKERS_SUBDOMAIN}.workers.dev" >> "$GITHUB_ENV"
           echo "EDGE_WORKER_BASE_URLS=https://zerynx-config-edge-2.${CF_WORKERS_SUBDOMAIN}.workers.dev,https://zerynx-config-edge-3.${CF_WORKERS_SUBDOMAIN}.workers.dev,https://zerynx-config-edge-4.${CF_WORKERS_SUBDOMAIN}.workers.dev" >> "$GITHUB_ENV"
 
       - name: Verify all four independent engine replicas
@@ -464,7 +464,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          ENGINE_URLS="https://zerynx-config-engine-live.$CF_WORKERS_SUBDOMAIN.workers.dev,$EDGE_WORKER_BASE_URLS"
+          ENGINE_URLS="https://zerynx-engine-prod.$CF_WORKERS_SUBDOMAIN.workers.dev,$EDGE_WORKER_BASE_URLS"
           IFS=',' read -r -a URLS <<< "$ENGINE_URLS"
           for base in "${URLS[@]}"; do
             echo "Verifying full engine replica: $base"
@@ -574,7 +574,7 @@ jobs:
               view: "events",
               limit: 100,
               parameters: {
-                filters: [{ key: "$workers.scriptName", operation: "eq", type: "string", value: "zerynx-config-engine-live" }]
+                filters: [{ key: "$workers.scriptName", operation: "eq", type: "string", value: "zerynx-engine-prod" }]
               }
             })
           });
