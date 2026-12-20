@@ -61,10 +61,9 @@ jobs:
           echo "Resolved account and workers.dev subdomain; no resource creation is permitted."
 
       - name: Reuse existing D1/KV IDs only
-        env:
-          CF_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
         working-directory: engine
         env:
+          CF_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CF_ALLOW_RESOURCE_CREATE: "false"
         run: |
           set -euo pipefail
