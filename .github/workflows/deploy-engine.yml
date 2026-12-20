@@ -283,6 +283,7 @@ jobs:
       - name: Remove temporary application probe Worker
         if: always() && env.ZERYNX_APP_PROBE_NAME != '' && steps.app-probe.outcome != 'failure'
         env:
+          APP_PROBE_NAME: ${{ env.ZERYNX_APP_PROBE_NAME }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ env.CF_ACCOUNT_ID }}
         run: |
