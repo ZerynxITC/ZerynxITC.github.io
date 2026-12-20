@@ -1,1 +1,1 @@
-Run focused Worker 1101 diagnostics for failing modules and request entry paths. Production Worker remains untouched.
+Run focused diagnostics for D1 execution and VLESS dependency modules. Production Worker remains untouched.

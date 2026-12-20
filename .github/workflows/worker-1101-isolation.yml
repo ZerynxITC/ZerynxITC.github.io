@@ -134,14 +134,12 @@ jobs:
           FAILED=0
           run_probe sockets "src/sockets-probe.ts" '"sockets-module"' || FAILED=1
           run_probe boot "src/boot-probe.ts" '"boot":true' || FAILED=1
-          run_probe endpoint-selector-static "src/endpoint-selector-static-probe.ts" '"ok":true' || FAILED=1
-          run_probe sha224-static "src/sha224-static-probe.ts" '"hash":"23097d223405d8228642a477bda255b32aadbce4bda0b3f7e36c9da7"' || FAILED=1
+          run_probe d1-query "src/d1-query-probe.ts" '"value":1' || FAILED=1
+          run_probe vless-protocol "src/vless-protocol-static-probe.ts" '"ok":true' || FAILED=1
+          run_probe trojan-protocol "src/trojan-protocol-static-probe.ts" '"ok":true' || FAILED=1
+          run_probe tcp-optimizer "src/tcp-optimizer-static-probe.ts" '"ok":true' || FAILED=1
           run_probe vless-static "src/vless-static-probe.ts" '"ok":true' || FAILED=1
-          run_probe app-wrapper "src/app-wrapper-probe.ts" '"status":"ready"' || FAILED=1
-          run_probe app-ping "src/app.ts" '"probe":"edge-rtt"' "/api/v1/ping" || FAILED=1
           run_probe app-health "src/app.ts" '"status":"ready"' "/api/v1/health" || FAILED=1
-          run_probe app-import "src/app-import-probe.ts" '"status":"ready"' || FAILED=1
-          run_probe app-direct "src/app.ts" '"status":"ready"' || FAILED=1
           echo "All isolated runtime probes completed with one request per probe. Production Worker was never modified."
           [ "$FAILED" -eq 0 ] || exit 1
 
@@ -153,5 +151,5 @@ jobs:
             echo "- Production Worker deployment was not run."
             echo "- Existing D1/KV resources were reused; resource creation was disabled."
             echo "- Temporary probe Workers are deleted by the job cleanup trap."
-            echo "- Only failing modules and application entry paths are retested in isolated Workers."
+            echo "- D1 execution and VLESS dependency modules are tested in isolated Workers."
           } >> "$GITHUB_STEP_SUMMARY"
