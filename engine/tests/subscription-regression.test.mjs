@@ -8,7 +8,7 @@ const dashboard = readFileSync(new URL("../../subscription.html", import.meta.ur
 test("subscription status header is permitted by Worker CORS preflight", () => {
   assert.match(worker, /Access-Control-Allow-Headers[^\n]*X-Zerynx-Subscription-Mode/);
   assert.match(dashboard, /X-Zerynx-Subscription-Mode/);
-  assert.match(dashboard, /zerynx-config-engine-live\.victor-www\.workers\.dev/);
+  assert.match(dashboard, /zerynx-engine-prod\.victor-www\.workers\.dev/);
   assert.doesNotMatch(dashboard, /zerynx-config-engine-v6\.victor-www\.workers\.dev/);
 });
 
@@ -49,8 +49,8 @@ test("new subscriptions generate 16 multi-protocol profiles across Worker and DN
 test("public config pages and Cloudflare provisioner use the clean live Worker identity", () => {
   const configPage = readFileSync(new URL("../../config.html", import.meta.url), "utf8");
   const provisioner = readFileSync(new URL("../scripts/provision-cloudflare.mjs", import.meta.url), "utf8");
-  assert.match(configPage, /zerynx-config-engine-live\.victor-www\.workers\.dev/);
-  assert.match(dashboard, /zerynx-config-engine-live\.victor-www\.workers\.dev/);
-  assert.match(provisioner, /__NODE_HOST_ALLOWLIST__.*zerynx-config-engine-live/);
-  assert.match(provisioner, /__EDGE_WORKER_HOSTS__.*zerynx-config-engine-live/);
+  assert.match(configPage, /zerynx-engine-prod\.victor-www\.workers\.dev/);
+  assert.match(dashboard, /zerynx-engine-prod\.victor-www\.workers\.dev/);
+  assert.match(provisioner, /__NODE_HOST_ALLOWLIST__.*zerynx-engine-prod/);
+  assert.match(provisioner, /__EDGE_WORKER_HOSTS__.*zerynx-engine-prod/);
 });
