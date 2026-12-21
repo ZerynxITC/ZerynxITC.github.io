@@ -1,0 +1,122 @@
+name: ZERYNX v2 — Full isolated component deployment matrix
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "engine/diagnostics/trigger-v2-matrix.txt"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: zerynx-v2-component-matrix
+  cancel-in-progress: false
+
+jobs:
+  matrix:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      CF_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CF_ACCOUNT_ID_INPUT: ${{ vars.CF_ACCOUNT_ID || '' }}
+      CF_WORKERS_SUBDOMAIN_INPUT: ${{ vars.WORKERS_SUBDOMAIN || '' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install Wrangler
+        working-directory: engine
+        run: npm install --no-audit --no-fund
+      - name: Resolve test account without touching existing resources
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "$CF_API_TOKEN"
+          ACCOUNT_ID="$CF_ACCOUNT_ID_INPUT"
+          if [ -z "$ACCOUNT_ID" ]; then
+            DATA=$(curl -fsS -H "Authorization: Bearer $CF_API_TOKEN" "https://api.cloudflare.com/client/v4/memberships?per_page=50")
+            ACCOUNT_ID=$(printf '%s' "$DATA" | jq -r 'if .success then ([.result[].account.id // empty] | unique | if length == 1 then .[0] else empty end) else empty end')
+          fi
+          if [ -z "$ACCOUNT_ID" ]; then
+            DATA=$(curl -fsS -H "Authorization: Bearer $CF_API_TOKEN" "https://api.cloudflare.com/client/v4/accounts?per_page=50")
+            ACCOUNT_ID=$(printf '%s' "$DATA" | jq -r 'if .success then .result[0].id // empty else empty end')
+          fi
+          [[ "$ACCOUNT_ID" =~ ^[a-fA-F0-9]{32}$ ]]
+          SUBDOMAIN="$CF_WORKERS_SUBDOMAIN_INPUT"
+          if [ -z "$SUBDOMAIN" ]; then
+            DATA=$(curl -fsS -H "Authorization: Bearer $CF_API_TOKEN" "https://api.cloudflare.com/client/v4/accounts/$ACCOUNT_ID/workers/subdomain")
+            SUBDOMAIN=$(printf '%s' "$DATA" | jq -r 'if .success then .result.subdomain // empty else empty end')
+          fi
+          [[ "$SUBDOMAIN" =~ ^[a-zA-Z0-9-]+$ ]]
+          echo "CF_ACCOUNT_ID=$ACCOUNT_ID" >> "$GITHUB_ENV"
+          echo "CF_WORKERS_SUBDOMAIN=$SUBDOMAIN" >> "$GITHUB_ENV"
+          echo "Isolated matrix target resolved. Existing Workers/D1/KV will not be edited."
+      - name: Deploy every component, capture all failures, then clean probes
+        working-directory: engine
+        shell: bash
+        run: |
+          set -uo pipefail
+          export CLOUDFLARE_API_TOKEN="$CF_API_TOKEN"
+          export CLOUDFLARE_ACCOUNT_ID="$CF_ACCOUNT_ID"
+          FAILED=0
+          DEPLOYED=()
+          REPORT="$GITHUB_WORKSPACE/v2-component-matrix.txt"
+          : > "$REPORT"
+          cleanup() {
+            echo "## Cleanup" >> "$REPORT"
+            for name in "${DEPLOYED[@]}"; do
+              result=$(curl -sS --max-time 20 -X DELETE "https://api.cloudflare.com/client/v4/accounts/$CF_ACCOUNT_ID/workers/scripts/$name" -H "Authorization: Bearer $CF_API_TOKEN" || true)
+              if printf '%s' "$result" | grep -q '"success":true'; then echo "- removed temporary $name" >> "$REPORT"; else echo "- cleanup not confirmed for $name" >> "$REPORT"; fi
+            done
+          }
+          trap cleanup EXIT
+
+          probe() {
+            local label="$1" config="$2" path="$3" method="$4" payload="$5"
+            local name status body tmp
+            name=$(sed -n 's/^name = "\([^"]*\)"/\1/p' "$config" | head -1)
+            echo "===== $label | $name | $method $path ====="
+            if ! npx wrangler deploy --config "$config"; then
+              echo "FAIL | $label | DEPLOY_FAILED" | tee -a "$REPORT"
+              FAILED=$((FAILED+1)); return 0
+            fi
+            DEPLOYED+=("$name")
+            sleep 12
+            tmp=$(mktemp)
+            if [ "$method" = "POST" ]; then
+              status=$(curl -sS --max-time 15 -X POST -H 'content-type: application/json' --data "$payload" -o "$tmp" -w '%{http_code}' "https://$name.$CF_WORKERS_SUBDOMAIN.workers.dev$path" || true)
+            else
+              status=$(curl -sS --max-time 15 -o "$tmp" -w '%{http_code}' "https://$name.$CF_WORKERS_SUBDOMAIN.workers.dev$path" || true)
+            fi
+            body=$(cat "$tmp" 2>/dev/null || true); rm -f "$tmp"
+            body=$(printf '%s' "$body" | tr '\n' ' ' | cut -c1-500)
+            echo "RESULT | $label | HTTP $status | $body" | tee -a "$REPORT"
+            case "$status" in 2??|3??) ;; *) FAILED=$((FAILED+1)); echo "FAIL | $label | HTTP_$status" >> "$REPORT";; esac
+          }
+
+          probe "01 core" "rebuild-v1/worker-01-core-v1/wrangler.toml" "/" GET ""
+          probe "02 app" "rebuild-v1/worker-02-app-v1/wrangler.toml" "/" GET ""
+          probe "03 config" "rebuild-v1/worker-03-config-v1/wrangler.toml" "/__module-check" GET ""
+          probe "04 protocol" "rebuild-v1/worker-04-protocol-v1/wrangler.toml" "/__module-check" GET ""
+          probe "05 storage" "rebuild-v1/worker-05-storage-v1/wrangler.toml" "/" GET ""
+          probe "06 gateway" "rebuild-v1/worker-06-gateway-v1/wrangler.toml" "/" GET ""
+          probe "07 dns" "rebuild-v1/worker-07-dns-v1/wrangler.toml" "/__module-check" GET ""
+          probe "08 transport" "rebuild-v1/worker-08-transport-v1/wrangler.toml" "/__module-check" GET ""
+          probe "09 admin" "rebuild-v1/worker-09-admin-v1/wrangler.toml" "/" GET ""
+          probe "10 connectivity" "rebuild-v1/worker-10-connectivity-v1/wrangler.toml" "/__module-check" GET ""
+          probe "11 panel" "rebuild-v1/worker-11-panel-v1/wrangler.toml" "/" GET ""
+          probe "12 request-body" "rebuild-v1/worker-12-request-body-v1/wrangler.toml" "/parse" POST '{"probe":true}'
+          probe "13 rate-limit" "rebuild-v1/worker-13-rate-limit-v1/wrangler.toml" "/check" GET ""
+
+          echo "TOTAL_FAILURES=$FAILED" | tee -a "$REPORT"
+          exit 0
+      - name: Publish full discovery report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: zerynx-v2-component-discovery
+          path: v2-component-matrix.txt
+          if-no-files-found: warn
