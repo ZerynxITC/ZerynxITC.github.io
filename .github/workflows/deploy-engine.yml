@@ -306,8 +306,8 @@ jobs:
             exit 1
           fi
 
-      - name: Deploy three additional Cloudflare route gateways (paused during core stabilization)
-        if: ${{ false }}
+      - name: Deploy three additional Cloudflare route gateways
+        if: success()
         id: deploy-backups
         working-directory: engine
         shell: bash
@@ -355,8 +355,8 @@ jobs:
           echo "WORKER_BASE_URL=https://zerynx-engine-prod-v2.${CF_WORKERS_SUBDOMAIN}.workers.dev" >> "$GITHUB_ENV"
           echo "EDGE_WORKER_BASE_URLS=https://zerynx-config-edge-2.${CF_WORKERS_SUBDOMAIN}.workers.dev,https://zerynx-config-edge-3.${CF_WORKERS_SUBDOMAIN}.workers.dev,https://zerynx-config-edge-4.${CF_WORKERS_SUBDOMAIN}.workers.dev" >> "$GITHUB_ENV"
 
-      - name: Verify all four independent engine replicas (paused during core stabilization)
-        if: ${{ false }}
+      - name: Verify all four independent engine replicas
+        if: success()
         id: verify-engine-replicas
         working-directory: engine
         shell: bash
@@ -537,28 +537,28 @@ jobs:
         run: node scripts/smoke-api.mjs
 
       - name: Verify VLESS WebSocket to TCP data path
-        if: ${{ false }} # Run after core and gateway health is confirmed.
+        if: success()
         working-directory: engine
         env:
           WORKER_BASE_URL: ${{ env.WORKER_BASE_URL }}
         run: node scripts/smoke-vless.mjs
 
       - name: Verify Trojan WebSocket to TCP data path
-        if: ${{ false }} # Run after core and gateway health is confirmed.
+        if: success()
         working-directory: engine
         env:
           WORKER_BASE_URL: ${{ env.WORKER_BASE_URL }}
         run: node scripts/smoke-trojan.mjs
 
       - name: Report YouTube, Instagram and Telegram TCP reachability
-        if: ${{ false }} # Run after core and gateway health is confirmed.
+        if: success()
         working-directory: engine
         env:
           WORKER_BASE_URL: ${{ env.WORKER_BASE_URL }}
         run: node scripts/smoke-sites.mjs
 
       - name: Verify all three backup gateways and their TCP data paths
-        if: ${{ false }} # Run after core and gateway health is confirmed.
+        if: success()
         working-directory: engine
         shell: bash
         run: |
