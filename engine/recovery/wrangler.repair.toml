@@ -11,3 +11,7 @@ AUTO_REPAIR_ENABLED = "false"
 [[services]]
 binding = "DEPLOYMENT"
 service = "zerynx-recovery-deployment"
+
+[[kv_namespaces]]
+binding = "RECOVERY_STATE"
+id = "__BOT_STATE_KV_ID__"

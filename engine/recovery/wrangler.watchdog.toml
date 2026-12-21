@@ -15,3 +15,7 @@ service = "zerynx-recovery-diagnostician"
 [[services]]
 binding = "REPAIR"
 service = "zerynx-recovery-repair"
+
+[[kv_namespaces]]
+binding = "RECOVERY_STATE"
+id = "__BOT_STATE_KV_ID__"
