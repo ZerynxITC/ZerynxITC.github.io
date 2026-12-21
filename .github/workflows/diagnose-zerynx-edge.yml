@@ -65,3 +65,5 @@ jobs:
             }
           }
           NODE
+
+# Trigger read-only diagnosis after the replacement edge rollout.
