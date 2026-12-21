@@ -375,37 +375,42 @@ jobs:
         run: |
           set -euo pipefail
           ENGINE_URLS="https://zerynx-engine-prod-v2.$CF_WORKERS_SUBDOMAIN.workers.dev,$EDGE_WORKER_BASE_URLS"
-          IFS=',' read -r -a URLS <<< "$ENGINE_URLS"
-          sleep 120 # Allow all newly deployed workers.dev routes to propagate once.
-          for base in "${URLS[@]}"; do
-            echo "Verifying full engine replica: $base"
-            node --input-type=module - "$base" <<'NODE'
-            const base = process.argv[2];
-            const expectedHost = new URL(base).hostname;
-            let boot = null, bootBody = "";
+          export ENGINE_URLS
+          sleep 120 # Allow newly deployed workers.dev routes to propagate once.
+          node --input-type=module <<'NODE'
+          const urls = (process.env.ENGINE_URLS || "").split(",").map(x => x.trim()).filter(Boolean);
+          const results = [];
+          async function probe(base, path, timeout = 12000) {
             try {
-              boot = await fetch(base + "/", { cache: "no-store", signal: AbortSignal.timeout(10000) });
-              bootBody = await boot.text();
+              const response = await fetch(base + path, { cache: "no-store", signal: AbortSignal.timeout(timeout) });
+              const body = await response.text();
+              return { status: response.status, ok: response.ok, contentType: response.headers.get("content-type") || "", body: body.slice(0, 900) };
             } catch (error) {
-              throw new Error("Engine replica boot request failed for " + expectedHost + ": " + String(error));
+              return { status: 0, ok: false, error: String(error) };
             }
-            let bootData = null;
-            try { bootData = JSON.parse(bootBody); } catch {}
-            if (!boot?.ok || bootData?.status !== "ready") {
-              throw new Error("Engine replica did not become ready: " + expectedHost + " " + bootBody.slice(0, 500));
-            }
-            const health = await fetch(base + "/api/v1/health", { cache: "no-store", signal: AbortSignal.timeout(12000) });
-            const healthBody = await health.text();
-            if (!health.ok || !healthBody.includes('"status":"ready"')) throw new Error("Engine replica D1 health failed: " + expectedHost + " " + healthBody.slice(0, 500));
-            const capacity = await fetch(base + "/api/v1/capacity", { cache: "no-store", signal: AbortSignal.timeout(12000) });
-            if (!capacity.ok) throw new Error("Engine replica capacity endpoint failed: " + expectedHost + " HTTP " + capacity.status);
-            for (const protocolPath of ["/api/v1/connect/de-balanced", "/api/v1/trojan/de-balanced"]) {
-              const probe = await fetch(base + protocolPath, { cache: "no-store", signal: AbortSignal.timeout(10000) });
-              if (probe.status !== 426) throw new Error("Engine protocol route failed: " + expectedHost + protocolPath + " HTTP " + probe.status);
-            }
-            console.log(JSON.stringify({ engine: expectedHost, boot: "ok", d1: "ready", vless: "ready", trojan: "ready" }));
+          }
+          for (const base of urls) {
+            const host = new URL(base).hostname;
+            const result = { engine: host, checks: {} };
+            result.checks.boot = await probe(base, "/");
+            const bootBody = result.checks.boot.body || "";
+            let bootJson = null;
+            try { bootJson = JSON.parse(bootBody); } catch {}
+            result.checks.boot.ready = result.checks.boot.status === 200 && bootJson?.status === "ready";
+            result.checks.health = await probe(base, "/api/v1/health");
+            result.checks.health.ready = result.checks.health.status === 200 && (result.checks.health.body || "").includes('"status":"ready"');
+            result.checks.capacity = await probe(base, "/api/v1/capacity");
+            result.checks.vless = await probe(base, "/api/v1/connect/de-balanced");
+            result.checks.trojan = await probe(base, "/api/v1/trojan/de-balanced");
+            result.ok = result.checks.boot.ready && result.checks.health.ready &&
+              result.checks.capacity.ok && result.checks.vless.status === 426 && result.checks.trojan.status === 426;
+            results.push(result);
+            console.log("ENGINE_REPLICA_RESULT " + JSON.stringify(result));
+          }
+          const failed = results.filter(x => !x.ok);
+          console.log("ENGINE_REPLICA_SUMMARY " + JSON.stringify({ total: results.length, passed: results.length - failed.length, failed: failed.map(x => x.engine) }));
+          if (urls.length !== 4 || failed.length) process.exitCode = 1;
           NODE
-          done
 
       - name: Inspect core Worker route, current version and known stable version
         if: failure() && steps.verify-core-atomic.outcome == 'failure'
