@@ -11,7 +11,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: zerynx-v2-component-matrix
+  group: zerynx-v2-d1-integration
   cancel-in-progress: false
 
 jobs:
