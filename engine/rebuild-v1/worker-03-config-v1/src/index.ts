@@ -1,4 +1,4 @@
-import { buildTransportConfigs, buildTrojanConfigs } from "../../../src/config-generator";
+import { buildTransportConfigs, buildTrojanConfigs } from "../../../src/config-generator.ts";
 
 export default {
   async fetch(request: Request): Promise<Response> {
