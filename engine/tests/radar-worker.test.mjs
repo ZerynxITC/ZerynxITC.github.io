@@ -14,7 +14,7 @@ test("radar Worker rejects unauthorized scans and invalid task assignments",asyn
  const env={RADAR_POOL_ID:"1",INTERNAL_TOKEN:token,RADAR_HOST_ALLOWLIST:'["example.workers.dev"]',RADAR_DB:{batch:async()=>[],prepare:()=>({bind:()=>({})})}};
  const unauthorized=await radar.fetch(new Request("https://radar.example/internal/radar/scan",{method:"POST",body:"{}"}),env);
  assert.equal(unauthorized.status,401);
- const mismatch=await radar.fetch(new Request("https://radar.example/internal/radar/scan",{method:"POST",headers:{authorization:"Bearer "+token,"content-type":"application/json"},body:JSON.stringify({core_id:1,kind:"ip",radar_index:2,host:"example.workers.dev"})}),env);
+ const mismatch=await radar.fetch(new Request("https://radar.example/internal/radar/scan",{method:"POST",headers:{authorization:"Bearer "+token,"content-type":"application/json"},body:JSON.stringify({core_id:1,kind:"ip",radar_index:2,store_id:2,host:"example.workers.dev"})}),env);
  assert.equal(mismatch.status,200);
  const mismatchBody=await mismatch.json();
  assert.equal(mismatchBody.ok,false);
@@ -49,7 +49,7 @@ test("DNS radar persists provider evidence to the dedicated D1 store",async()=>{
  try{
   const response=await radar.fetch(new Request("https://radar.example/internal/radar/batch",{
    method:"POST",headers:{authorization:"Bearer "+token,"content-type":"application/json"},
-   body:JSON.stringify({tasks:[{core_id:1,kind:"dns",radar_index:1,host:"example.workers.dev"}]})
+   body:JSON.stringify({tasks:[{core_id:1,kind:"dns",radar_index:1,store_id:4,host:"example.workers.dev"}]})
   }),{RADAR_POOL_ID:"2",INTERNAL_TOKEN:token,RADAR_HOST_ALLOWLIST:'["example.workers.dev"]',RADAR_DB});
   assert.equal(response.status,200);
   const body=await response.json();

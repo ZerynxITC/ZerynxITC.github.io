@@ -100,3 +100,11 @@ test("radar task manifest contains exactly seventy tasks balanced over four pool
  assert.equal(tasks.filter(task=>task.kind==="ip").length,35);
  assert.equal(tasks.filter(task=>task.kind==="dns").length,35);
 });
+
+test("each core maps five IP and five DNS radars into six logical storage buckets",async()=>{
+ const {getRadarStoreId}=await import("../src/core-i7.ts");
+ for(let core=1;core<=7;core++){
+  assert.deepEqual([1,2,3,4,5].map(i=>getRadarStoreId("ip",i)),[1,2,3,1,2]);
+  assert.deepEqual([1,2,3,4,5].map(i=>getRadarStoreId("dns",i)),[4,5,6,4,5]);
+ }
+});

@@ -1,4 +1,4 @@
-import { getRadarTaskPool, scoreCandidate, rankCandidates } from "../src/core-i7.ts";
+import { getRadarTaskPool, getRadarStoreId, scoreCandidate, rankCandidates } from "../src/core-i7.ts";
 import { resolveWorkerIPv4Evidence } from "../src/dns-radar.ts";
 
 interface Env {
@@ -53,6 +53,8 @@ export default {
       if((kind!=="ip"&&kind!=="dns")||!Number.isInteger(core)||!Number.isInteger(index))return {ok:false,error:"INVALID_RADAR_TASK"};
       const pool=getRadarTaskPool(core,kind,index);
       if(pool!==poolId)return {ok:false,error:"TASK_ASSIGNED_TO_DIFFERENT_POOL",expected_pool:pool};
+      const storeId=getRadarStoreId(kind as "ip"|"dns",index);
+      if(Number(task.store_id)!==storeId)return {ok:false,error:"INVALID_RADAR_STORE_ASSIGNMENT",expected_store:storeId};
       const host=String(task.host||"").toLowerCase();
       if(!allowlist.includes(host))return {ok:false,error:"HOST_NOT_ALLOWLISTED"};
       const evidence=await resolveWorkerIPv4Evidence(host);
@@ -68,16 +70,16 @@ export default {
         }));
         ranked=rankCandidates(probes).map(item=>({ip:item.value,score:item.score,latency_ms:item.latencyMs}));
       }
-      const result={ok:true,pool,core_id:core,kind,radar_index:index,host,providers:evidence,results:ranked,checked_at:new Date().toISOString()};
+      const result={ok:true,pool,store_id:storeId,core_id:core,kind,radar_index:index,host,providers:evidence,results:ranked,checked_at:new Date().toISOString()};
       return result;
     }));
     if(!env.RADAR_DB)return json({ok:false,error:"RADAR_DATABASE_NOT_CONFIGURED"},503);
     const statements=results.filter(item=>(item as Record<string,unknown>).ok===true).map(raw=>{
       const item=raw as Record<string,unknown>;
       return env.RADAR_DB!.prepare(
-        "INSERT INTO radar_results (id,core_id,pool_id,radar_kind,radar_index,host,payload_json,checked_at) VALUES (?,?,?,?,?,?,?,?) " +
+        "INSERT INTO radar_results (id,core_id,pool_id,store_id,radar_kind,radar_index,host,payload_json,checked_at) VALUES (?,?,?,?,?,?,?,?,?) " +
         "ON CONFLICT(core_id,radar_kind,radar_index,host) DO UPDATE SET pool_id=excluded.pool_id,payload_json=excluded.payload_json,checked_at=excluded.checked_at"
-      ).bind(crypto.randomUUID(),item.core_id,poolId,item.kind,item.radar_index,item.host,JSON.stringify(item),Date.now());
+      ).bind(crypto.randomUUID(),item.core_id,poolId,item.store_id,item.kind,item.radar_index,item.host,JSON.stringify(item),Date.now());
     });
     try{if(statements.length)await env.RADAR_DB.batch(statements);}
     catch(error){console.error("ZERYNX_RADAR_D1_WRITE_FAILURE",error instanceof Error?error.message:"unknown");return json({ok:false,error:"RADAR_PERSISTENCE_FAILED"},503);}

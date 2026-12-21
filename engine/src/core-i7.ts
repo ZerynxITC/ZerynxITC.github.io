@@ -60,13 +60,17 @@ export interface CoreTopology {
   optimizers: readonly string[];
 }
 
-export interface RadarTask { core_id: number; kind: "ip" | "dns"; radar_index: number; pool: number; }
+export interface RadarTask { core_id: number; kind: "ip" | "dns"; radar_index: number; pool: number; store_id: number; }
+export function getRadarStoreId(kind: "ip" | "dns", index: number): number {
+  if (!Number.isInteger(index) || index < 1 || index > 5) throw new RangeError("RADAR_INDEX_OUT_OF_RANGE");
+  return kind === "ip" ? ((index - 1) % 3) + 1 : ((index - 1) % 3) + 4;
+}
 export function listRadarTasks(): RadarTask[] {
   const tasks: RadarTask[] = [];
   for (let core = 1; core <= CORE_COUNT; core++) {
     for (const kind of ["ip", "dns"] as const) {
       for (let index = 1; index <= 5; index++) {
-        tasks.push({ core_id: core, kind, radar_index: index, pool: getRadarTaskPool(core, kind, index) });
+        tasks.push({ core_id: core, kind, radar_index: index, pool: getRadarTaskPool(core, kind, index), store_id: getRadarStoreId(kind, index) });
       }
     }
   }
