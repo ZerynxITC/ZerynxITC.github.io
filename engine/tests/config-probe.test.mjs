@@ -44,7 +44,7 @@ test("tester keeps backwards compatibility with an eight-profile VLESS feed",()=
 test("tester rejects unapproved edge hosts and unsupported path prefixes",()=>{
  const uri=makeUri("vless","balanced").replace(gatewayHost,"untrusted.workers.dev");
  assert.throws(()=>validateConfigUri(uri,engineHost,allowed),/INVALID_CONFIG_ENDPOINT/);
- const bad=makeUri("trojan","balanced").replace("/api/v1/trojan/","/api/v1/connect/");
+ const bad=makeUri("trojan","balanced").replace("%2Fapi%2Fv1%2Ftrojan%2F","%2Fapi%2Fv1%2Fconnect%2F");
  assert.throws(()=>validateConfigUri(bad,engineHost,allowed),/INVALID_CONFIG_PATH/);
 });
 
