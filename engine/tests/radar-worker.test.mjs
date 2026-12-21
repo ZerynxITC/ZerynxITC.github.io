@@ -26,3 +26,37 @@ test("radar batch endpoint rejects batches larger than four tasks",async()=>{
  const response=await radar.fetch(new Request("https://radar.example/internal/radar/batch",{method:"POST",headers:{authorization:"Bearer "+token,"content-type":"application/json"},body:JSON.stringify({tasks})}),{RADAR_POOL_ID:"1",INTERNAL_TOKEN:token,RADAR_HOST_ALLOWLIST:'["example.workers.dev"]'});
  assert.equal(response.status,400);
 });
+
+test("DNS radar persists provider evidence to the dedicated D1 store",async()=>{
+ const originalFetch=globalThis.fetch;
+ const written=[];
+ const RADAR_DB={
+  prepare(sql){return {bind(...values){return {sql,values};}};},
+  async batch(statements){written.push(...statements);return [];}
+ };
+ globalThis.fetch=async(input)=>{
+  const url=new URL(String(input));
+  const encoded=(url.searchParams.get("dns")||"").replace(/-/g,"+").replace(/_/g,"/");
+  const query=Uint8Array.from(atob(encoded),c=>c.charCodeAt(0));
+  const question=query.slice(12);
+  const answer=Uint8Array.from([0xc0,0x0c,0,1,0,1,0,0,0,60,0,4,104,16,0,1]);
+  const packet=new Uint8Array(12+question.length+answer.length);
+  const view=new DataView(packet.buffer);
+  view.setUint16(0,(query[0]<<8)|query[1]);view.setUint16(2,0x8180);view.setUint16(4,1);view.setUint16(6,1);
+  packet.set(question,12);packet.set(answer,12+question.length);
+  return new Response(packet,{status:200,headers:{"content-type":"application/dns-message"}});
+ };
+ try{
+  const response=await radar.fetch(new Request("https://radar.example/internal/radar/batch",{
+   method:"POST",headers:{authorization:"Bearer "+token,"content-type":"application/json"},
+   body:JSON.stringify({tasks:[{core_id:1,kind:"dns",radar_index:1,host:"example.workers.dev"}]})
+  }),{RADAR_POOL_ID:"2",INTERNAL_TOKEN:token,RADAR_HOST_ALLOWLIST:'["example.workers.dev"]',RADAR_DB});
+  assert.equal(response.status,200);
+  const body=await response.json();
+  assert.equal(body.ok,true);
+  assert.equal(body.results[0].providers.length,5);
+  assert.equal(written.length,1);
+  assert.match(written[0].sql,/INSERT INTO radar_results/);
+  assert.equal(written[0].values[3],"dns");
+ }finally{globalThis.fetch=originalFetch;}
+});
