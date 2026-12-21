@@ -48,6 +48,9 @@ CI performs a Wrangler `--dry-run` bundle for every `worker-*/wrangler.toml`; th
 | R3 | Rate limiting | `enforceRateLimit` uses KV `get` then `put`; concurrent requests can read the same counter and exceed the configured limit | Code inspection of `engine/src/app.ts` | Open — fix after discovery |
 | R4 | Module isolation | Node test runner initially failed to resolve extensionless TS imports in the new slices | CI run 50735780477; imports changed to explicit `.ts`; follow-up CI pending | Fixed in branch |
 | R5 | D1 health | Health check was embedded in app module, making DB boot path harder to isolate | Extracted to `engine/src/d1-health.ts` and app now calls shared probe | Fixed in branch |
+| R6 | Request body limits | `readJson` calls `request.text()` before enforcing measured byte size; requests without a trustworthy Content-Length can be fully buffered before rejection | Code inspection of `engine/src/app.ts` | Open — bounded streaming read required |
+| R7 | Health response compatibility | Extracted D1 probe dropped the healthy response `timestamp` field from the previous `/api/v1/health` contract | Compare pre-extraction `health()` with `engine/src/d1-health.ts` | Open — restore response field during repair |
+| R8 | Rate-limit counter parsing | A malformed KV counter becomes `NaN`; the comparison does not block and `NaN` can be written back, disabling that key's limit | Code inspection of `enforceRateLimit` in `engine/src/app.ts` | Open — validate/reset counter during repair |
 
 
 ## Gate before deployment
