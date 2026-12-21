@@ -54,8 +54,9 @@ jobs:
           sed -i 's/name = "zerynx-engine-prod-v2"/name = "zerynx-engine-stage-v3"/' wrangler.stage.toml
           sed -i 's#main = "src/app.ts"#main = "src/entry.js"#' wrangler.stage.toml
           sed -i 's#WORKER_BASE_URL = .*#WORKER_BASE_URL = "https://zerynx-engine-stage-v3.'"$CF_WORKERS_SUBDOMAIN"'.workers.dev"#' wrangler.stage.toml
-          sed -i '/^\[\[d1_databases\]\]/,/^$/d; /^\[\[kv_namespaces\]\]/,/^$/d' wrangler.stage.toml
-          echo "Stage 0 config has no D1/KV bindings; full bindings are preserved in wrangler.stage.full.toml."
+          sed -i '/^\[\[d1_databases\]\]/,/^$/d; /^\[\[kv_namespaces\]\]/,/^$/d; /^\[vars\]/,/^$/d; /^\[observability\]/,/^$/d' wrangler.stage.toml
+          sed -i 's/compatibility_date = "2025-03-01"/compatibility_date = "2026-12-21"/' wrangler.stage.toml
+          echo "Stage 0 uses only a plain JS entrypoint, no bindings, vars or observability; current compatibility date."
       - name: Stage 0 — deploy a plain-text Worker with no bindings or imports
         working-directory: engine
         shell: bash
