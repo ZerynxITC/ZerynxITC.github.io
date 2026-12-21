@@ -44,6 +44,7 @@ jobs:
           compatibility_date = "2025-03-01"
           workers_dev = true
           minify = true
+          compatibility_flags = ["global_fetch_strictly_public"]
           EOF
           npx wrangler deploy --config wrangler.zerynx-edge-canary-01.toml
       - name: Single read-only health verification
