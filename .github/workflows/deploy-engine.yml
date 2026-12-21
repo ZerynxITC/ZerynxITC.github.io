@@ -5,6 +5,9 @@ on:
   # Re-run after Cloudflare API token refresh (2026-12-20).
   push:
     branches: [main]
+    paths-ignore:
+      - ".github/workflows/deploy-engine.yml"
+      - "engine/diagnostics/trigger-1101.txt"
   workflow_dispatch:
     inputs:
       bootstrap_resources:
