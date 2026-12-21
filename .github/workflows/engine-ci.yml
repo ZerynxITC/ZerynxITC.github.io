@@ -42,5 +42,7 @@ jobs:
       - name: Unit and regression tests
         working-directory: engine
         run: npm test
+      - name: Isolated v1 Worker slice tests
+        run: node --experimental-strip-types --test engine/rebuild-v1/worker-*/tests/*.test.mjs
       - name: Isolated v1 core Worker tests
         run: node --test engine/rebuild-v1/worker-01-core-v1/tests/*.test.mjs
