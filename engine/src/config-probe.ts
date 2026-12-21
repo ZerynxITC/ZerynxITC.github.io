@@ -348,7 +348,9 @@ export default {
       const checks: Array<{ target: string; ok: boolean; status_line?: string; latency_ms?: number; error?: string }> = [];
       for (const target of targets) {
         try {
-          const result = await testVlessTunnel(report.profiles[0].uri, target, 4000);
+          const firstVless = report.profiles.find(profile => profile.protocol === "vless");
+          if (!firstVless) throw new Error("VLESS_PROFILE_MISSING");
+          const result = await testVlessTunnel(firstVless.uri, target, 4000);
           checks.push({ target, ...result });
         } catch (error) {
           checks.push({ target, ok: false, error: error instanceof Error ? error.message : "TARGET_PROBE_FAILED" });
@@ -360,7 +362,7 @@ export default {
         stage: "vless_multi_service_probe_completed",
         engine: { status: "healthy", data_plane: health.data_plane || "unknown" },
         configs: report,
-        tunnel_test: { profile_id: report.profiles[0].profile_id, transport: "VLESS WebSocket/TCP", targets: checks, reachable, total: checks.length },
+        tunnel_test: { profile_id: report.profiles.find(profile => profile.protocol === "vless")?.profile_id || "unknown", transport: "VLESS WebSocket/TCP", targets: checks, reachable, total: checks.length },
         tunnel_tested: true,
         note: "Checks are bounded HTTP HEAD reachability tests through the VLESS TCP tunnel. They do not measure video throughput, Telegram media delivery, UDP/QUIC, or guarantee access from every client ISP. Probe traffic is counted against the subscription."
       });
