@@ -51,7 +51,10 @@ jobs:
           export CLOUDFLARE_ACCOUNT_ID="$CF_ACCOUNT_ID"
           FAILED=0
           DEPLOYED=()
+          DB_ID=""
+          DB_NAME="zerynx-v2-probe-$GITHUB_RUN_ID"
           REPORT="$GITHUB_WORKSPACE/v2-component-matrix.txt"
+          RATE_CONFIG="rebuild-v1/worker-13-rate-limit-v1/wrangler.probe.toml"
           : > "$REPORT"
           cleanup() {
             echo "## Cleanup" >> "$REPORT"
@@ -59,14 +62,49 @@ jobs:
               result=$(curl -sS --max-time 20 -X DELETE "https://api.cloudflare.com/client/v4/accounts/$CF_ACCOUNT_ID/workers/scripts/$name" -H "Authorization: Bearer $CF_API_TOKEN" || true)
               if printf '%s' "$result" | grep -q '"success":true'; then echo "- removed temporary $name" >> "$REPORT"; else echo "- cleanup not confirmed for $name" >> "$REPORT"; fi
             done
+            if [ -n "$DB_ID" ]; then
+              result=$(curl -sS --max-time 20 -X DELETE "https://api.cloudflare.com/client/v4/accounts/$CF_ACCOUNT_ID/d1/database/$DB_ID" -H "Authorization: Bearer $CF_API_TOKEN" || true)
+              if printf '%s' "$result" | grep -q '"success":true'; then echo "- removed temporary D1 $DB_NAME" >> "$REPORT"; else echo "- D1 cleanup not confirmed for $DB_NAME" >> "$REPORT"; fi
+            fi
+            rm -f "$RATE_CONFIG"
           }
           trap cleanup EXIT
+
+          echo "===== Prepare isolated D1 for rate-limit probe ====="
+          CREATE=$(curl -sS --max-time 30 -X POST "https://api.cloudflare.com/client/v4/accounts/$CF_ACCOUNT_ID/d1/database" \
+            -H "Authorization: Bearer $CF_API_TOKEN" -H "content-type: application/json" \
+            --data "$(jq -nc --arg name "$DB_NAME" '{name:$name}')")
+          DB_ID=$(printf '%s' "$CREATE" | jq -r 'if .success == true then .result.uuid // empty else empty end')
+          if [ -z "$DB_ID" ]; then
+            echo "FAIL | rate-limit D1 create | $(printf '%s' "$CREATE" | jq -c '.errors // .')" | tee -a "$REPORT"
+            FAILED=$((FAILED+1))
+          else
+            SQL='CREATE TABLE IF NOT EXISTS rate_limits (bucket_key TEXT PRIMARY KEY, request_count INTEGER NOT NULL CHECK (request_count >= 0), expires_at INTEGER NOT NULL); CREATE INDEX IF NOT EXISTS idx_rate_limits_expires_at ON rate_limits (expires_at);'
+            APPLY=$(curl -sS --max-time 30 -X POST "https://api.cloudflare.com/client/v4/accounts/$CF_ACCOUNT_ID/d1/database/$DB_ID/query" \
+              -H "Authorization: Bearer $CF_API_TOKEN" -H "content-type: application/json" \
+              --data "$(jq -nc --arg sql "$SQL" '{sql:$sql}')")
+            if ! printf '%s' "$APPLY" | jq -e '.success == true' >/dev/null; then
+              echo "FAIL | rate-limit D1 migration | $(printf '%s' "$APPLY" | jq -c '.errors // .')" | tee -a "$REPORT"
+              FAILED=$((FAILED+1))
+              DB_ID=""
+            else
+              cp rebuild-v1/worker-13-rate-limit-v1/wrangler.toml "$RATE_CONFIG"
+              cat >> "$RATE_CONFIG" <<EOF
+          [[d1_databases]]
+          binding = "DB"
+          database_name = "$DB_NAME"
+          database_id = "$DB_ID"
+          EOF
+              echo "PASS | isolated D1 created and migrated | $DB_NAME" | tee -a "$REPORT"
+            fi
+          fi
 
           probe() {
             local label="$1" config="$2" path="$3" method="$4" payload="$5"
             local name status body tmp
             name=$(sed -n 's/^name = "\([^"]*\)"/\1/p' "$config" | head -1)
             echo "===== $label | $name | $method $path ====="
+            if [ "$label" = "13 rate-limit" ] && [ -f "$RATE_CONFIG" ]; then config="$RATE_CONFIG"; fi
             if ! npx wrangler deploy --config "$config"; then
               echo "FAIL | $label | DEPLOY_FAILED" | tee -a "$REPORT"
               FAILED=$((FAILED+1)); return 0
@@ -97,7 +135,24 @@ jobs:
           probe "10 connectivity" "rebuild-v1/worker-10-connectivity-v1/wrangler.toml" "/__module-check" GET ""
           probe "11 panel" "rebuild-v1/worker-11-panel-v1/wrangler.toml" "/" GET ""
           probe "12 request-body" "rebuild-v1/worker-12-request-body-v1/wrangler.toml" "/parse" POST '{"probe":true}'
-          probe "13 rate-limit" "rebuild-v1/worker-13-rate-limit-v1/wrangler.toml" "/check" GET ""
+          if [ -f "$RATE_CONFIG" ]; then
+            probe "13 rate-limit" "rebuild-v1/worker-13-rate-limit-v1/wrangler.toml" "/check" GET ""
+            RATE_URL="https://zerynx-rate-limit-v1.$CF_WORKERS_SUBDOMAIN.workers.dev/check"
+            RATE_CODES=()
+            for attempt in 1 2 3 4 5; do
+              code=$(curl -sS --max-time 15 -o /tmp/zerynx-rate-body -w '%{http_code}' "$RATE_URL" || true)
+              RATE_CODES+=("$code")
+            done
+            echo "RATE_LIMIT_SEQUENCE=${RATE_CODES[*]}" | tee -a "$REPORT"
+            if [ "${RATE_CODES[0]}" = "200" ] && [ "${RATE_CODES[1]}" = "200" ] && [ "${RATE_CODES[2]}" = "200" ] && [ "${RATE_CODES[3]}" = "429" ] && [ "${RATE_CODES[4]}" = "429" ]; then
+              echo "PASS | rate-limit enforcement | first 3 allowed, next 2 blocked" | tee -a "$REPORT"
+            else
+              echo "FAIL | rate-limit enforcement | unexpected status sequence" | tee -a "$REPORT"
+              FAILED=$((FAILED+1))
+            fi
+          else
+            echo "SKIP | rate-limit runtime probe | isolated D1 unavailable" | tee -a "$REPORT"
+          fi
 
           echo "TOTAL_FAILURES=$FAILED" | tee -a "$REPORT"
           exit 0
