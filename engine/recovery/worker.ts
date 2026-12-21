@@ -304,7 +304,17 @@ async function validator(request: Request, env: Env): Promise<Response> {
 }
 
 export default {
-  async scheduled(controller: ScheduledController, env: Env, ctx: ExecutionContext): Promise<void> {\n    if (String(env.RECOVERY_ROLE || "") !== "watchdog") return;\n    const targets = parseTargets(env.TARGET_WORKERS_JSON);\n    if (!targets.length) return;\n    const batches = Math.ceil(targets.length / 5);\n    const offset = (Math.floor(controller.scheduledTime / 60_000) % batches) * 5;\n    ctx.waitUntil(runWatchdog(env, offset).catch((error) => {\n      console.error("ZERYNX_RECOVERY_WATCHDOG_FAILURE", error instanceof Error ? error.message : "unknown");\n    }));\n  },\n  async fetch(request: Request, env: Env): Promise<Response> {
+  async scheduled(controller: ScheduledController, env: Env, ctx: ExecutionContext): Promise<void> {
+    if (String(env.RECOVERY_ROLE || "") !== "watchdog") return;
+    const targets = parseTargets(env.TARGET_WORKERS_JSON);
+    if (!targets.length) return;
+    const batches = Math.ceil(targets.length / 5);
+    const offset = (Math.floor(controller.scheduledTime / 60_000) % batches) * 5;
+    ctx.waitUntil(runWatchdog(env, offset).catch((error) => {
+      console.error("ZERYNX_RECOVERY_WATCHDOG_FAILURE", error instanceof Error ? error.message : "unknown");
+    }));
+  },
+  async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
     const role = String(env.RECOVERY_ROLE || "");
     if (request.method === "GET" && url.pathname === "/health") {
