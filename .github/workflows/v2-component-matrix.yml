@@ -158,6 +158,66 @@ jobs:
           probe "12 request-body" "rebuild-v1/worker-12-request-body-v1/wrangler.toml" "/parse" POST '{"probe":true}'
           if [ -f "$RATE_CONFIG" ]; then
             probe "13 rate-limit" "rebuild-v1/worker-13-rate-limit-v1/wrangler.toml" "/check" GET ""
+
+          route_check() {
+            local label="$1" name="$2" method="$3" path="$4" expected="$5" payload="${6:-}" origin="${7:-}"
+            local tmp status body
+            tmp=$(mktemp)
+            if [ "$method" = "POST" ]; then
+              status=$(curl -sS --max-time 15 -X POST -H 'content-type: application/json' \
+                ${origin:+-H "Origin: $origin"} --data "$payload" -o "$tmp" -w '%{http_code}' \
+                "https://$name.$CF_WORKERS_SUBDOMAIN.workers.dev$path" || true)
+            elif [ "$method" = "OPTIONS" ]; then
+              status=$(curl -sS --max-time 15 -X OPTIONS -H "Origin: $origin" \
+                -H 'Access-Control-Request-Method: GET' -o "$tmp" -w '%{http_code}' \
+                "https://$name.$CF_WORKERS_SUBDOMAIN.workers.dev$path" || true)
+            else
+              status=$(curl -sS --max-time 15 -H ${origin:+ "Origin: $origin"} -o "$tmp" -w '%{http_code}' \
+                "https://$name.$CF_WORKERS_SUBDOMAIN.workers.dev$path" || true)
+            fi
+            body=$(cat "$tmp" 2>/dev/null || true); rm -f "$tmp"
+            body=$(printf '%s' "$body" | tr '\n' ' ' | cut -c1-350)
+            echo "ROUTE | $label | HTTP $status expected $expected | $body" | tee -a "$REPORT"
+            if [ "$status" != "$expected" ]; then
+              echo "FAIL | $label | expected_$expected got_$status" | tee -a "$REPORT"
+              FAILED=$((FAILED+1))
+            fi
+          }
+
+          # Core routing and controlled error paths.
+          route_check "core health" "zerynx-core-v1" GET "/health" 200
+          route_check "core unknown route" "zerynx-core-v1" GET "/not-found" 404
+
+          # App public routes, missing-D1 behavior, auth and CORS.
+          route_check "app edge ping" "zerynx-app-v1" GET "/api/v1/ping" 200
+          route_check "app health without D1" "zerynx-app-v1" GET "/api/v1/health" 503
+          route_check "app radar without D1" "zerynx-app-v1" GET "/api/v1/radar" 503
+          route_check "app capacity without D1" "zerynx-app-v1" GET "/api/v1/capacity" 503
+          route_check "app admin auth required" "zerynx-app-v1" GET "/api/v1/admin/overview" 401
+          route_check "app unknown route" "zerynx-app-v1" GET "/no-such-route" 404
+          route_check "app allowed CORS preflight" "zerynx-app-v1" OPTIONS "/api/v1/health" 204 "" "https://zerynxit.github.io"
+          route_check "app denied CORS preflight" "zerynx-app-v1" OPTIONS "/api/v1/health" 403 "" "https://attacker.invalid"
+
+          # Gateway must forward the full request to its bound core Worker.
+          route_check "gateway forwarded health" "zerynx-gateway-v1" GET "/health" 200
+          route_check "gateway forwarded 404" "zerynx-gateway-v1" GET "/not-found" 404
+
+          # Storage returns a controlled 503 when no DB is attached.
+          route_check "storage missing D1" "zerynx-storage-v1" GET "/health" 503
+
+          # Request-body parser rejects malformed, non-object and oversized JSON.
+          route_check "request body malformed JSON" "zerynx-request-body-v1" POST "/parse" 400 "{"
+          route_check "request body array rejected" "zerynx-request-body-v1" POST "/parse" 400 "[1,2]"
+          route_check "request body oversized" "zerynx-request-body-v1" POST "/parse" 400 "{\"value\":\"$(printf 'x%.0s' {1..1200})\"}"
+          route_check "request body wrong method" "zerynx-request-body-v1" GET "/parse" 404
+
+          # The other module-only workers intentionally expose only their module-check route.
+          route_check "config unknown route" "zerynx-config-v1" GET "/" 404
+          route_check "protocol unknown route" "zerynx-protocol-v1" GET "/" 404
+          route_check "dns unknown route" "zerynx-dns-v1" GET "/" 404
+          route_check "transport unknown route" "zerynx-transport-v1" GET "/" 404
+
+          if [ -f "$RATE_CONFIG" ]; then
             RATE_URL="https://zerynx-rate-limit-v1.$CF_WORKERS_SUBDOMAIN.workers.dev/check"
             RATE_CODES=()
             for attempt in 1 2 3 4 5; do
