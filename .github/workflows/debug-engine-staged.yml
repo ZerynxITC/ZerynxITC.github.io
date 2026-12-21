@@ -1,3 +1,4 @@
+# Manual diagnostic refresh requested after the reported Cloudflare recovery.
 name: ZERYNX Engine — Staged Runtime Debug
 
 on:
