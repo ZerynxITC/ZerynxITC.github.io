@@ -51,8 +51,14 @@ test("public config pages and Cloudflare provisioner use the clean live Worker i
   const provisioner = readFileSync(new URL("../scripts/provision-cloudflare.mjs", import.meta.url), "utf8");
   assert.ok(configPage.includes("zerynx-engine-prod-v2.dna-dna2028.workers.dev"));
   assert.ok(dashboard.includes("zerynx-engine-prod-v2.dna-dna2028.workers.dev"));
-  assert.match(provisioner, /__NODE_HOST_ALLOWLIST__.*zerynx-engine-prod-v2/);
-  assert.match(provisioner, /__EDGE_WORKER_HOSTS__.*zerynx-engine-prod-v2/);
+  assert.match(provisioner, /__NODE_HOST_ALLOWLIST__.*zerynx-engine-prod-v2/, "the Core stays in the internal node allowlist");
+  const edgeHostList = provisioner.match(/\.replaceAll\("__EDGE_WORKER_HOSTS__", \[([^\]]+)\]/)?.[1] || "";
+  assert.deepEqual([...edgeHostList.matchAll(/"(zerynx-[a-z0-9-]+)"/g)].map((match) => match[1]), [
+    "zerynx-edge-canary-01",
+    "zerynx-edge-replacement-02",
+    "zerynx-edge-replacement-03",
+    "zerynx-edge-replacement-04"
+  ], "the Edge route list must contain exactly the four replacement gateways and exclude the Core");
 });
 
 
