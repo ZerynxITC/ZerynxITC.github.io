@@ -11,7 +11,7 @@ test("storage Worker boots without attaching a database", async () => {
 test("missing D1 binding returns a controlled 503", async () => {
   const response = await probeD1(undefined);
   assert.equal(response.status, 503);
-  assert.equal((await response.json()).error, "DATABASE_NOT_CONFIGURED");
+  assert.equal((await response.json()).status, "temporarily_unavailable");
 });
 
 test("healthy D1 binding passes SELECT 1 probe", async () => {
@@ -25,5 +25,5 @@ test("broken D1 binding is converted to a controlled 503", async () => {
   const db = { prepare() { return { first: async () => { throw new Error("simulated D1 failure"); } }; } };
   const response = await probeD1(db);
   assert.equal(response.status, 503);
-  assert.equal((await response.json()).error, "DATABASE_UNAVAILABLE");
+  assert.equal((await response.json()).status, "temporarily_unavailable");
 });
