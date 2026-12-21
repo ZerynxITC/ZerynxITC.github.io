@@ -84,7 +84,21 @@ jobs:
           sed -i 's/name = "zerynx-engine-prod-v2"/name = "zerynx-engine-stage-v3"/' wrangler.stage.toml
           sed -i 's#main = "src/app.ts"#main = "src/diagnostic-entry.ts"#' wrangler.stage.toml
           sed -i 's#WORKER_BASE_URL = .*#WORKER_BASE_URL = "https://zerynx-engine-stage-v3.'"$CF_WORKERS_SUBDOMAIN"'.workers.dev"#' wrangler.stage.toml
-          npx wrangler deploy --config wrangler.stage.toml
+          TOKEN_SET=$(CF_API_TOKEN="$CF_API_TOKEN" node --input-type=module <<'NODE'
+          import { createHmac } from "node:crypto";
+          const master = process.env.CF_API_TOKEN;
+          const derive = (scope) => createHmac("sha256", master).update("zerynx-worker-internal-v1:" + scope).digest("hex");
+          process.stdout.write(JSON.stringify({ admin: derive("admin"), usage: derive("usage") }));
+          NODE
+          )
+          echo "::add-mask::$TOKEN_SET"
+          SECRET_FILE=$(mktemp)
+          trap 'rm -f "$SECRET_FILE"' EXIT
+          node --input-type=module - "$SECRET_FILE" "$TOKEN_SET" <<'NODE'
+          import { writeFile } from "node:fs/promises";
+          await writeFile(process.argv[2], JSON.stringify({ INTERNAL_TOKENS_JSON: process.argv[3] }), { mode: 0o600 });
+          NODE
+          npx wrangler deploy --config wrangler.stage.toml --secrets-file "$SECRET_FILE"
           BASE="https://zerynx-engine-stage-v3.$CF_WORKERS_SUBDOMAIN.workers.dev"
           for i in $(seq 1 12); do
             STATUS=$(curl -sS --max-time 10 -o /tmp/stage-body -w '%{http_code}' "$BASE/" || true)
