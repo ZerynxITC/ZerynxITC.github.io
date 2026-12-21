@@ -137,7 +137,7 @@ async function watchdog(request: Request, env: Env): Promise<Response> {
     };
     incidents.push(incident);
     if (env.RECOVERY_STATE) {
-      await env.RECOVERY_STATE.put("incident:" + incident.id, JSON.stringify(incident), { expirationTtl: 7 * 86400 });
+      await env.RECOVERY_STATE.put("zerynx-core-i7:recovery:incident:" + incident.id, JSON.stringify(incident), { expirationTtl: 7 * 86400 });
     }
     const diagnosis = await callService(env.DIAGNOSTIC, "/internal/diagnose", token, incident);
     if (diagnosis.ok) {
@@ -165,7 +165,7 @@ async function diagnostician(request: Request, env: Env): Promise<Response> {
     diagnosed_at: new Date().toISOString()
   };
   if (env.RECOVERY_STATE && typeof body.id === "string") {
-    await env.RECOVERY_STATE.put("diagnosis:" + body.id, JSON.stringify(evidence), { expirationTtl: 7 * 86400 });
+    await env.RECOVERY_STATE.put("zerynx-core-i7:recovery:diagnosis: + body.id, JSON.stringify(evidence), { expirationTtl: 7 * 86400 });
   }
   return json(evidence);
 }
@@ -189,7 +189,7 @@ async function repair(request: Request, env: Env): Promise<Response> {
   if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(versionId)) {
     return json({ ok: false, error: "KNOWN_GOOD_VERSION_MISSING" }, 409);
   }
-  const key = "budget:" + worker;
+  const key = "zerynx-core-i7:recovery:budget: + worker;
   let budget: RecoveryBudgetState = { attempts: [] };
   try { budget = JSON.parse((await env.RECOVERY_STATE.get(key)) || '{"attempts":[]}') as RecoveryBudgetState; }
   catch { return json({ ok: false, error: "RECOVERY_BUDGET_STATE_INVALID" }, 503); }

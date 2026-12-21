@@ -33,6 +33,8 @@ jobs:
       CLOUDFLARE_ACCOUNT_ID: ${{ vars.CF_ACCOUNT_ID }}
       WORKERS_SUBDOMAIN: ${{ vars.WORKERS_SUBDOMAIN }}
       WORKER_NAME: ${{ inputs.worker_name }}
+      RECOVERY_VALIDATOR_URL: ${{ secrets.RECOVERY_VALIDATOR_URL }}
+      RECOVERY_TOKEN: ${{ secrets.RECOVERY_TOKEN }}
       VERSION_ID: ${{ inputs.version_id }}
       INCIDENT_ID: ${{ inputs.incident_id }}
     steps:
@@ -81,6 +83,18 @@ jobs:
             fi
           done
           echo "Rollback verified for $WORKER_NAME; incident=$INCIDENT_ID" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Validate through independent recovery validator
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "$RECOVERY_VALIDATOR_URL"
+          test -n "$RECOVERY_TOKEN"
+          curl --fail-with-body --silent --show-error --max-time 15 \\
+            -X POST "$RECOVERY_VALIDATOR_URL/internal/verify" \\
+            -H "Authorization: Bearer $RECOVERY_TOKEN" \\
+            -H "Content-Type: application/json" \\
+            --data "{\\\"worker\\\":\\\"$WORKER_NAME\\\"}"
 
       - name: Preserve incident evidence
         if: always()
