@@ -1,0 +1,13 @@
+name = "zerynx-recovery-repair"
+main = "worker.ts"
+compatibility_date = "2026-12-01"
+workers_dev = true
+
+[vars]
+RECOVERY_ROLE = "repair"
+WORKER_NAME = "zerynx-recovery-repair"
+AUTO_REPAIR_ENABLED = "false"
+
+[[services]]
+binding = "DEPLOYMENT"
+service = "zerynx-recovery-deployment"

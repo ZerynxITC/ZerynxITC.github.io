@@ -1,0 +1,11 @@
+name = "zerynx-recovery-diagnostician"
+main = "worker.ts"
+compatibility_date = "2026-12-01"
+workers_dev = true
+
+[vars]
+RECOVERY_ROLE = "diagnostician"
+WORKER_NAME = "zerynx-recovery-diagnostician"
+AUTO_REPAIR_ENABLED = "false"
+
+
