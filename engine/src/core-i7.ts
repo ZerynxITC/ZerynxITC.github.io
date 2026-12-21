@@ -60,6 +60,13 @@ export interface CoreTopology {
   optimizers: readonly string[];
 }
 
+export function getRadarTaskPool(core: number, kind: "ip" | "dns", index: number): number {
+  if (!Number.isInteger(core) || core < 1 || core > CORE_COUNT) throw new RangeError("CORE_ID_OUT_OF_RANGE");
+  if (!Number.isInteger(index) || index < 1 || index > 5) throw new RangeError("RADAR_INDEX_OUT_OF_RANGE");
+  const slot = (core - 1) * RADARS_PER_CORE + (kind === "ip" ? index - 1 : IP_RADARS_PER_CORE + index - 1);
+  return (slot % 4) + 1;
+}
+
 export function getCoreTopology(core: number): CoreTopology {
   if (!Number.isInteger(core) || core < 1 || core > CORE_COUNT) throw new RangeError("CORE_ID_OUT_OF_RANGE");
   const p = `core-${String(core).padStart(2, "0")}`;

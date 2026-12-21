@@ -77,3 +77,16 @@ test("1101 classifier distinguishes runtime exceptions from ordinary failures", 
   assert.equal(classifyWorkerFailure(0,""),"unavailable");
   assert.equal(classifyWorkerFailure(200,'{"ok":true}'),"healthy");
 });
+
+test("seventy logical radar slots distribute deterministically across four radar pools", async () => {
+  const { getRadarTaskPool } = await import("../src/core-i7.ts");
+  const counts = [0,0,0,0];
+  for (let core=1; core<=7; core++) {
+    for (const kind of ["ip","dns"]) {
+      for (let index=1; index<=5; index++) counts[getRadarTaskPool(core,kind,index)-1]++;
+    }
+  }
+  assert.equal(counts.reduce((a,b)=>a+b,0),70);
+  assert.ok(counts.every(count=>count>=17 && count<=18));
+  assert.throws(()=>getRadarTaskPool(8,"ip",1),/CORE_ID_OUT_OF_RANGE/);
+});
