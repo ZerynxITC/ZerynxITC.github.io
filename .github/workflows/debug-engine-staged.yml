@@ -30,21 +30,16 @@ jobs:
       - name: Install dependencies
         working-directory: engine
         run: npm install --no-audit --no-fund
-      - name: Resolve production Cloudflare account
+      - name: Set fixed production Cloudflare target
         shell: bash
         run: |
           set -euo pipefail
-          test -n "$CF_API_TOKEN"
-          ACCOUNT_ID=$(curl -fsS -H "Authorization: Bearer $CF_API_TOKEN" "https://api.cloudflare.com/client/v4/memberships?per_page=50" | jq -r '.result[0].account.id // empty')
-          if [ -z "$ACCOUNT_ID" ]; then
-            ACCOUNT_ID=$(curl -fsS -H "Authorization: Bearer $CF_API_TOKEN" "https://api.cloudflare.com/client/v4/accounts?per_page=50" | jq -r '.result[0].id // empty')
-          fi
-          test -n "$ACCOUNT_ID"
-          SUBDOMAIN=$(curl -fsS -H "Authorization: Bearer $CF_API_TOKEN" "https://api.cloudflare.com/client/v4/accounts/$ACCOUNT_ID/workers/subdomain" | jq -r '.result.subdomain // empty')
-          test -n "$SUBDOMAIN"
+          test -n "$CF_API_TOKEN" || { echo "::error::Missing CLOUDFLARE_API_TOKEN secret."; exit 1; }
+          ACCOUNT_ID="35a4f5568c0a332bb6cd9fe8319bcdb9"
+          SUBDOMAIN="dna-dna2028"
           echo "CF_ACCOUNT_ID=$ACCOUNT_ID" >> "$GITHUB_ENV"
           echo "CF_WORKERS_SUBDOMAIN=$SUBDOMAIN" >> "$GITHUB_ENV"
-          echo "Resolved account and workers.dev subdomain."
+          echo "Using the verified ZERYNX production account and workers.dev subdomain; membership discovery is skipped."
       - name: Verify storage and generate isolated stage config
         working-directory: engine
         run: |
