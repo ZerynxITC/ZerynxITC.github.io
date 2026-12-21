@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths:
       - "engine/src/stage-probe.ts"
+      - "engine/src/index.ts"
       - ".github/workflows/debug-engine-staged.yml"
   workflow_dispatch:
 
@@ -96,7 +97,7 @@ jobs:
           echo "Capturing short runtime tail for stage 1."
           timeout 18s npx wrangler tail zerynx-engine-stage-v3 --format pretty || true
           exit 1
-      - name: Stage 2 — verify forwarding entrypoint
+      - name: Stage 2 — verify the explicit TypeScript forwarding entrypoint
         if: success()
         working-directory: engine
         shell: bash
