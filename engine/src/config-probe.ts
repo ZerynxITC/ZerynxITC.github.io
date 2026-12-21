@@ -82,7 +82,7 @@ export function validateConfigUri(line: string, engineHost: string, allowedHosts
       sni !== host || uri.searchParams.get("security") !== "tls" || uri.searchParams.get("type") !== "ws" ||
       (!isPublicIPv4(uri.hostname) && !allowedHosts.has(uri.hostname.toLowerCase())) ||
       uri.username === "" || (uri.password !== "" && uri.password !== null)) {
-    throw new TypeError("INVALID_CONFIG_ENDPOINT");
+    throw new TypeError("INVALID_CONFIG_ENDPOINT_HEADER");
   }
   const allowedParams = protocol === "vless"
     ? new Set(["encryption","security","sni","fp","alpn","type","host","path"])
@@ -92,30 +92,40 @@ export function validateConfigUri(line: string, engineHost: string, allowedHosts
   if (uri.searchParams.get("fp") && uri.searchParams.get("fp") !== "chrome") throw new TypeError("INVALID_TLS_FINGERPRINT");
   if (uri.searchParams.get("alpn") && uri.searchParams.get("alpn") !== "http/1.1") throw new TypeError("INVALID_ALPN");
   const inner = new URL(pathValue, "https://" + host);
-  if (inner.origin !== "https://" + host || inner.search || inner.hash || inner.username || inner.password) throw new TypeError("INVALID_CONFIG_PATH");
+  if (inner.origin !== "https://" + host || inner.hash || inner.username || inner.password) throw new TypeError("INVALID_CONFIG_PATH");
   const expectedPrefix = protocol === "vless" ? "/api/v1/connect/" : "/api/v1/trojan/";
-  if (!inner.pathname.startsWith(expectedPrefix)) throw new TypeError("INVALID_CONFIG_PATH");
-  const profileId = inner.pathname.slice(expectedPrefix.length);
+  let profileId = "";
+  if (protocol === "vless" && inner.pathname === "/api/v1/connect" &&
+      [...inner.searchParams.keys()].length === 1 && inner.searchParams.has("profile")) {
+    profileId = inner.searchParams.get("profile") || "";
+  } else {
+    if (inner.search || !inner.pathname.startsWith(expectedPrefix)) throw new TypeError("INVALID_CONFIG_PATH");
+    profileId = inner.pathname.slice(expectedPrefix.length);
+  }
   const routePrefix = ROUTE_PREFIXES.find(prefix => profileId.startsWith(prefix + "-"));
-  const baseProfile = routePrefix ? profileId.slice(routePrefix.length + 1) : "";
-  if (!routePrefix || !PROFILE_IDS.has(baseProfile)) throw new TypeError("INVALID_CONFIG_PROFILE_ID");
+  const baseProfile = routePrefix ? profileId.slice(routePrefix.length + 1) : profileId;
+  if (!PROFILE_IDS.has(baseProfile) || (routePrefix === undefined && inner.pathname !== "/api/v1/connect")) {
+    throw new TypeError("INVALID_CONFIG_PROFILE_ID");
+  }
   return { protocol, profile_id: profileId, uuid, host, connect_address: uri.hostname.toLowerCase(), port: Number(uri.port), uri: line };
 }
 
 export function validateConfigFeed(encodedFeed: string, engineHost: string, allowedHosts = new Set([engineHost.toLowerCase()])) {
   const decoded = atob(String(encodedFeed || "").trim());
   const lines = decoded.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
-  if (lines.length !== 8 && lines.length !== 16) throw new TypeError("INVALID_PROFILE_COUNT");
+  if (lines.length < 1 || lines.length > 16) throw new TypeError("INVALID_PROFILE_COUNT");
   const profiles = lines.map(line => validateConfigUri(line, engineHost, allowedHosts));
   const vless = profiles.filter(profile => profile.protocol === "vless");
   const trojan = profiles.filter(profile => profile.protocol === "trojan");
-  if (vless.length !== 8 || (lines.length === 16 && trojan.length !== 8) || (lines.length === 8 && trojan.length !== 0)) {
+  if ((lines.length === 16 && (vless.length !== 8 || trojan.length !== 8)) ||
+      (lines.length < 16 && (vless.length !== lines.length || trojan.length !== 0))) {
     throw new TypeError("INVALID_PROTOCOL_DISTRIBUTION");
   }
   for (const group of [vless, trojan]) {
     if (new Set(group.map(profile => profile.profile_id)).size !== group.length) throw new TypeError("DUPLICATE_PROTOCOL_PROFILE");
   }
-  const warnings = profiles.filter(profile => !new URL(profile.uri).searchParams.get("fp") || !new URL(profile.uri).searchParams.get("alpn")).map(profile => profile.profile_id + ":client_hints_missing");
+  const warnings = profiles.filter(profile => !new URL(profile.uri).searchParams.get("fp") || !new URL(profile.uri).searchParams.get("alpn"))
+    .map(profile => profile.profile_id + ":legacy_client_hints_missing");
   return { valid: true as const, count: profiles.length, vless_count: vless.length, trojan_count: trojan.length, profiles, warnings };
 }
 
