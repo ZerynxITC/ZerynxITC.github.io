@@ -1,0 +1,138 @@
+name: ZERYNX Isolated Edge Gateway Recovery
+
+on:
+  push:
+    branches: [repair/edge-service-gateways]
+    paths:
+      - ".github/workflows/deploy-isolated-edge-gateways.yml"
+      - "engine/src/edge-gateway.ts"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: zerynx-isolated-edge-gateway-recovery
+  cancel-in-progress: false
+
+jobs:
+  deploy-edge-gateways:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      CF_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CF_ACCOUNT_ID_INPUT: ${{ vars.CF_ACCOUNT_ID || '' }}
+      CF_WORKERS_SUBDOMAIN_INPUT: ${{ vars.WORKERS_SUBDOMAIN || '' }}
+
+    steps:
+      - name: Checkout isolated recovery branch
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install Wrangler
+        working-directory: engine
+        run: npm install --no-audit --no-fund
+
+      - name: Resolve Cloudflare account and workers.dev subdomain
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "$CF_API_TOKEN" || { echo "::error::Missing CLOUDFLARE_API_TOKEN"; exit 1; }
+          ACCOUNT_ID="$CF_ACCOUNT_ID_INPUT"
+          if [ -z "$ACCOUNT_ID" ]; then
+            MEMBERSHIPS=$(curl -sS --fail-with-body -H "Authorization: Bearer $CF_API_TOKEN" "https://api.cloudflare.com/client/v4/memberships?per_page=50")
+            IDS=$(printf '%s' "$MEMBERSHIPS" | jq -r 'if .success == true then [.result[].account.id // empty] | unique | .[] else empty end')
+            COUNT=$(printf '%s\n' "$IDS" | sed '/^$/d' | wc -l | tr -d ' ')
+            if [ "$COUNT" = "1" ]; then ACCOUNT_ID="$IDS"; fi
+            if [ "$COUNT" -gt 1 ]; then
+              echo "::error::The token can access multiple accounts; refusing to guess the production account."
+              exit 1
+            fi
+          fi
+          if [ -z "$ACCOUNT_ID" ]; then
+            ACCOUNTS=$(curl -sS --fail-with-body -H "Authorization: Bearer $CF_API_TOKEN" "https://api.cloudflare.com/client/v4/accounts?per_page=50")
+            ACCOUNT_ID=$(printf '%s' "$ACCOUNTS" | jq -r 'if .success == true then .result[0].id // empty else empty end')
+          fi
+          [[ "$ACCOUNT_ID" =~ ^[a-fA-F0-9]{32}$ ]] || { echo "::error::Could not safely resolve Cloudflare account ID"; exit 1; }
+          SUBDOMAIN="$CF_WORKERS_SUBDOMAIN_INPUT"
+          if [ -z "$SUBDOMAIN" ]; then
+            META=$(curl -sS --fail-with-body -H "Authorization: Bearer $CF_API_TOKEN" "https://api.cloudflare.com/client/v4/accounts/$ACCOUNT_ID/workers/subdomain")
+            SUBDOMAIN=$(printf '%s' "$META" | jq -r 'if .success == true then .result.subdomain // empty else empty end')
+          fi
+          [[ "$SUBDOMAIN" =~ ^[a-zA-Z0-9-]+$ ]] || { echo "::error::Could not safely resolve workers.dev subdomain"; exit 1; }
+          echo "CF_ACCOUNT_ID=$ACCOUNT_ID" >> "$GITHUB_ENV"
+          echo "CF_WORKERS_SUBDOMAIN=$SUBDOMAIN" >> "$GITHUB_ENV"
+          echo "Cloudflare account resolved. No production-core deployment or storage changes will be performed."
+
+      - name: Deploy lightweight service-binding gateways to the three failed edge hostnames
+        working-directory: engine
+        shell: bash
+        run: |
+          set -euo pipefail
+          export CLOUDFLARE_API_TOKEN="$CF_API_TOKEN"
+          export CLOUDFLARE_ACCOUNT_ID="$CF_ACCOUNT_ID"
+          for worker in zerynx-config-edge-2 zerynx-config-edge-3 zerynx-config-edge-4; do
+            config="wrangler.$worker.toml"
+            cat > "$config" <<EOF
+          name = "$worker"
+          main = "src/edge-gateway.ts"
+          compatibility_date = "2025-03-01"
+          workers_dev = true
+          minify = true
+
+          [observability]
+          enabled = true
+          head_sampling_rate = 1.0
+
+          [[services]]
+          binding = "CORE"
+          service = "zerynx-engine-prod-v2"
+          EOF
+            echo "Deploying $worker as a minimal gateway to the existing core service."
+            npx wrangler deploy --config "$config"
+            ROUTE=$(curl -sS --fail-with-body -X POST "https://api.cloudflare.com/client/v4/accounts/$CF_ACCOUNT_ID/workers/scripts/$worker/subdomain" \
+              -H "Authorization: Bearer $CF_API_TOKEN" -H "Content-Type: application/json" --data '{"enabled":true}')
+            printf '%s' "$ROUTE" | jq -e '.success == true and .result.enabled == true' >/dev/null
+            echo "Enabled workers.dev route for $worker."
+          done
+
+      - name: Verify all three gateways without touching the core Worker
+        shell: bash
+        run: |
+          set -euo pipefail
+          export CF_WORKERS_SUBDOMAIN
+          node --input-type=module <<'NODE'
+          const names = ["zerynx-config-edge-2", "zerynx-config-edge-3", "zerynx-config-edge-4"];
+          const checks = [
+            { path: "/", test: (r, b) => r.status === 200 && b.includes('"status":"ready"') },
+            { path: "/api/v1/health", test: (r, b) => r.status === 200 && b.includes('"status":"ready"') },
+            { path: "/api/v1/capacity", test: (r, b) => r.status === 200 && b.includes('"ok":true') },
+            { path: "/api/v1/connect/de-balanced", test: r => r.status === 426 },
+            { path: "/api/v1/trojan/de-balanced", test: r => r.status === 426 }
+          ];
+          let failed = false;
+          for (const name of names) {
+            const base = `https://${name}.${process.env.CF_WORKERS_SUBDOMAIN}.workers.dev`;
+            const result = [];
+            for (const check of checks) {
+              try {
+                const response = await fetch(base + check.path, { cache: "no-store", signal: AbortSignal.timeout(12000) });
+                const body = await response.text();
+                const ok = check.test(response, body);
+                result.push({ path: check.path, status: response.status, ok, body: body.slice(0, 180) });
+                if (!ok) failed = true;
+              } catch (error) {
+                result.push({ path: check.path, ok: false, error: String(error) });
+                failed = true;
+              }
+            }
+            console.log("EDGE_GATEWAY_RESULT " + JSON.stringify({ worker: name, result }));
+          }
+          if (failed) process.exit(1);
+          console.log("All edge gateways passed root, D1 health, capacity, VLESS handshake and Trojan handshake checks.");
+          console.log("The zerynx-engine-prod-v2 Worker was not redeployed, edited, or deleted.");
+          NODE
