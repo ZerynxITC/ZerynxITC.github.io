@@ -71,11 +71,11 @@ jobs:
           cp wrangler.toml wrangler.stage.full.toml
           cp wrangler.stage.full.toml wrangler.stage.toml
           sed -i 's/name = "zerynx-engine-prod-v2"/name = "zerynx-engine-stage-v3"/' wrangler.stage.toml
-          sed -i 's#main = "src/app.ts"#main = "src/legacy-entry.js"#' wrangler.stage.toml
+          sed -i 's#main = "src/app.ts"#main = "src/sanity.ts"#' wrangler.stage.toml
           sed -i 's#WORKER_BASE_URL = .*#WORKER_BASE_URL = "https://zerynx-engine-stage-v3.'"$CF_WORKERS_SUBDOMAIN"'.workers.dev"#' wrangler.stage.toml
           sed -i '/^\[\[d1_databases\]\]/,/^$/d; /^\[\[kv_namespaces\]\]/,/^$/d; /^\[vars\]/,/^$/d; /^\[observability\]/,/^$/d' wrangler.stage.toml
           sed -i 's/compatibility_date = "2025-03-01"/compatibility_date = "2026-12-21"/' wrangler.stage.toml
-          echo "Stage 0 uses only a plain JS entrypoint, no bindings, vars or observability; current compatibility date."
+          echo "Stage 0 uses the ESM module entrypoint src/sanity.ts, with no bindings, vars or observability."
       - name: Stage 0 — deploy a plain-text Worker with no bindings or imports
         working-directory: engine
         shell: bash
@@ -104,7 +104,7 @@ jobs:
           for i in $(seq 1 5); do
             BODY=$(curl -sS --max-time 5 "$BASE/" || true)
             echo "STAGE_0_ATTEMPT=$i BODY=${BODY:0:500}"
-            if [ "$BODY" = "ZERYNX_LEGACY_RUNTIME_OK" ]; then
+            if [ "$BODY" = "ZERYNX_SANITY_OK" ]; then
               echo "STAGE_0=PASS"
               exit 0
             fi
@@ -193,5 +193,5 @@ jobs:
         if: always()
         run: |
           echo "Staged runtime diagnostic Worker: zerynx-engine-stage-v3.$CF_WORKERS_SUBDOMAIN.workers.dev" >> "$GITHUB_STEP_SUMMARY"
-          echo "Stage 0 tests the bare Worker runtime; Stage 1 catches app import/fetch exceptions; Stage 2 tests the explicit .ts forwarding entrypoint." >> "$GITHUB_STEP_SUMMARY"
+          echo "Stage 0 tests the bare ESM Worker runtime; Stage 1 catches app import/fetch exceptions; Stage 2 tests the explicit .ts forwarding entrypoint." >> "$GITHUB_STEP_SUMMARY"
           echo "The production Worker zerynx-engine-prod-v2 is not modified by this workflow." >> "$GITHUB_STEP_SUMMARY"
