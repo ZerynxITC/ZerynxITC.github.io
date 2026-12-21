@@ -25,6 +25,31 @@ interface Env {
   DEPLOYMENT?: Fetcher;
 }
 
+export function getRequiredBindingNames(worker: string): string[] {
+  const role = WORKER_LAYOUT.find(item => item.name === worker)?.role;
+  if (role === "core") return ["DB","RADAR_DB","TELEMETRY_DB","RATE_LIMIT","BOT_STATE","TESTER_01","TESTER_02","TESTER_03"];
+  if (role === "radar") return ["RADAR_DB"];
+  if (role === "gateway" || role === "subscription") return ["CORE"];
+  if (role === "coordinator") return [
+    ...Array.from({length:7},(_,i)=>"CORE_"+String(i+1).padStart(2,"0")),
+    ...Array.from({length:4},(_,i)=>"RADAR_"+String(i+1).padStart(2,"0")),
+    ...Array.from({length:3},(_,i)=>"TESTER_"+String(i+1).padStart(2,"0")),
+    "OPTIMIZER"
+  ];
+  if (role === "watchdog") return ["RECOVERY_STATE","DIAGNOSTIC","REPAIR"];
+  if (role === "diagnostician") return ["RECOVERY_STATE"];
+  if (role === "repair") return ["DB","RECOVERY_STATE","DEPLOYMENT"];
+  if (role === "deployment") return ["RECOVERY_STATE","VALIDATOR"];
+  if (role === "validator") return ["RECOVERY_STATE"];
+  return [];
+}
+
+export function findMissingBindings(required: string[], bindings: unknown[]): string[] {
+  const present = new Set(bindings.filter(item => item && typeof item === "object")
+    .map(item => String((item as Record<string,unknown>).name || "")));
+  return required.filter(name => !present.has(name));
+}
+
 export type Target = { name: string; url: string };
 type Incident = { id: string; worker: string; url: string; failure: string; status: number; observed_at: number; excerpt: string };
 
@@ -261,6 +286,25 @@ async function deployment(request: Request, env: Env): Promise<Response> {
       !/^[A-Za-z0-9_-]{8,80}$/.test(incidentId)) return json({ ok: false, error: "INVALID_ROLLBACK_REQUEST" }, 400);
   if (!/^[a-f0-9]{32}$/i.test(accountId) || apiToken.length < 32) {
     return json({ ok: false, error: "CLOUDFLARE_DEPLOYMENT_CREDENTIALS_NOT_CONFIGURED" }, 503);
+  }
+  let settingsResponse: Response;
+  try {
+    settingsResponse = await fetch("https://api.cloudflare.com/client/v4/accounts/" + accountId +
+      "/workers/scripts/" + encodeURIComponent(worker) + "/settings", {
+      method: "GET",
+      headers: { authorization: "Bearer " + apiToken },
+      signal: AbortSignal.timeout(10000)
+    });
+  } catch (error) {
+    return json({ ok: false, error: "WORKER_SETTINGS_UNAVAILABLE", detail: error instanceof Error ? error.message.slice(0,160) : "FETCH_FAILED" }, 502);
+  }
+  const settingsPayload = await settingsResponse.json().catch(() => null) as { success?: boolean; errors?: unknown[]; result?: { bindings?: unknown[] } } | null;
+  if (!settingsResponse.ok || settingsPayload?.success !== true || !Array.isArray(settingsPayload.result?.bindings)) {
+    return json({ ok: false, error: "WORKER_SETTINGS_UNAVAILABLE", status: settingsResponse.status, errors: settingsPayload?.errors || [] }, 502);
+  }
+  const missingBindings = findMissingBindings(getRequiredBindingNames(worker), settingsPayload.result.bindings);
+  if (missingBindings.length) {
+    return json({ ok: false, error: "WORKER_BINDINGS_INCOMPLETE", worker, missing_bindings: missingBindings, action: "manual_binding_repair_required" }, 409);
   }
   let response: Response;
   try {

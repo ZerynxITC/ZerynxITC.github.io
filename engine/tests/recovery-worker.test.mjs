@@ -188,3 +188,13 @@ test("deployment stops safely when Cloudflare rejects an incompatible known-good
     globalThis.fetch = originalFetch;
   }
 });
+
+test("recovery requires the full binding set before a known-good rollback",async()=>{
+ const {getRequiredBindingNames,findMissingBindings}=await import("../recovery/worker.ts");
+ const core=getRequiredBindingNames("zerynx-core-01");
+ assert.ok(core.includes("DB")&&core.includes("RADAR_DB")&&core.includes("TELEMETRY_DB"));
+ assert.ok(core.includes("TESTER_01")&&core.includes("BOT_STATE"));
+ const missing=findMissingBindings(core,[{name:"DB"},{name:"RADAR_DB"},{name:"TELEMETRY_DB"},{name:"RATE_LIMIT"},{name:"BOT_STATE"}]);
+ assert.deepEqual(missing,["TESTER_01","TESTER_02","TESTER_03"]);
+ assert.deepEqual(getRequiredBindingNames("zerynx-recovery-repair"),["DB","RECOVERY_STATE","DEPLOYMENT"]);
+});
