@@ -38,13 +38,19 @@ jobs:
       - name: Verify existing D1/KV and generate Worker config (read-only)
         working-directory: engine
         run: node scripts/provision-cloudflare.mjs
-      - name: Derive stable internal tokens
+      - name: Rotate and mask internal tokens
+        shell: bash
         run: |
-          TOKEN_SET=$(CF_API_TOKEN="$CF_API_TOKEN" node --input-type=module -e 'import {createHmac} from "node:crypto";const k=process.env.CF_API_TOKEN;const d=s=>createHmac("sha256",k).update("zerynx-worker-internal-v1:"+s).digest("hex");process.stdout.write(JSON.stringify({admin:d("admin"),usage:d("usage")}))')
+          set -euo pipefail
+          TOKEN_SET=$(CF_API_TOKEN="$CF_API_TOKEN" node --input-type=module -e 'import {createHmac} from "node:crypto";const k=process.env.CF_API_TOKEN;const d=s=>createHmac("sha256",k).update("zerynx-worker-internal-v2:"+s).digest("hex");process.stdout.write(JSON.stringify({admin:d("admin"),usage:d("usage")}))')
+          ADMIN_TOKEN=$(printf '%s' "$TOKEN_SET" | jq -r .admin)
+          USAGE_TOKEN=$(printf '%s' "$TOKEN_SET" | jq -r .usage)
           echo "::add-mask::$TOKEN_SET"
+          echo "::add-mask::$ADMIN_TOKEN"
+          echo "::add-mask::$USAGE_TOKEN"
           echo "WORKER_INTERNAL_TOKENS_JSON=$TOKEN_SET" >> "$GITHUB_ENV"
-          echo "WORKER_ADMIN_API_TOKEN=$(printf '%s' "$TOKEN_SET" | jq -r .admin)" >> "$GITHUB_ENV"
-          echo "WORKER_USAGE_INGEST_TOKEN=$(printf '%s' "$TOKEN_SET" | jq -r .usage)" >> "$GITHUB_ENV"
+          echo "WORKER_ADMIN_API_TOKEN=$ADMIN_TOKEN" >> "$GITHUB_ENV"
+          echo "WORKER_USAGE_INGEST_TOKEN=$USAGE_TOKEN" >> "$GITHUB_ENV"
       - name: Deploy Core only (no migrations, no resource deletion)
         working-directory: engine
         run: |
