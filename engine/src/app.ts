@@ -121,6 +121,7 @@ async function probeAuxiliaryD1(db?: D1Database): Promise<boolean> {
 }
 
 async function health(env: Env): Promise<Response> {
+  if (!env.DB) return probeD1(env.DB);
   const [main, radarOk, telemetryOk] = await Promise.all([
     probeD1(env.DB),
     probeAuxiliaryD1(env.RADAR_DB),
