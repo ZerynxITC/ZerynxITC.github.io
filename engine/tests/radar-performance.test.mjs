@@ -32,7 +32,7 @@ test("Radar groups duplicate endpoints and never exposes internal node details",
 test("shared edge routes are probed through distinct configured worker gateways", () => {
   assert.ok(source.includes("const EDGE_NODE_INDEX: Record<string, number> = { DE: 0, GB: 1, US: 2, TR: 3 }"));
   assert.ok(source.includes("const edgeHosts = getConfiguredEdgeHosts(env);"));
-  assert.ok(source.includes('const mappedHost = routeIndex === undefined ? "" : edgeHosts[routeIndex] || "";'));
+  assert.ok(source.includes('const mappedHost = routeIndex === undefined || edgeHosts.length === 0 ? "" : edgeHosts[routeIndex % edgeHosts.length] || "";'));
   assert.ok(source.includes('if (mappedHost) endpoint = "https://" + mappedHost;'));
   assert.ok(!source.includes("existingOrigin !== canonicalOrigin"));
 });
