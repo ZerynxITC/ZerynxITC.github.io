@@ -1,0 +1,11 @@
+name = "zerynx-panel-v1"
+main = "src/index.js"
+compatibility_date = "2026-12-21"
+workers_dev = true
+
+[assets]
+directory = "../../../embedded/vpn-panel/worker/public"
+binding = "ASSETS"
+
+[observability]
+enabled = true
