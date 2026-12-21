@@ -15,7 +15,7 @@ Automatic repair is disabled by default. It requires:
 - `KNOWN_GOOD_VERSIONS_JSON` mapping each Worker name to a previously verified version UUID
 - `CLOUDFLARE_API_TOKEN` with Workers Scripts Write (or a narrowly scoped equivalent) as a secret on the deployment Worker
 - `CLOUDFLARE_ACCOUNT_ID` as a 32-character account ID variable on the deployment Worker
-- `DB` D1 binding on the repair Worker, using the existing engine D1 database and migration 0016
+- `DB` D1 binding on the repair Worker, using the dedicated zerynx-config-telemetry D1 database and migration recovery/migrations/0001_recovery_attempts.sql
 
 The deployment service calls the Cloudflare Worker Deployments API with a single 100% known-good version. It never sets the API's `force` option. If Cloudflare rejects a rollback because version secrets or bindings are incompatible, recovery stops safely. The validator then checks the target's root and health endpoint. Cloudflare's rollback creates a new deployment and does not delete or modify attached D1/KV resources; however, the selected old version must still be compatible with those resources.
 
