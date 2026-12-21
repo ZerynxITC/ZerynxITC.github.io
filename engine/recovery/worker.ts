@@ -1,12 +1,16 @@
-import { WORKER_LAYOUT, classifyWorkerFailure, canStartRecovery } from "../src/core-i7.ts";
-import type { RecoveryBudgetState } from "../src/core-i7.ts";
+import { WORKER_LAYOUT, classifyWorkerFailure } from "../src/core-i7.ts";
 
 interface RecoveryKV {
   get(key: string): Promise<string | null>;
   put(key: string, value: string, options?: { expirationTtl?: number }): Promise<void>;
 }
 interface Fetcher { fetch(request: Request): Promise<Response>; }
+interface RecoveryDb { prepare(sql: string): { bind(...values: unknown[]): { first<T = Record<string, unknown>>(): Promise<T | null> } }; }
 interface Env {
+  DB?: RecoveryDb;
+  CLOUDFLARE_API_TOKEN?: string;
+  CLOUDFLARE_ACCOUNT_ID?: string;
+  VALIDATOR?: Fetcher;
   RECOVERY_ROLE?: string;
   WORKER_NAME?: string;
   RECOVERY_TOKEN?: string;
@@ -201,15 +205,14 @@ async function diagnostician(request: Request, env: Env): Promise<Response> {
 async function repair(request: Request, env: Env): Promise<Response> {
   if (!authorized(request, env)) return json({ ok: false, error: "UNAUTHORIZED" }, 401);
   if (env.AUTO_REPAIR_ENABLED !== "true") return json({ ok: false, error: "AUTO_REPAIR_DISABLED" }, 423);
-  if (!env.RECOVERY_STATE) return json({ ok: false, error: "RECOVERY_STATE_NOT_CONFIGURED" }, 503);
+  if (!env.RECOVERY_STATE || !env.DB) return json({ ok: false, error: "RECOVERY_STORAGE_NOT_CONFIGURED" }, 503);
   const body = await readBody(request);
   if (!body) return json({ ok: false, error: "INVALID_OR_OVERSIZED_JSON" }, 400);
   const incident = body.incident as Record<string, unknown> | undefined;
   const evidence = body.evidence as Record<string, unknown> | undefined;
   if (!incident || !evidence || evidence.failure !== "runtime_1101") return json({ ok: false, error: "1101_EVIDENCE_REQUIRED" }, 400);
   const worker = String(incident.worker || "");
-  const target = parseTargets(env.TARGET_WORKERS_JSON).find((item) => item.name === worker);
-  if (!target) return json({ ok: false, error: "TARGET_NOT_ALLOWLISTED" }, 400);
+  if (!WORKER_LAYOUT.some((item) => item.name === worker)) return json({ ok: false, error: "TARGET_NOT_ALLOWLISTED" }, 400);
   let versions: Record<string, string>;
   try { versions = JSON.parse(env.KNOWN_GOOD_VERSIONS_JSON || "{}") as Record<string, string>; }
   catch { return json({ ok: false, error: "KNOWN_GOOD_VERSION_MAP_INVALID" }, 503); }
@@ -217,16 +220,26 @@ async function repair(request: Request, env: Env): Promise<Response> {
   if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(versionId)) {
     return json({ ok: false, error: "KNOWN_GOOD_VERSION_MISSING" }, 409);
   }
-  const key = "zerynx-core-i7:recovery:budget: + worker;
-  let budget: RecoveryBudgetState = { attempts: [] };
-  try { budget = JSON.parse((await env.RECOVERY_STATE.get(key)) || '{"attempts":[]}') as RecoveryBudgetState; }
-  catch { return json({ ok: false, error: "RECOVERY_BUDGET_STATE_INVALID" }, 503); }
   const now = Date.now();
-  if (!Array.isArray(budget.attempts) || budget.attempts.some((value) => !Number.isFinite(value)) || (budget.lastAttemptAt !== undefined && !Number.isFinite(budget.lastAttemptAt))) return json({ ok: false, error: "RECOVERY_BUDGET_STATE_INVALID" }, 503);\n  if (!canStartRecovery(budget, now)) return json({ ok: false, error: "RECOVERY_BUDGET_OR_COOLDOWN" }, 429);
-  const attempts = [...budget.attempts.filter(ts => ts > now - 2 * 60 * 60 * 1000), now];
-  await env.RECOVERY_STATE.put(key, JSON.stringify({ attempts, lastAttemptAt: now }), { expirationTtl: 2 * 60 * 60 });
+  const incidentId = String(incident.id || crypto.randomUUID());
+  try {
+    const attempt = await env.DB.prepare(
+      "INSERT INTO recovery_attempts (id, worker_name, incident_id, created_at) " +
+      "SELECT ?, ?, ?, ? WHERE " +
+      "(SELECT COUNT(*) FROM recovery_attempts WHERE worker_name = ? AND created_at > ?) < 8 " +
+      "AND NOT EXISTS (SELECT 1 FROM recovery_attempts WHERE worker_name = ? AND created_at > ?) " +
+      "RETURNING id"
+    ).bind(crypto.randomUUID(), worker, incidentId, now, worker, now - 2 * 60 * 60 * 1000, worker, now - 15 * 60 * 1000).first<{ id: string }>();
+    if (!attempt?.id) return json({ ok: false, error: "RECOVERY_BUDGET_OR_COOLDOWN" }, 429);
+  } catch (error) {
+    console.error("ZERYNX_RECOVERY_BUDGET_FAILURE", error instanceof Error ? error.message : "unknown");
+    return json({ ok: false, error: "RECOVERY_BUDGET_UNAVAILABLE" }, 503);
+  }
+  await env.RECOVERY_STATE.put("zerynx-core-i7:recovery:incident:" + incidentId, JSON.stringify({
+    ...incident, state: "rollback_authorized", known_good_version: versionId, authorized_at: now
+  }), { expirationTtl: 7 * 86400 });
   const dispatch = await callService(env.DEPLOYMENT, "/internal/dispatch", String(env.RECOVERY_TOKEN), {
-    worker, version_id: versionId, incident_id: String(incident.id || crypto.randomUUID())
+    worker, version_id: versionId, incident_id: incidentId
   });
   const result = await dispatch.json().catch(() => ({}));
   return json({ ok: dispatch.ok, stage: "rollback_dispatch", worker, ...result as Record<string, unknown> }, dispatch.status);
@@ -239,34 +252,43 @@ async function deployment(request: Request, env: Env): Promise<Response> {
   const worker = String(body.worker || "");
   const versionId = String(body.version_id || "");
   const incidentId = String(body.incident_id || "");
+  const accountId = String(env.CLOUDFLARE_ACCOUNT_ID || "");
+  const apiToken = String(env.CLOUDFLARE_API_TOKEN || "");
   if (!WORKER_LAYOUT.some((item) => item.name === worker) ||
       !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(versionId) ||
       !/^[A-Za-z0-9_-]{8,80}$/.test(incidentId)) return json({ ok: false, error: "INVALID_ROLLBACK_REQUEST" }, 400);
-  const token = String(env.GITHUB_TOKEN || "");
-  const repository = String(env.GITHUB_REPOSITORY || "");
-  if (token.length < 32 || !/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(repository)) {
-    return json({ ok: false, error: "GITHUB_DEPLOYMENT_CREDENTIALS_NOT_CONFIGURED" }, 503);
+  if (!/^[a-f0-9]{32}$/i.test(accountId) || apiToken.length < 32) {
+    return json({ ok: false, error: "CLOUDFLARE_DEPLOYMENT_CREDENTIALS_NOT_CONFIGURED" }, 503);
   }
-  const url = "https://api.github.com/repos/" + repository + "/actions/workflows/core-i7-recovery-rollback.yml/dispatches";
-  const response = await fetch(url, {
-    method: "POST",
-    headers: {
-      authorization: "Bearer " + token,
-      accept: "application/vnd.github+json",
-      "content-type": "application/json",
-      "x-github-api-version": "2022-11-28"
-    },
-    body: JSON.stringify({
-      ref: "feature/zerynx-core-i7-multi-ultra-v2",
-      inputs: { worker_name: worker, version_id: versionId, incident_id: incidentId }
-    }),
-    signal: AbortSignal.timeout(8000)
-  });
-  if (response.status !== 204) {
-    const detail = (await response.text()).slice(0, 500);
-    return json({ ok: false, error: "GITHUB_WORKFLOW_DISPATCH_FAILED", status: response.status, detail }, 502);
+  let response: Response;
+  try {
+    response = await fetch("https://api.cloudflare.com/client/v4/accounts/" + accountId +
+      "/workers/scripts/" + encodeURIComponent(worker) + "/deployments", {
+      method: "POST",
+      headers: { authorization: "Bearer " + apiToken, "content-type": "application/json" },
+      body: JSON.stringify({
+        strategy: "percentage",
+        versions: [{ version_id: versionId, percentage: 100 }],
+        annotations: { "workers/message": "ZERYNX CORE i7 guarded 1101 recovery " + incidentId }
+      }),
+      signal: AbortSignal.timeout(10000)
+    });
+  } catch (error) {
+    return json({ ok: false, error: "CLOUDFLARE_ROLLBACK_API_UNAVAILABLE", detail: error instanceof Error ? error.message.slice(0, 200) : "FETCH_FAILED" }, 502);
   }
-  return json({ ok: true, dispatched: true, workflow: "core-i7-recovery-rollback.yml", ref: "feature/zerynx-core-i7-multi-ultra-v2", worker, incident_id: incidentId }, 202);
+  const payload = await response.json().catch(() => null) as { success?: boolean; errors?: unknown[]; result?: { id?: string } } | null;
+  if (!response.ok || payload?.success !== true) {
+    return json({ ok: false, error: "CLOUDFLARE_ROLLBACK_REJECTED", status: response.status, errors: payload?.errors || [] }, 502);
+  }
+  const validation = await callService(env.VALIDATOR, "/internal/verify", String(env.RECOVERY_TOKEN), { worker });
+  const validationBody = await validation.json().catch(() => ({}));
+  return json({
+    ok: validation.ok,
+    stage: validation.ok ? "rollback_verified" : "rollback_applied_validation_pending",
+    worker, incident_id: incidentId, version_id: versionId,
+    deployment_id: payload.result?.id || null,
+    validation: validationBody
+  }, validation.ok ? 200 : 202);
 }
 
 async function validator(request: Request, env: Env): Promise<Response> {

@@ -13,15 +13,11 @@ Automatic repair is disabled by default. It requires:
 - `RECOVERY_STATE` KV binding
 - `TARGET_WORKERS_JSON` containing only allowlisted CORE i7 Worker names and HTTPS workers.dev URLs
 - `KNOWN_GOOD_VERSIONS_JSON` mapping each Worker name to a previously verified version UUID
-- `GITHUB_TOKEN` with Actions: write permission and `GITHUB_REPOSITORY=ZerynxITC/ZerynxITC.github.io`
+- `CLOUDFLARE_API_TOKEN` with Workers Scripts Write (or a narrowly scoped equivalent) and `CLOUDFLARE_ACCOUNT_ID` on the deployment Worker
 
-The deployment service dispatches only `.github/workflows/core-i7-recovery-rollback.yml` on
-`feature/zerynx-core-i7-multi-ultra-v2`. The workflow accepts only the 25 CORE i7 Worker names,
-rolls back to the exact pinned version, and verifies the restored Worker. It never deletes Workers,
-never changes D1/KV resources, and never runs migrations.
+The deployment service calls the Cloudflare Worker Deployments API with a single 100% known-good version. It never sets the API's `force` option. If Cloudflare rejects a rollback because version secrets or bindings are incompatible, recovery stops safely. The validator then checks the target's root and health endpoint. Cloudflare's rollback creates a new deployment and does not delete or modify attached D1/KV resources; however, the selected old version must still be compatible with those resources.
 
-The budget is 8 attempts per Worker in a rolling two-hour window with a 15-minute cooldown.
-KV is used for incident/budget hints; GitHub Actions concurrency serializes actual rollback jobs.
+The budget is enforced atomically in D1: at most 8 attempts per Worker in a rolling two-hour window, with a 15-minute cooldown. KV stores incident evidence and D1 stores the repair budget.
 If KV or the pinned known-good version is missing, repair stops safely.
 
 This is not yet armed or deployed. Configure secrets/bindings only after isolated staging tests.

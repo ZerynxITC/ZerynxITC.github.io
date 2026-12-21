@@ -15,3 +15,8 @@ service = "zerynx-recovery-deployment"
 [[kv_namespaces]]
 binding = "RECOVERY_STATE"
 id = "__BOT_STATE_KV_ID__"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "zerynx-config-engine"
+database_id = "__D1_DATABASE_ID__"

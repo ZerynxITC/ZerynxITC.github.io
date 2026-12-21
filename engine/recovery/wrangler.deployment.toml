@@ -13,3 +13,7 @@ AUTO_REPAIR_ENABLED = "false"
 [[kv_namespaces]]
 binding = "RECOVERY_STATE"
 id = "__BOT_STATE_KV_ID__"
+
+[[services]]
+binding = "VALIDATOR"
+service = "zerynx-recovery-validator"
