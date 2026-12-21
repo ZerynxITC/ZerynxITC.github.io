@@ -162,17 +162,19 @@ jobs:
           route_check() {
             local label="$1" name="$2" method="$3" path="$4" expected="$5" payload="${6:-}" origin="${7:-}"
             local tmp status body
+            local -a origin_headers=()
+            if [ -n "$origin" ]; then origin_headers=(-H "Origin: $origin"); fi
             tmp=$(mktemp)
             if [ "$method" = "POST" ]; then
-              status=$(curl -sS --max-time 15 -X POST -H 'content-type: application/json' \
-                ${origin:+-H "Origin: $origin"} --data "$payload" -o "$tmp" -w '%{http_code}' \
+              status=$(curl -sS --max-time 15 -X POST -H 'content-type: application/json' "${origin_headers[@]}" \
+                --data "$payload" -o "$tmp" -w '%{http_code}' \
                 "https://$name.$CF_WORKERS_SUBDOMAIN.workers.dev$path" || true)
             elif [ "$method" = "OPTIONS" ]; then
-              status=$(curl -sS --max-time 15 -X OPTIONS -H "Origin: $origin" \
+              status=$(curl -sS --max-time 15 -X OPTIONS "${origin_headers[@]}" \
                 -H 'Access-Control-Request-Method: GET' -o "$tmp" -w '%{http_code}' \
                 "https://$name.$CF_WORKERS_SUBDOMAIN.workers.dev$path" || true)
             else
-              status=$(curl -sS --max-time 15 -H ${origin:+ "Origin: $origin"} -o "$tmp" -w '%{http_code}' \
+              status=$(curl -sS --max-time 15 "${origin_headers[@]}" -o "$tmp" -w '%{http_code}' \
                 "https://$name.$CF_WORKERS_SUBDOMAIN.workers.dev$path" || true)
             fi
             body=$(cat "$tmp" 2>/dev/null || true); rm -f "$tmp"
@@ -183,7 +185,6 @@ jobs:
               FAILED=$((FAILED+1))
             fi
           }
-
           # Core routing and controlled error paths.
           route_check "core health" "zerynx-core-v1" GET "/health" 200
           route_check "core unknown route" "zerynx-core-v1" GET "/not-found" 404
