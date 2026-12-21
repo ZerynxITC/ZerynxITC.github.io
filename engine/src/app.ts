@@ -708,6 +708,57 @@ export function extractClientUuidFromStoredProfiles(rows: Array<{ protocol?: unk
   return "";
 }
 
+const SUBSCRIPTION_EDGE_PROBE_TIMEOUT_MS = 1800;
+const SUBSCRIPTION_EDGE_PROBE_CACHE_MS = 20_000;
+const subscriptionEdgeProbeCache = new Map<string, { ok: boolean; checkedAt: number }>();
+
+async function probeSubscriptionEdge(host: string): Promise<boolean> {
+  const now = Date.now();
+  const cached = subscriptionEdgeProbeCache.get(host);
+  if (cached && now - cached.checkedAt < SUBSCRIPTION_EDGE_PROBE_CACHE_MS) return cached.ok;
+  let ok = false;
+  try {
+    const response = await fetch("https://" + host + "/api/v1/health", {
+      method: "GET",
+      headers: { "accept": "application/json", "cache-control": "no-store" },
+      signal: AbortSignal.timeout(SUBSCRIPTION_EDGE_PROBE_TIMEOUT_MS),
+      redirect: "manual"
+    });
+    ok = response.ok;
+    try { await response.body?.cancel(); } catch {}
+  } catch (error) {
+    console.warn("ZERYNX_SUBSCRIPTION_EDGE_TIMEOUT", host, error instanceof Error ? error.message : "unknown");
+  }
+  subscriptionEdgeProbeCache.set(host, { ok, checkedAt: now });
+  if (subscriptionEdgeProbeCache.size > 32) {
+    for (const [key, value] of subscriptionEdgeProbeCache) {
+      if (now - value.checkedAt > SUBSCRIPTION_EDGE_PROBE_CACHE_MS * 2) subscriptionEdgeProbeCache.delete(key);
+    }
+  }
+  return ok;
+}
+
+async function getSubscriptionHealthyHosts(request: Request, env: Env, route: string): Promise<string[]> {
+  const candidates = await getEdgeWorkerHosts(request, env, route);
+  if (!candidates.length) return [];
+  const checks = await Promise.all(candidates.map(async (host) => ({
+    host,
+    ok: await probeSubscriptionEdge(host)
+  })));
+  const healthy = checks.filter((item) => item.ok).map((item) => item.host);
+  if (healthy.length) {
+    console.log("ZERYNX_SUBSCRIPTION_EDGE_POOL", JSON.stringify({
+      route,
+      healthy: healthy.length,
+      checked: checks.length,
+      replaced: checks.length - healthy.length
+    }));
+    return healthy;
+  }
+  console.warn("ZERYNX_SUBSCRIPTION_EDGE_PROBE_ALL_FAILED", route);
+  return candidates;
+}
+
 async function latestSubscriptionProfiles(
   request: Request,
   env: Env,
@@ -733,7 +784,7 @@ async function latestSubscriptionProfiles(
   if (!clientUuid) return fallback;
   try {
     const route = String(serverCode || "global").toLowerCase();
-    const hosts = await getEdgeWorkerHosts(request, env, serverCode);
+    const hosts = await getSubscriptionHealthyHosts(request, env, serverCode);
     const generated = await generateEdgeTransportProfiles(clientUuid, hosts, route);
     return generated.map((profile) => ({
       id: profile.profile_id,
