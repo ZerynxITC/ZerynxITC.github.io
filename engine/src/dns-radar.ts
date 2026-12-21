@@ -135,6 +135,7 @@ export async function resolveWorkerIPv4Evidence(host: string): Promise<DnsProvid
       });
       if (!response.ok) return { provider: provider.name, ok: false, latencyMs: Date.now()-started, addresses: [], status: response.status, error: "HTTP_" + response.status };
       const packet = new Uint8Array(await response.arrayBuffer());
+      if (packet.length > 8192) return { provider: provider.name, ok: false, latencyMs: Date.now()-started, addresses: [], status: response.status, error: "DNS_RESPONSE_TOO_LARGE" };
       const addresses = parseDnsAResponse(packet, id);
       return { provider: provider.name, ok: addresses.length > 0, latencyMs: Date.now()-started, addresses, status: response.status, ...(addresses.length ? {} : { error: "NO_A_RECORDS" }) };
     } catch (error) {

@@ -32,10 +32,11 @@ async function dispatchRadarWave(env:Env,wave:number):Promise<unknown>{
     method:"POST",headers:{"content-type":"application/json",authorization:"Bearer "+env.RADAR_TOKEN},
     body:JSON.stringify({tasks:group.tasks})
    }));
-   return {pool:group.pool,status:response.status,result:await response.json().catch(()=>null)};
+   const result=await response.json().catch(()=>null) as Record<string,unknown>|null;
+   return {pool:group.pool,status:response.status,ok:response.ok&&result?.ok===true,result};
   }catch(error){return {pool:group.pool,ok:false,error:error instanceof Error?error.message:"RADAR_DISPATCH_FAILED"};}
  }));
- return {ok:results.every(x=>(x as Record<string,unknown>).status===200),wave,results};
+ return {ok:results.every(x=>(x as Record<string,unknown>).ok===true),wave,results};
 }
 export default {
  async scheduled(controller:ScheduledController,env:Env,ctx:ExecutionContext):Promise<void>{
@@ -44,15 +45,22 @@ export default {
  },
  async fetch(request:Request,env:Env):Promise<Response>{
   const url=new URL(request.url);
-  if(request.method==="GET"&&url.pathname==="/health")return json({ok:true,role:"coordinator",cores:CORE_COUNT,worker_count:20,status:"ready"});
+  if(request.method==="GET"&&url.pathname==="/health")return json({ok:true,role:"coordinator",cores:CORE_COUNT,main_worker_count:20,total_worker_count:25,status:"ready"});
   if(request.method==="GET"&&url.pathname==="/api/v1/health"){
    const cores=coreBindings(env);
-   const checks=await Promise.all(cores.map(async(core,index)=>{
-    try{const response=await core.fetch(new Request("https://internal/api/v1/health"));return {core:index+1,ok:response.ok,status:response.status};}
-    catch{return {core:index+1,ok:false,status:0};}
+   const radars=radarBindings(env).filter((x):x is Fetcher=>!!x);
+   const testers=[env.TESTER_01,env.TESTER_02,env.TESTER_03].filter((x):x is Fetcher=>!!x);
+   const optimizer=env.OPTIMIZER?[env.OPTIMIZER]:[];
+   const checkGroup=async(items:Fetcher[],path:string)=>Promise.all(items.map(async(binding,index)=>{
+    try{const response=await binding.fetch(new Request("https://internal"+path));return {index:index+1,ok:response.ok,status:response.status};}
+    catch{return {index:index+1,ok:false,status:0};}
    }));
-   const ok=checks.length===CORE_COUNT&&checks.every(x=>x.ok);
-   return json({ok,cluster:"ZERYNX CORE i7 multi ultra",cores:checks,worker_count:20},ok?200:503);
+   const [coreChecks,radarChecks,testerChecks,optimizerChecks]=await Promise.all([
+    checkGroup(cores,"/api/v1/health"),checkGroup(radars,"/health"),checkGroup(testers,"/health"),checkGroup(optimizer,"/health")
+   ]);
+   const all=[...coreChecks,...radarChecks,...testerChecks,...optimizerChecks];
+   const ok=cores.length===CORE_COUNT&&radars.length===4&&testers.length===3&&optimizer.length===1&&all.every(x=>x.ok);
+   return json({ok,cluster:"ZERYNX CORE i7 multi ultra",main_worker_count:20,total_worker_count:25,cores:coreChecks,radars:radarChecks,testers:testerChecks,optimizer:optimizerChecks},ok?200:503);
   }
   if(request.method==="POST"&&url.pathname==="/internal/radar/refresh"){
    if(!tokenOk(request,env.CLUSTER_INTERNAL_TOKEN))return json({ok:false,error:"UNAUTHORIZED"},401);

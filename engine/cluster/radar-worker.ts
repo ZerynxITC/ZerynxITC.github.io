@@ -1,7 +1,7 @@
 import { getRadarTaskPool, scoreCandidate, rankCandidates } from "../src/core-i7.ts";
 import { resolveWorkerIPv4Evidence } from "../src/dns-radar.ts";
 
-interface KV { put(key: string, value: string, options?: { expirationTtl?: number }): Promise<void>; }
+interface KV { get(key: string): Promise<string | null>; put(key: string, value: string, options?: { expirationTtl?: number }): Promise<void>; }
 interface Env {
   RADAR_POOL_ID?: string;
   INTERNAL_TOKEN?: string;
