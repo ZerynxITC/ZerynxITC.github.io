@@ -1,4 +1,4 @@
-import { rankCandidates, type CandidateEvidence } from "../src/core-i7.ts";
+import { rankCandidatesDual, rankCandidatesByPerformance, rankCandidatesByQuality, type CandidateEvidence } from "../src/core-i7.ts";
 interface Env { INTERNAL_TOKEN?:string; }
 const json=(body:unknown,status=200)=>Response.json(body,{status,headers:{"cache-control":"no-store"}});
 function authorized(request:Request,env:Env):boolean{
@@ -22,6 +22,6 @@ export default {
    const evidence:CandidateEvidence={latencyMs:Number(e.latencyMs),successRate:Number(e.successRate),freshnessSeconds:Number(e.freshnessSeconds),sampleCount:Number(e.sampleCount),quarantined:Boolean(e.quarantined)};
    return [{value:row.value,evidence}];
   });
-  return json({ok:true,count:candidates.length,ranked:rankCandidates(candidates)});
+  return json({ok:true,count:candidates.length,performance_ranked:rankCandidatesByPerformance(candidates),quality_ranked:rankCandidatesByQuality(candidates),ranked:rankCandidatesDual(candidates)});
  }
 }

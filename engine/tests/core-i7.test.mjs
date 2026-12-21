@@ -108,3 +108,14 @@ test("each core maps five IP and five DNS radars into six logical storage bucket
   assert.deepEqual([1,2,3,4,5].map(i=>getRadarStoreId("dns",i)),[4,5,6,4,5]);
  }
 });
+
+test("two optimizer passes separate performance from quality scoring",async()=>{
+ const {rankCandidatesByPerformance,rankCandidatesByQuality,rankCandidatesDual}=await import("../src/core-i7.ts");
+ const items=[
+  {value:"fast",evidence:{latencyMs:80,successRate:0.90,freshnessSeconds:60,sampleCount:20}},
+  {value:"stable",evidence:{latencyMs:250,successRate:1,freshnessSeconds:5,sampleCount:40}}
+ ];
+ assert.equal(rankCandidatesByPerformance(items)[0].value,"fast");
+ assert.equal(rankCandidatesByQuality(items)[0].value,"stable");
+ assert.equal(rankCandidatesDual(items).length,2);
+});

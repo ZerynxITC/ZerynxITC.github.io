@@ -1,7 +1,7 @@
 import { probeD1 } from "./d1-health.ts";
 import { readBoundedJson } from "./request-body.ts";
 import { enforceRateLimit } from "./rate-limit.ts";
-import { WORKER_LAYOUT, getCoreTopology, validateWorkerLayout, getTesterAssignment, CORE_COUNT, MAIN_WORKER_COUNT, RECOVERY_WORKER_COUNT, TOTAL_WORKER_COUNT } from "./core-i7.ts";
+import { WORKER_LAYOUT, getCoreTopology, validateWorkerLayout, getTesterAssignment, rankCandidatesDual, CORE_COUNT, MAIN_WORKER_COUNT, RECOVERY_WORKER_COUNT, TOTAL_WORKER_COUNT } from "./core-i7.ts";
 // @ts-ignore -- vendored JavaScript Worker source is bundled with Wrangler.
 interface InternalWorkerBinding { fetch(request: Request): Promise<Response>; }
 interface Env {
@@ -558,16 +558,22 @@ async function getRadarCachedIPs(db: D1Database | undefined, host: string): Prom
     const rows = await db.prepare(
       "SELECT payload_json FROM radar_results WHERE host = ? AND radar_kind = 'ip' AND checked_at > ? ORDER BY checked_at DESC LIMIT 35"
     ).bind(host, Date.now() - 5 * 60 * 1000).all<{ payload_json: string }>();
-    const candidates: Array<{ip:string;score:number}> = [];
+    const candidates: Array<{value:string;evidence:{latencyMs:number;successRate:number;freshnessSeconds:number;sampleCount:number;quarantined:boolean}}> = [];
     for (const row of rows.results || []) {
       try {
-        const parsed = JSON.parse(row.payload_json) as { results?: Array<{ip?:string;score?:number}> };
+        const parsed = JSON.parse(row.payload_json) as { checked_at?:string; results?: Array<{ip?:string;latency_ms?:number;success_rate?:number;freshness_seconds?:number;sample_count?:number;quarantined?:boolean}> };
+        const checkedAt=Date.parse(String(parsed.checked_at||""));
+        const freshnessSeconds=Number.isFinite(checkedAt)?Math.max(0,(Date.now()-checkedAt)/1000):300;
         for (const item of parsed.results || []) {
-          if (typeof item.ip === "string" && Number.isFinite(Number(item.score))) candidates.push({ip:item.ip,score:Number(item.score)});
+          if (typeof item.ip === "string") candidates.push({value:item.ip,evidence:{
+            latencyMs:Number(item.latency_ms),successRate:Number(item.success_rate??0),
+            freshnessSeconds:Number(item.freshness_seconds??freshnessSeconds),sampleCount:Number(item.sample_count??1),
+            quarantined:Boolean(item.quarantined)
+          }});
         }
       } catch { /* Ignore malformed radar rows and fall back to live DNS. */ }
     }
-    return [...new Map(candidates.sort((a,b)=>b.score-a.score).map(item=>[item.ip,item])).values()].slice(0,12).map(item=>item.ip);
+    return [...new Set(rankCandidatesDual(candidates).slice(0,12).map(item=>item.value))];
   } catch (error) {
     console.warn("ZERYNX_RADAR_D1_READ_FAILURE", error instanceof Error ? error.message : "unknown");
     return [];

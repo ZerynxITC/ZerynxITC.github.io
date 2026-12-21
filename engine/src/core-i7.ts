@@ -136,6 +136,45 @@ export function scoreCandidate(evidence: CandidateEvidence): number {
     freshnessScore * 0.20 + confidenceScore * 0.10) * 100) / 100;
 }
 
+export function scorePerformanceCandidate(evidence: CandidateEvidence): number {
+  const { latencyMs, successRate, sampleCount, quarantined = false } = evidence;
+  if (quarantined || !Number.isFinite(latencyMs) || latencyMs < 0 || !Number.isFinite(successRate) ||
+      successRate < 0 || successRate > 1 || !Number.isFinite(sampleCount) || sampleCount < 1) return 0;
+  const latency = 100 * Math.exp(-latencyMs / 850);
+  const reliability = successRate * 100;
+  const confidence = Math.min(100, Math.log2(sampleCount + 1) * 20);
+  return Math.round((latency * 0.65 + reliability * 0.25 + confidence * 0.10) * 100) / 100;
+}
+
+export function scoreQualityCandidate(evidence: CandidateEvidence): number {
+  const { latencyMs, successRate, freshnessSeconds, sampleCount, quarantined = false } = evidence;
+  if (quarantined || !Number.isFinite(latencyMs) || latencyMs < 0 || !Number.isFinite(successRate) ||
+      successRate < 0 || successRate > 1 || !Number.isFinite(freshnessSeconds) || freshnessSeconds < 0 ||
+      !Number.isFinite(sampleCount) || sampleCount < 1) return 0;
+  const latency = 100 * Math.exp(-latencyMs / 1500);
+  const reliability = successRate * 100;
+  const freshness = 100 * Math.exp(-freshnessSeconds / 900);
+  const confidence = Math.min(100, Math.log2(sampleCount + 1) * 20);
+  return Math.round((latency * 0.20 + reliability * 0.50 + freshness * 0.20 + confidence * 0.10) * 100) / 100;
+}
+
+export function rankCandidatesByPerformance<T>(items: readonly { value:T; evidence:CandidateEvidence }[]): ScoredCandidate<T>[] {
+  return items.map(item=>({value:item.value,score:scorePerformanceCandidate(item.evidence),latencyMs:item.evidence.latencyMs}))
+    .filter(item=>item.score>0).sort((a,b)=>b.score-a.score||a.latencyMs-b.latencyMs);
+}
+export function rankCandidatesByQuality<T>(items: readonly { value:T; evidence:CandidateEvidence }[]): ScoredCandidate<T>[] {
+  return items.map(item=>({value:item.value,score:scoreQualityCandidate(item.evidence),latencyMs:item.evidence.latencyMs}))
+    .filter(item=>item.score>0).sort((a,b)=>b.score-a.score||a.latencyMs-b.latencyMs);
+}
+export function rankCandidatesDual<T>(items: readonly { value:T; evidence:CandidateEvidence }[]): Array<ScoredCandidate<T> & {performanceScore:number;qualityScore:number}> {
+  const performance=rankCandidatesByPerformance(items),quality=rankCandidatesByQuality(items);
+  const qualityByValue=new Map(quality.map(item=>[item.value,item.score]));
+  return performance.map(item=>{
+    const qualityScore=qualityByValue.get(item.value)||0;
+    return {...item,performanceScore:item.score,qualityScore,score:Math.round((item.score*0.5+qualityScore*0.5)*100)/100};
+  }).sort((a,b)=>b.score-a.score||a.latencyMs-b.latencyMs);
+}
+
 export interface ScoredCandidate<T> { value: T; score: number; latencyMs: number; }
 export function rankCandidates<T>(items: readonly { value: T; evidence: CandidateEvidence }[]): ScoredCandidate<T>[] {
   return items.map(item => ({ value: item.value, score: scoreCandidate(item.evidence), latencyMs: item.evidence.latencyMs }))

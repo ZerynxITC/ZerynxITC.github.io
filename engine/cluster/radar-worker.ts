@@ -68,7 +68,7 @@ export default {
           const probe=await probeTcp(ip);
           return {value:ip,evidence:{latencyMs:probe.latencyMs,successRate:probe.ok?1:0,freshnessSeconds:0,sampleCount:1,quarantined:!probe.ok}};
         }));
-        ranked=rankCandidates(probes).map(item=>({ip:item.value,score:item.score,latency_ms:item.latencyMs}));
+        ranked=rankCandidates(probes).map(item=>{const evidence=probes.find(candidate=>candidate.value===item.value)?.evidence;return {ip:item.value,score:item.score,latency_ms:item.latencyMs,success_rate:evidence?.successRate??0,freshness_seconds:evidence?.freshnessSeconds??0,sample_count:evidence?.sampleCount??1,quarantined:evidence?.quarantined??false};});
       }
       const result={ok:true,pool,store_id:storeId,core_id:core,kind,radar_index:index,host,providers:evidence,results:ranked,checked_at:new Date().toISOString()};
       return result;
