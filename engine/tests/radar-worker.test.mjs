@@ -57,6 +57,6 @@ test("DNS radar persists provider evidence to the dedicated D1 store",async()=>{
   assert.equal(body.results[0].providers.length,5);
   assert.equal(written.length,1);
   assert.match(written[0].sql,/INSERT INTO radar_results/);
-  assert.equal(written[0].values[3],"dns");
+  assert.equal(written[0].values[4],"dns");
  }finally{globalThis.fetch=originalFetch;}
 });
