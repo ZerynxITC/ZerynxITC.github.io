@@ -6,3 +6,5 @@ Round 3: verify reverse dependency cleanup after successful component probes.
 Round 4: validate cleanup order and full probe report.
 
 Round 5: expanded route, CORS, authentication, missing-binding, malformed-body and negative-path checks.
+
+Round 6: fix missing shell terminator; ensure all 13 deployments, expanded route checks, rate-limit probe and cleanup execute.
