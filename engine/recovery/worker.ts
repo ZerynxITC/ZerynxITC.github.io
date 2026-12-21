@@ -123,7 +123,11 @@ export async function probeTarget(target: Target): Promise<{ failure: string; st
     lastStatus = root.status;
     lastBody = (await root.text()).slice(0, 1200);
     failure = classifyWorkerFailure(root.status, lastBody);
-    if (failure !== "healthy") return { failure, status: lastStatus, excerpt: lastBody.slice(0, 500) };
+    // Several dedicated Workers intentionally expose only /health and return 404 at /.
+    // Treat that root response as a routing hint, not as a failed Worker; still surface 1101/5xx.
+    if (failure !== "healthy" && !(root.status === 404 && failure === "unavailable")) {
+      return { failure, status: lastStatus, excerpt: lastBody.slice(0, 500) };
+    }
   } catch (error) {
     return { failure: "unavailable", status: 0, excerpt: error instanceof Error ? error.message.slice(0, 300) : "FETCH_FAILED" };
   }
