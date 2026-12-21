@@ -49,9 +49,9 @@ const targetList = WORKER_LAYOUT.map(worker => ({ name: worker.name, url: "https
 const toml = value => JSON.stringify(String(value));
 const service = (binding, name) => `[[services]]\nbinding = ${toml(binding)}\nservice = ${toml(name)}\n`;
 const kv = (binding, id) => `[[kv_namespaces]]\nbinding = ${toml(binding)}\nid = ${toml(id)}\n`;
-const d1 = \`[[d1_databases]]\nbinding = "DB"\ndatabase_name = "zerynx-config-engine"\ndatabase_id = \${toml(realD1)}\nmigrations_dir = "../../migrations"\n\`;
-const radarD1 = \`[[d1_databases]]\nbinding = "RADAR_DB"\ndatabase_name = "zerynx-config-radar"\ndatabase_id = \${toml(realRadarD1)}\nmigrations_dir = "../../radar/migrations"\n\`;
-const telemetryD1 = \`[[d1_databases]]\nbinding = "TELEMETRY_DB"\ndatabase_name = "zerynx-config-telemetry"\ndatabase_id = \${toml(realTelemetryD1)}\nmigrations_dir = "../../recovery/migrations"\n\`;
+const d1 = `[[d1_databases]]\nbinding = "DB"\ndatabase_name = "zerynx-config-engine"\ndatabase_id = ${toml(realD1)}\nmigrations_dir = "../../migrations"\n`;
+const radarD1 = `[[d1_databases]]\nbinding = "RADAR_DB"\ndatabase_name = "zerynx-config-radar"\ndatabase_id = ${toml(realRadarD1)}\nmigrations_dir = "../../radar/migrations"\n`;
+const telemetryD1 = `[[d1_databases]]\nbinding = "TELEMETRY_DB"\ndatabase_name = "zerynx-config-telemetry"\ndatabase_id = ${toml(realTelemetryD1)}\nmigrations_dir = "../../recovery/migrations"\n`;
 const common = (name, main, vars, extra = "", publicWorker = true) =>
   `name = ${toml(name)}\nmain = ${toml(main)}\ncompatibility_date = "2026-12-01"\nworkers_dev = ${publicWorker}\n\n[vars]\n${vars}\n\n${extra}`;
 
