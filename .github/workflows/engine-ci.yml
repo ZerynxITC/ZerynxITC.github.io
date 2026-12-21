@@ -63,6 +63,7 @@ jobs:
           node --experimental-strip-types cluster/generate-configs.mjs --ci
           count=$(find cluster/generated recovery/generated -name '*.toml' | wc -l)
           test "$count" -eq 25
+          npm run validate:fleet
           for config in cluster/generated/*.toml recovery/generated/*.toml; do
             worker_name="$(basename "$config" .toml)"
             echo "Bundling $worker_name"
