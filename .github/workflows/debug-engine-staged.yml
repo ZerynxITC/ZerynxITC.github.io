@@ -7,6 +7,7 @@ on:
       - "engine/src/stage-probe.ts"
       - "engine/src/index.ts"
       - "engine/src/entry.js"
+      - "engine/src/legacy-entry.js"
       - "engine/src/diagnostic-entry.ts"
       - ".github/workflows/debug-engine-staged.yml"
   workflow_dispatch:
@@ -52,7 +53,7 @@ jobs:
           cp wrangler.toml wrangler.stage.full.toml
           cp wrangler.stage.full.toml wrangler.stage.toml
           sed -i 's/name = "zerynx-engine-prod-v2"/name = "zerynx-engine-stage-v3"/' wrangler.stage.toml
-          sed -i 's#main = "src/app.ts"#main = "src/entry.js"#' wrangler.stage.toml
+          sed -i 's#main = "src/app.ts"#main = "src/legacy-entry.js"#' wrangler.stage.toml
           sed -i 's#WORKER_BASE_URL = .*#WORKER_BASE_URL = "https://zerynx-engine-stage-v3.'"$CF_WORKERS_SUBDOMAIN"'.workers.dev"#' wrangler.stage.toml
           sed -i '/^\[\[d1_databases\]\]/,/^$/d; /^\[\[kv_namespaces\]\]/,/^$/d; /^\[vars\]/,/^$/d; /^\[observability\]/,/^$/d' wrangler.stage.toml
           sed -i 's/compatibility_date = "2025-03-01"/compatibility_date = "2026-12-21"/' wrangler.stage.toml
@@ -79,7 +80,7 @@ jobs:
           for i in $(seq 1 5); do
             BODY=$(curl -sS --max-time 5 "$BASE/" || true)
             echo "STAGE_0_ATTEMPT=$i BODY=${BODY:0:500}"
-            if [ "$BODY" = "ZERYNX_MAIN_SANITY_OK" ]; then
+            if [ "$BODY" = "ZERYNX_LEGACY_RUNTIME_OK" ]; then
               echo "STAGE_0=PASS"
               exit 0
             fi
