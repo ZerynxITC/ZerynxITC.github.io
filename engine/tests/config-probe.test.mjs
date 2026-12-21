@@ -56,3 +56,15 @@ test("Trojan probe packet uses SHA224 authentication and the CONNECT domain head
  assert.equal(packet[59],3);
  assert.equal(packet[60],"example.com".length);
 });
+
+
+test("generated Trojan SHA224 credentials are validated and sent without double hashing",()=>{
+ const credential=sha224Hex(uuid);
+ const uri=makeUri("trojan","balanced").replace("trojan://"+uuid+"@","trojan://"+credential+"@");
+ const profile=validateConfigUri(uri,engineHost,allowed);
+ assert.equal(profile.protocol,"trojan");
+ assert.equal(profile.uuid,credential);
+ const packet=buildTrojanProbePacket(credential,"example.com");
+ assert.equal(new TextDecoder().decode(packet.slice(0,58)),credential+"\\r\\n");
+ assert.throws(()=>buildTrojanProbePacket(credential.slice(1),"example.com"),/INVALID_PROBE_CREDENTIAL/);
+});
