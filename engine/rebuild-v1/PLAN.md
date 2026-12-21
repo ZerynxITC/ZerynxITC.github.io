@@ -1,6 +1,7 @@
 # ZERYNX v1 isolated rebuild and fault-isolation plan
 
 ## Operating rules
+- CI runs on every `rebuild/**` branch so isolated slice changes are validated before merge.
 - Treat this as a fresh deployment. Do not inspect, edit, delete, or depend on existing Cloudflare Workers.
 - Every newly created production or probe Worker name must end in `-v1`.
 - Never attach existing D1/KV resources during the first boot tests.
@@ -18,17 +19,19 @@
 7. Public API and management routes.
 8. Radar / upstream service integration.
 
-## Current slice
-Worker 01: `zerynx-core-v1`
-- Root readiness endpoint: `/`
-- Health endpoint: `/health`
-- Unknown-route behavior: controlled JSON 404
-- External bindings: intentionally absent
+## Current slices
+Worker 01: `zerynx-core-v1` — pure runtime and HTTP routing.
+Worker 02: `zerynx-app-v1` — production app bootstrap and route handling, tested without D1/KV.
+Worker 03: `zerynx-config-v1` — config generation module and input validation.
+Worker 04: `zerynx-protocol-v1` — VLESS/Trojan parsing and destination security checks.
+
+All slice configs are isolated and end in `-v1`. Cloudflare deployment is deliberately held until code-level validation and bug discovery finish; no current-account deployment is required.
 
 ## Bug ledger
 | ID | Slice | Symptom | Evidence | Status |
 |---|---|---|---|---|
-| — | — | No runtime deployment tests recorded yet | — | Pending |
+| R1 | Deployment pipeline | Original push-triggered deploy could target the wrong/current account during rebuild | Removed automatic push trigger; deployment workflow is manual only | Mitigated |
+| R2 | Runtime deployment | No clean-account runtime evidence yet | Cloudflare deployment intentionally deferred until new account is ready | Open / environment gate |
 
 ## Gate before deployment
 - [ ] Cloudflare token in GitHub Actions secret is current and has Workers Scripts Edit permission.
