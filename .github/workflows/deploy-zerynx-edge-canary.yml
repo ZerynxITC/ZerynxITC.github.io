@@ -6,6 +6,7 @@ on:
     paths:
       - ".github/workflows/deploy-zerynx-edge-canary.yml"
       - "engine/src/edge-public-proxy.ts"
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -32,32 +33,40 @@ jobs:
       - name: Validate isolated proxy source
         working-directory: engine
         run: node --check src/edge-public-proxy.ts
-      - name: Deploy three NEW replacement Workers (keep old Workers untouched)
+      - name: Deploy all four NEW replacement Edge Workers (keep old Workers untouched)
         working-directory: engine
         shell: bash
         run: |
           set -euo pipefail
-          for n in 02 03 04; do
-            CONFIG="wrangler.zerynx-edge-replacement-${n}.toml"
+          for worker in zerynx-edge-canary-01 zerynx-edge-replacement-02 zerynx-edge-replacement-03 zerynx-edge-replacement-04; do
+            CONFIG="wrangler.${worker}.toml"
             cat > "$CONFIG" <<EOF
-          name = "zerynx-edge-replacement-${n}"
+          name = "$worker"
           main = "src/edge-public-proxy.ts"
           compatibility_date = "2025-03-01"
           workers_dev = true
           minify = true
           compatibility_flags = ["global_fetch_strictly_public"]
           EOF
+            echo "Deploying $worker as an isolated proxy to zerynx-engine-prod-v2."
             npx wrangler deploy --config "$CONFIG"
           done
-      - name: Verify each replacement Worker once
+      - name: Verify all four replacement Edge Workers
         shell: bash
         run: |
           set -euo pipefail
-          for n in 02 03 04; do
-            URL="https://zerynx-edge-replacement-${n}.dna-dna2028.workers.dev/api/v1/health"
-            CODE=$(curl --silent --show-error --max-time 20 --output "/tmp/health-${n}.json" --write-out '%{http_code}' "$URL")
-            cat "/tmp/health-${n}.json"
-            test "$CODE" = "200"
-            grep -q '"status":"ready"' "/tmp/health-${n}.json"
+          for worker in zerynx-edge-canary-01 zerynx-edge-replacement-02 zerynx-edge-replacement-03 zerynx-edge-replacement-04; do
+            BASE="https://$worker.dna-dna2028.workers.dev"
+            HEALTH=$(curl --silent --show-error --max-time 20 --output /tmp/edge-health.json --write-out '%{http_code}' "$BASE/api/v1/health")
+            test "$HEALTH" = "200"
+            grep -q '"status":"ready"' /tmp/edge-health.json
+            CAPACITY=$(curl --silent --show-error --max-time 20 --output /tmp/edge-capacity.json --write-out '%{http_code}' "$BASE/api/v1/capacity")
+            test "$CAPACITY" = "200"
+            grep -q '"ok":true' /tmp/edge-capacity.json
+            for route in /api/v1/connect/de-balanced /api/v1/trojan/de-balanced; do
+              CODE=$(curl --silent --show-error --max-time 20 --output /dev/null --write-out '%{http_code}' "$BASE$route")
+              test "$CODE" = "426"
+            done
+            echo "$worker: health=200 capacity=200 VLESS=426 Trojan=426"
           done
-          echo "All three replacement Workers passed health checks. Old Workers and Core were not modified."
+          echo "All four replacement Edge Workers are deployed and passed gateway checks. Core and legacy Workers were not modified."
