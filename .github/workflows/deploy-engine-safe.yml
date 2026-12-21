@@ -61,6 +61,20 @@ jobs:
           jq -n --arg internal "$WORKER_INTERNAL_TOKENS_JSON" '{INTERNAL_TOKENS_JSON:$internal}' > "$SECRETS_FILE"
           chmod 600 "$SECRETS_FILE"
           npx wrangler deploy --config wrangler.toml --secrets-file "$SECRETS_FILE"
+      - name: Reconcile the four logical Edge records in D1 (no schema changes)
+        shell: bash
+        run: |
+          set -euo pipefail
+          API="https://zerynx-engine-prod-v2.$CF_WORKERS_SUBDOMAIN.workers.dev"
+          declare -a IDS=("DE" "GB" "US" "TR")
+          declare -a NAMES=("مسیر ۰۱" "مسیر ۰۲" "مسیر ۰۳" "مسیر ۰۴")
+          declare -a HOSTS=("zerynx-edge-canary-01" "zerynx-edge-replacement-02" "zerynx-edge-replacement-03" "zerynx-edge-replacement-04")
+          for i in 0 1 2 3; do
+            payload=$(jq -n --arg id "${IDS[$i]}" --arg name "${NAMES[$i]}" --arg host "${HOSTS[$i]}.$CF_WORKERS_SUBDOMAIN.workers.dev" '{id:$id,name:$name,region:"shared-cloudflare-edge",endpoint:("https://"+$host),health_path:"/api/v1/health",enabled:true}')
+            response=$(curl -fsS --max-time 12 -X POST "$API/api/v1/admin/nodes" -H "Authorization: Bearer $WORKER_ADMIN_API_TOKEN" -H "Content-Type: application/json" --data "$payload")
+            echo "$response" | jq -e '.ok == true' >/dev/null
+            echo "D1 route record reconciled: ${IDS[$i]} -> ${HOSTS[$i]}"
+          done
       - name: Verify Core and all four Edge routes
         shell: bash
         run: |
@@ -83,3 +97,17 @@ jobs:
             done
           done
           echo "PASS: Core and four Edge routes passed D1 health, capacity, VLESS and Trojan gateway handshake checks."
+          api="https://zerynx-engine-prod-v2.$CF_WORKERS_SUBDOMAIN.workers.dev"
+          ready=false
+          for attempt in $(seq 1 12); do
+            curl -fsS --max-time 12 "$api/api/v1/capacity" -o /tmp/core-capacity
+            echo "Capacity/Radar attempt $attempt:"
+            jq -r '.plans[] | "\(.server_code)=\(.availability) (enabled=\(.issuance_enabled))"' /tmp/core-capacity
+            if jq -e '.ok == true and (.plans | length == 4) and all(.plans[]; .availability == "available" and .issuance_enabled == true)' /tmp/core-capacity >/dev/null; then
+              ready=true
+              break
+            fi
+            sleep 5
+          done
+          test "$ready" = true
+          echo "PASS: all four logical routes are online and issuable in the live D1-backed capacity response."
