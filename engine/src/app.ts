@@ -237,11 +237,14 @@ async function radar(env: Env, ctx?: ExecutionContext): Promise<Response> {
 
 async function capacity(env: Env, ctx?: ExecutionContext): Promise<Response> {
   if (!env.DB) return json({ ok: false, status: "temporarily_unavailable" }, 503);
-  // Never make the customer wait for active probes. Refresh statuses in the
-  // background and return the latest known status together with live capacity.
-  if (ctx) ctx.waitUntil(ensureRadarFresh(env).catch((error) => {
-    console.error("ZERYNX_RADAR_BACKGROUND_REFRESH_FAILURE", error instanceof Error ? error.message : "unknown");
-  }));
+  // Capacity controls issuance, so it must use the result of a fresh probe.
+  // Do not return stale offline states while the health refresh is still running.
+  try {
+    await ensureRadarFresh(env);
+  } catch (error) {
+    console.error("ZERYNX_RADAR_CAPACITY_REFRESH_FAILURE", error instanceof Error ? error.message : "unknown");
+    return json({ ok: false, status: "radar_refresh_failed" }, 503);
+  }
   const now = new Date().toISOString();
   try {
     const countsResult = await env.DB!.prepare(
