@@ -1,4 +1,4 @@
-name: ZERYNX New Edge Canary
+name: ZERYNX Replacement Edge Workers
 
 on:
   push:
@@ -11,13 +11,13 @@ permissions:
   contents: read
 
 concurrency:
-  group: zerynx-edge-canary-deploy
+  group: zerynx-replacement-edges
   cancel-in-progress: false
 
 jobs:
-  deploy-canary:
+  deploy-replacements:
     runs-on: ubuntu-latest
-    timeout-minutes: 12
+    timeout-minutes: 15
     env:
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
       CLOUDFLARE_ACCOUNT_ID: ${{ vars.CF_ACCOUNT_ID || '35a4f5568c0a332bb6cd9fe8319bcdb9' }}
@@ -31,29 +31,33 @@ jobs:
         run: npm install --no-audit --no-fund
       - name: Validate isolated proxy source
         working-directory: engine
-        run: |
-          node --check src/edge-public-proxy.ts
-      - name: Deploy one new isolated Worker
+        run: node --check src/edge-public-proxy.ts
+      - name: Deploy three NEW replacement Workers (keep old Workers untouched)
         working-directory: engine
         shell: bash
         run: |
           set -euo pipefail
-          cat > wrangler.zerynx-edge-canary-01.toml <<'EOF'
-          name = "zerynx-edge-canary-01"
+          for n in 02 03 04; do
+            CONFIG="wrangler.zerynx-edge-replacement-${n}.toml"
+            cat > "$CONFIG" <<EOF
+          name = "zerynx-edge-replacement-${n}"
           main = "src/edge-public-proxy.ts"
           compatibility_date = "2025-03-01"
           workers_dev = true
           minify = true
           compatibility_flags = ["global_fetch_strictly_public"]
           EOF
-          npx wrangler deploy --config wrangler.zerynx-edge-canary-01.toml
-      - name: Single read-only health verification
+            npx wrangler deploy --config "$CONFIG"
+          done
+      - name: Verify each replacement Worker once
         shell: bash
         run: |
           set -euo pipefail
-          URL="https://zerynx-edge-canary-01.dna-dna2028.workers.dev/api/v1/health"
-          BODY=$(curl --silent --show-error --max-time 15 --output /tmp/health.json --write-out '%{http_code}' "$URL")
-          cat /tmp/health.json
-          test "$BODY" = "200"
-          grep -q '"status":"ready"' /tmp/health.json
-          echo "Canary health passed. The canonical core Worker was not redeployed or modified."
+          for n in 02 03 04; do
+            URL="https://zerynx-edge-replacement-${n}.dna-dna2028.workers.dev/api/v1/health"
+            CODE=$(curl --silent --show-error --max-time 20 --output "/tmp/health-${n}.json" --write-out '%{http_code}' "$URL")
+            cat "/tmp/health-${n}.json"
+            test "$CODE" = "200"
+            grep -q '"status":"ready"' "/tmp/health-${n}.json"
+          done
+          echo "All three replacement Workers passed health checks. Old Workers and Core were not modified."
