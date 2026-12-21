@@ -182,3 +182,19 @@ test("core Worker binds its internal secret atomically with the Worker code", as
   assert.match(deploy, /wrangler deploy --config wrangler\.toml --secrets-file/);
   assert.doesNotMatch(deploy, /wrangler secret put INTERNAL_TOKENS_JSON/);
 });
+
+
+test("safe release deploys the rotated internal token and verifies real Edge routes", async () => {
+  const workflow = await readFile(new URL("../../.github/workflows/deploy-engine-safe.yml", import.meta.url), "utf8");
+  const rotate = workflow.indexOf("name: Rotate and mask internal tokens");
+  const deploy = workflow.indexOf("name: Deploy Core only");
+  const verify = workflow.indexOf("name: Verify Core and all four Edge routes");
+  assert.ok(rotate >= 0 && deploy > rotate && verify > deploy, "token rotation must precede deployment and route checks");
+  const deployBlock = workflow.slice(deploy, verify);
+  assert.match(deployBlock, /INTERNAL_TOKENS_JSON/);
+  assert.match(deployBlock, /--secrets-file/);
+  assert.match(workflow, /api\/v1\/capacity/);
+  assert.match(workflow, /api\/v1\/connect\/de-balanced/);
+  assert.match(workflow, /api\/v1\/trojan\/de-balanced/);
+  assert.match(workflow, /test "\$protocol_status" = "426"/);
+});
