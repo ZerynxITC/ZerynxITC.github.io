@@ -20,6 +20,8 @@
 8. Radar / upstream service integration.
 
 ## Current slices
+Worker 11: `zerynx-panel-v1` — existing embedded panel Worker and static asset binding, kept isolated from core.
+
 Worker 08: `zerynx-transport-v1` — TCP connection guard, endpoint distribution and transport profiles.
 Worker 09: `zerynx-admin-v1` — existing Persian admin dashboard shell.
 Worker 10: `zerynx-connectivity-v1` — bounded multi-service TCP reachability diagnostics.
@@ -34,6 +36,9 @@ Worker 03: `zerynx-config-v1` — config generation module and input validation.
 Worker 04: `zerynx-protocol-v1` — VLESS/Trojan parsing and destination security checks.
 
 All slice configs are isolated and end in `-v1`. Cloudflare deployment is deliberately held until code-level validation and bug discovery finish; no current-account deployment is required.
+
+## Bundle verification
+CI performs a Wrangler `--dry-run` bundle for every `worker-*/wrangler.toml`; this validates the actual Worker module graph without deploying or contacting Cloudflare.
 
 ## Bug ledger
 | ID | Slice | Symptom | Evidence | Status |
