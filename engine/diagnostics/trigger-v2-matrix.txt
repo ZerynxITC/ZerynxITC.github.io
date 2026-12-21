@@ -1,1 +1,2 @@
 Run the complete isolated v2 Worker deployment and runtime matrix. Do not repair during discovery.
+Revision: 2 — fixed disposable test-account resolution.
