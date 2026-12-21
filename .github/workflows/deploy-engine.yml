@@ -12,6 +12,7 @@ on:
       - ".github/workflows/debug-engine-staged.yml"
       - "engine/src/stage-probe.ts"
       - "engine/src/diagnostic-entry.ts"
+      - "engine/src/entry.js"
       - "engine/tests/**"
       - "engine/src/index.ts"
       - ".github/workflows/v2-d1-integration.yml"
