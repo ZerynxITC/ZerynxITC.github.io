@@ -74,7 +74,7 @@ for (const worker of MAIN_WORKERS) {
       `WORKER_BASE_URL = ${toml("https://" + coordinatorHost)}`,
       `EDGE_WORKER_HOSTS = ${toml(gatewayHosts.join(","))}`,
       'MAX_REQUEST_BODY_BYTES = "16384"',
-      'RADAR_MAX_NODES = "40"',
+      'RADAR_MAX_NODES = "4"',
       'RADAR_TIMEOUT_MS = "1200"',
       `CORE_ID = ${toml(coreId)}`,
       'CONFIG_TESTING_REQUIRED = "true"'
