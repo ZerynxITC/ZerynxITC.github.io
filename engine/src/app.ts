@@ -1,6 +1,7 @@
 import { probeD1 } from "./d1-health.ts";
 import { readBoundedJson } from "./request-body.ts";
 import { enforceRateLimit } from "./rate-limit.ts";
+import { WORKER_LAYOUT, getCoreTopology, validateWorkerLayout, CORE_COUNT, MAIN_WORKER_COUNT, RECOVERY_WORKER_COUNT, TOTAL_WORKER_COUNT } from "./core-i7.ts";
 // @ts-ignore -- vendored JavaScript Worker source is bundled with Wrangler.
 interface Env {
   DB?: D1Database;
@@ -922,6 +923,29 @@ async function validateVip(request: Request, env: Env): Promise<Response> {
   if(digest==="1f6a138f8629fe94feff829a4f3037c850b0260b2dbc13262816bf37926caf9e")return json({ok:true,type:"expiry_only"});
   return json({ok:false,error:"INVALID_VIP_CODE"},400);
 }
+async function adminCoreI7(request: Request, env: Env): Promise<Response> {
+  if (!authorized(request, internalToken(env, "admin"))) return json({ ok: false, error: "UNAUTHORIZED" }, 401);
+  try {
+    validateWorkerLayout();
+    return json({
+      ok: true,
+      system: "ZERYNX CORE i7 multi ultra",
+      status: "design_ready_not_deployed",
+      worker_count: TOTAL_WORKER_COUNT,
+      main_worker_count: MAIN_WORKER_COUNT,
+      recovery_worker_count: RECOVERY_WORKER_COUNT,
+      logical_core_count: CORE_COUNT,
+      worker_layout: WORKER_LAYOUT,
+      cores: Array.from({ length: CORE_COUNT }, (_, index) => getCoreTopology(index + 1)),
+      storage_note: "D1/KV entries are logical per-core partitions; physical resource provisioning requires a separate quota and consistency review.",
+      production_mutation: false
+    });
+  } catch (error) {
+    console.error("ZERYNX_CORE_I7_MANIFEST_FAILURE", error instanceof Error ? error.message : "unknown");
+    return json({ ok: false, error: "CORE_I7_MANIFEST_UNAVAILABLE" }, 503);
+  }
+}
+
 async function handle(request: Request, env: Env, ctx?: ExecutionContext): Promise<Response> {
   const url = new URL(request.url);
   const path = url.pathname.replace(/\/+$/, "") || "/";
@@ -936,6 +960,7 @@ async function handle(request: Request, env: Env, ctx?: ExecutionContext): Promi
   if (path === "/api/v1/health" && request.method === "GET") return health(env);
   if (path === "/api/v1/radar" && request.method === "GET") return radar(env, ctx);
   if (path === "/api/v1/admin/overview" && request.method === "GET") return adminOverview(request, env);
+  if (path === "/api/v1/admin/core-i7" && request.method === "GET") return adminCoreI7(request, env);
   if (path === "/api/v1/admin/subscriptions" && request.method === "GET") return adminSubscriptions(request, env);
   if (path === "/api/v1/admin/nodes" && request.method === "GET") return adminNodes(request, env);
   if (path === "/api/v1/admin/events" && request.method === "GET") return adminEvents(request, env);
