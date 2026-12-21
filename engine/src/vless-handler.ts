@@ -156,10 +156,16 @@ export async function handleVlessWebSocket(request: Request, env: VlessEnv, prot
   const shutdown = (code = 1000, reason = "closed"): Promise<void> => {
     if (shutdownPromise) return shutdownPromise;
     shutdownPromise = (async () => {
-      closed = true;
       if (handshakeTimer) { clearTimeout(handshakeTimer); handshakeTimer = undefined; }
       if (accessTimer) { clearInterval(accessTimer); accessTimer = undefined; }
       if (sessionHeartbeat) { clearInterval(sessionHeartbeat); sessionHeartbeat = undefined; }
+      // Persist traffic already forwarded before closing the session. In
+      // particular, expiry/revocation must not discard the final usage delta.
+      try { await flushUsage(true); }
+      catch (error) {
+        console.error("ZERYNX_FINAL_USAGE_FLUSH_FAILURE", error instanceof Error ? error.message : "unknown");
+      }
+      closed = true;
       await releaseUnusedReservation();
       if (sessionId) {
         try { await env.DB!.prepare("DELETE FROM active_sessions WHERE id = ?").bind(sessionId).run(); }
@@ -191,17 +197,15 @@ export async function handleVlessWebSocket(request: Request, env: VlessEnv, prot
       try {
         const occurredAt = new Date().toISOString();
         const committed = await env.DB!.prepare(
-          "UPDATE subscriptions SET upload_bytes = upload_bytes + ?, download_bytes = download_bytes + ?, last_usage_at = ?, updated_at = ? WHERE id = ? AND status = 'active' AND expires_at > ?"
-        ).bind(pendingUpload, pendingDownload, occurredAt, occurredAt, usage.subscriptionId, occurredAt).run();
+          "UPDATE subscriptions SET upload_bytes = upload_bytes + ?, download_bytes = download_bytes + ?, last_usage_at = ?, updated_at = ? WHERE id = ?"
+        ).bind(pendingUpload, pendingDownload, occurredAt, occurredAt, usage.subscriptionId).run();
         if (!Number(committed.meta?.changes || 0)) {
-          await shutdown(4003, "subscription expired or revoked");
-          return;
+          throw new Error("USAGE_SUBSCRIPTION_NOT_FOUND");
         }
         committedUpload = uploaded;
         committedDownload = downloaded;
       } catch (error) {
         console.error("ZERYNX_USAGE_METER_FAILURE", error instanceof Error ? error.message : "unknown");
-        await shutdown(1011, "usage meter unavailable");
         throw error;
       }
     };
