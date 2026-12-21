@@ -1,0 +1,158 @@
+name: ZERYNX v2 — Full D1 integration matrix
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "engine/diagnostics/trigger-v2-matrix.txt"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: zerynx-v2-component-matrix
+  cancel-in-progress: false
+
+jobs:
+  d1-integration:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      CF_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install Wrangler
+        working-directory: engine
+        run: npm install --no-audit --no-fund
+      - name: Deploy app and storage against a fully migrated disposable D1
+        working-directory: engine
+        shell: bash
+        run: |
+          set -euo pipefail
+          export CLOUDFLARE_API_TOKEN="$CF_API_TOKEN"
+          ACCOUNT_ID="a06296ef336f7c2b8c9c0abdc0c69395"
+          SUBDOMAIN="abas-abas2027"
+          DB_NAME="zerynx-v2-d1-probe-$GITHUB_RUN_ID"
+          DB_ID=""
+          APP_CONFIG="rebuild-v1/worker-02-app-v1/wrangler.probe.toml"
+          STORAGE_CONFIG="rebuild-v1/worker-05-storage-v1/wrangler.probe.toml"
+          REPORT="$GITHUB_WORKSPACE/v2-d1-integration.txt"
+          APP_DEPLOYED=0
+          STORAGE_DEPLOYED=0
+          FAILED=0
+          : > "$REPORT"
+
+          cleanup() {
+            status=$?
+            trap - EXIT
+            echo "## Cleanup" >> "$REPORT"
+            for name in zerynx-storage-v1 zerynx-app-v1; do
+              result=$(curl -sS --max-time 20 -X DELETE "https://api.cloudflare.com/client/v4/accounts/$ACCOUNT_ID/workers/scripts/$name" -H "Authorization: Bearer $CF_API_TOKEN" || true)
+              if printf '%s' "$result" | jq -e '.success == true' >/dev/null 2>&1 || printf '%s' "$result" | jq -e 'any(.errors[]?; .code == 10007)' >/dev/null 2>&1; then
+                echo "removed or already absent $name" >> "$REPORT"
+              else
+                echo "CLEANUP_FAILED $name | $(printf '%s' "$result" | jq -c '{success,errors}' 2>/dev/null || true)" >> "$REPORT"
+                FAILED=$((FAILED+1))
+              fi
+            done
+            if [ -n "$DB_ID" ]; then
+              result=$(curl -sS --max-time 20 -X DELETE "https://api.cloudflare.com/client/v4/accounts/$ACCOUNT_ID/d1/database/$DB_ID" -H "Authorization: Bearer $CF_API_TOKEN" || true)
+              if printf '%s' "$result" | jq -e '.success == true' >/dev/null 2>&1; then
+                echo "removed temporary D1 $DB_NAME" >> "$REPORT"
+              else
+                echo "D1_CLEANUP_FAILED $DB_NAME | $(printf '%s' "$result" | jq -c '{success,errors}' 2>/dev/null || true)" >> "$REPORT"
+                FAILED=$((FAILED+1))
+              fi
+            fi
+            rm -f "$APP_CONFIG" "$STORAGE_CONFIG"
+            echo "TOTAL_FAILURES=$FAILED" >> "$REPORT"
+            if [ "$status" -ne 0 ]; then exit "$status"; fi
+            exit "$FAILED"
+          }
+          trap cleanup EXIT
+
+          test -n "$CF_API_TOKEN"
+          CREATE=$(curl -sS --max-time 30 -X POST "https://api.cloudflare.com/client/v4/accounts/$ACCOUNT_ID/d1/database" \
+            -H "Authorization: Bearer $CF_API_TOKEN" -H "content-type: application/json" \
+            --data "$(jq -nc --arg name "$DB_NAME" '{name:$name}')")
+          DB_ID=$(printf '%s' "$CREATE" | jq -r 'if .success == true then .result.uuid // empty else empty end')
+          if [ -z "$DB_ID" ]; then
+            echo "FAIL D1_CREATE | $(printf '%s' "$CREATE" | jq -c '.errors // .')" | tee -a "$REPORT"
+            exit 1
+          fi
+          echo "PASS D1_CREATE | $DB_NAME | $DB_ID" | tee -a "$REPORT"
+
+          cp rebuild-v1/worker-02-app-v1/wrangler.toml "$APP_CONFIG"
+          cp rebuild-v1/worker-05-storage-v1/wrangler.toml "$STORAGE_CONFIG"
+          for config in "$APP_CONFIG" "$STORAGE_CONFIG"; do
+            cat >> "$config" <<EOF
+          [[d1_databases]]
+          binding = "DB"
+          database_name = "$DB_NAME"
+          database_id = "$DB_ID"
+          EOF
+          done
+
+          echo "## Apply all repository migrations in filename order" | tee -a "$REPORT"
+          migration_count=0
+          for migration in migrations/*.sql; do
+            [ -f "$migration" ] || continue
+            migration_count=$((migration_count+1))
+            if npx wrangler d1 execute "$DB_NAME" --remote --file "$migration" --config "$APP_CONFIG" >> "$REPORT" 2>&1; then
+              echo "PASS MIGRATION | $migration" | tee -a "$REPORT"
+            else
+              echo "FAIL MIGRATION | $migration" | tee -a "$REPORT"
+              exit 1
+            fi
+          done
+          echo "PASS MIGRATIONS | applied $migration_count files" | tee -a "$REPORT"
+
+          if npx wrangler deploy --config "$APP_CONFIG" >> "$REPORT" 2>&1; then
+            APP_DEPLOYED=1
+            echo "PASS DEPLOY | app" | tee -a "$REPORT"
+          else
+            echo "FAIL DEPLOY | app" | tee -a "$REPORT"
+            exit 1
+          fi
+          if npx wrangler deploy --config "$STORAGE_CONFIG" >> "$REPORT" 2>&1; then
+            STORAGE_DEPLOYED=1
+            echo "PASS DEPLOY | storage" | tee -a "$REPORT"
+          else
+            echo "FAIL DEPLOY | storage" | tee -a "$REPORT"
+            exit 1
+          fi
+          sleep 12
+
+          check() {
+            label="$1"; worker="$2"; path="$3"; expected="$4"
+            tmp=$(mktemp)
+            code=$(curl -sS --max-time 20 -o "$tmp" -w '%{http_code}' "https://$worker.$SUBDOMAIN.workers.dev$path" || true)
+            body=$(cat "$tmp" | tr '\n' ' ' | cut -c1-500)
+            rm -f "$tmp"
+            echo "ROUTE | $label | HTTP $code expected $expected | $body" | tee -a "$REPORT"
+            if [ "$code" != "$expected" ]; then FAILED=$((FAILED+1)); fi
+          }
+
+          check "app D1 health" "zerynx-app-v1" "/api/v1/health" 200
+          check "app radar with D1" "zerynx-app-v1" "/api/v1/radar" 200
+          check "app capacity with D1" "zerynx-app-v1" "/api/v1/capacity" 200
+          check "app admin auth required" "zerynx-app-v1" "/api/v1/admin/overview" 401
+          check "app unknown route" "zerynx-app-v1" "/unknown" 404
+          check "storage D1 health" "zerynx-storage-v1" "/health" 200
+
+          if [ "$FAILED" -ne 0 ]; then
+            echo "FAIL ROUTE_MATRIX | $FAILED failures" | tee -a "$REPORT"
+            exit 1
+          fi
+          echo "PASS ROUTE_MATRIX | all D1-bound routes passed" | tee -a "$REPORT"
+      - name: Publish D1 integration report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: zerynx-v2-d1-integration
+          path: v2-d1-integration.txt
+          if-no-files-found: warn
