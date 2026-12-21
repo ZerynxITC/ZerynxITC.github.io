@@ -1,4 +1,4 @@
-import { parseVlessRequest, isAllowedVlessDestination } from "../../../src/vless-protocol";
+import { parseVlessRequest, isAllowedVlessDestination } from "../../../src/vless-protocol.ts";
 import { parseTrojanRequest } from "../../../src/trojan-protocol";
 
 export default {
