@@ -60,8 +60,8 @@ jobs:
             trap - EXIT
             echo "## Cleanup" >> "$REPORT"
             # Remove consumers before providers: gateway binds to core.
-    for ((i=${#DEPLOYED[@]}-1; i>=0; i--)); do
-      name="${DEPLOYED[$i]}"
+            for ((i=${#DEPLOYED[@]}-1; i>=0; i--)); do
+              name="${DEPLOYED[$i]}"
               result=$(curl -sS --max-time 20 -X DELETE "https://api.cloudflare.com/client/v4/accounts/$CF_ACCOUNT_ID/workers/scripts/$name" -H "Authorization: Bearer $CF_API_TOKEN" || true)
               if printf '%s' "$result" | jq -e '.success == true' >/dev/null 2>&1; then
                 echo "- removed temporary $name" >> "$REPORT"
