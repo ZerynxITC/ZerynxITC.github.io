@@ -752,14 +752,14 @@ async function subscriptionFeed(request: Request, env: Env, token: string): Prom
   if(!/^[A-Za-z0-9_-]{24,160}$/.test(token))return new Response("not found",{status:404});
   try{
     const hash=await sha256(token);
-    const row=await env.DB!.prepare("SELECT id,status,expires_at,quota_bytes,used_bytes,upload_bytes,download_bytes,server_code FROM subscriptions WHERE token_hash=? LIMIT 1").bind(hash).first<Record<string,unknown>>();
+    const row=await env.DB!.prepare("SELECT id,status,expires_at,created_at,unlimited_expiry,quota_bytes,used_bytes,upload_bytes,download_bytes,server_code FROM subscriptions WHERE token_hash=? LIMIT 1").bind(hash).first<Record<string,unknown>>();
     if(!row)return new Response("not found",{status:404});
-    const active=row.status==="active"&&Date.parse(String(row.expires_at))>Date.now()&&(row.quota_bytes===null||Number(row.used_bytes||0)<Number(row.quota_bytes));
+    const storedExpiry=Date.parse(String(row.expires_at));const createdMs=Date.parse(String(row.created_at||""));const legacyExpiry=Number(row.unlimited_expiry||0)===1?storedExpiry:(Number.isFinite(createdMs)?Math.min(storedExpiry,createdMs+7*86400000):storedExpiry);const active=row.status==="active"&&legacyExpiry>Date.now()&&(row.quota_bytes===null||Number(row.used_bytes||0)<Number(row.quota_bytes));
     if(!active)return new Response("subscription inactive",{status:410,headers:{"Cache-Control":"no-store"}});
     const profiles=await latestSubscriptionProfiles(request,env,String(row.id),String(row.server_code||"global"));
     const uris=profiles.map(profile=>profile.uri).filter(Boolean);
     if(!uris.length)return new Response("no profiles",{status:404});
-    return new Response(btoa(uris.join("\n")+"\n"),{status:200,headers:{"Content-Type":"text/plain; charset=utf-8","Cache-Control":"no-store, no-cache, must-revalidate","Profile-Title":"base64:WkVSWU5Y","Subscription-Userinfo":"upload="+Number(row.upload_bytes||0)+"; download="+Number(row.download_bytes||0)+"; total="+(row.quota_bytes===null?"0":Number(row.quota_bytes))+"; expire="+(String(row.expires_at).startsWith("9999")?"0":Math.floor(Date.parse(String(row.expires_at))/1000))}});
+    return new Response(btoa(uris.join("\n")+"\n"),{status:200,headers:{"Content-Type":"text/plain; charset=utf-8","Cache-Control":"no-store, no-cache, must-revalidate","Profile-Title":"base64:WkVSWU5Y","Subscription-Userinfo":"upload="+Number(row.upload_bytes||0)+"; download="+Number(row.download_bytes||0)+"; total="+(row.quota_bytes===null?"0":Number(row.quota_bytes))+"; expire="+(Number(row.unlimited_expiry||0)===1?"0":Math.floor(legacyExpiry/1000))}});
   }catch{return new Response("subscription unavailable",{status:503,headers:{"Cache-Control":"no-store"}});}
 }
 
@@ -770,11 +770,15 @@ async function subscription(request: Request, env: Env, token: string): Promise<
   try {
     const tokenHash = await sha256(token);
     const row = await env.DB!.prepare(
-      "SELECT s.id, s.status, s.expires_at, s.quota_bytes, s.used_bytes, s.upload_bytes, s.download_bytes, s.last_usage_at, s.country_code, s.server_code, s.unlimited_expiry FROM subscriptions s WHERE s.token_hash = ? LIMIT 1"
+      "SELECT s.id, s.status, s.expires_at, s.created_at, s.quota_bytes, s.used_bytes, s.upload_bytes, s.download_bytes, s.last_usage_at, s.country_code, s.server_code, s.unlimited_expiry FROM subscriptions s WHERE s.token_hash = ? LIMIT 1"
     ).bind(tokenHash).first<Record<string, unknown>>();
     if (!row) return json({ ok: false, error: "NOT_FOUND" }, 404);
-    const expiryMs = Date.parse(String(row.expires_at));
-    if (!Number.isFinite(expiryMs)) return json({ ok: false, error: "INVALID_SUBSCRIPTION_EXPIRY" }, 503);
+    const storedExpiryMs = Date.parse(String(row.expires_at));
+    if (!Number.isFinite(storedExpiryMs)) return json({ ok: false, error: "INVALID_SUBSCRIPTION_EXPIRY" }, 503);
+    const createdMs = Date.parse(String(row.created_at || ""));
+    const expiryMs = Number(row.unlimited_expiry || 0) === 1 || !Number.isFinite(createdMs)
+      ? storedExpiryMs
+      : Math.min(storedExpiryMs, createdMs + 7 * 86400000);
     const expired = expiryMs <= Date.now();
     const status = expired && row.status === "active" ? "expired" : row.status;
     if (status !== row.status) {
