@@ -69,6 +69,27 @@ export default {
       if(env.RADAR_STATE)await env.RADAR_STATE.put(`zerynx-core-i7:radar:${core}:${kind}:${index}:${host}`,JSON.stringify(result),{expirationTtl:300});
       return result;
     }));
+    if(env.RADAR_STATE){
+      const byHost=new Map<string,Array<{ip:string;score:number}>>();
+      for(const raw of results){
+        const item=raw as Record<string,unknown>;
+        if(item.ok!==true||item.kind!=="ip"||typeof item.host!=="string"||!Array.isArray(item.results))continue;
+        const list=byHost.get(item.host)||[];
+        for(const candidate of item.results){
+          const row=candidate as Record<string,unknown>;
+          if(typeof row.ip==="string"&&Number.isFinite(Number(row.score)))list.push({ip:row.ip,score:Number(row.score)});
+        }
+        byHost.set(item.host,list);
+      }
+      await Promise.all([...byHost.entries()].map(async([host,current])=>{
+        const key=`zerynx-core-i7:radar:latest:${host}:pool:${poolId}`;
+        let previous:Array<{ip:string;score:number}>=[];
+        try{const raw=await env.RADAR_STATE!.get(key);if(raw)previous=(JSON.parse(raw) as {ips?:Array<{ip:string;score:number}>}).ips||[];}catch{}
+        const merged=[...previous,...current].sort((a,b)=>b.score-a.score);
+        const unique=[...new Map(merged.map(item=>[item.ip,item])).values()].slice(0,12);
+        await env.RADAR_STATE!.put(key,JSON.stringify({ips:unique,updated_at:new Date().toISOString(),pool:poolId,host}),{expirationTtl:300});
+      }));
+    }
     return json({ok:results.every(item=>(item as Record<string,unknown>).ok===true),pool:poolId,processed:results.length,results});
   }
 };

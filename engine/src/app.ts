@@ -561,15 +561,17 @@ async function generateEdgeTransportProfiles(clientUuid: string, hosts: string[]
   // Route 01 is deliberately isolated on its own Worker hostname/IP pool.
   // Routes 02-04 distribute profiles across every freshly healthy gateway.
   const routeTargets = String(route || "").toLowerCase() === "de" ? hosts.slice(0, 1) : hosts.slice(0, 4);
-  const targets = await Promise.all(routeTargets.map(async (host) => ({
+  const targets = await Promise.all(routeTargets.map(async (host) => {
+    const radarAddresses = await getRadarCachedIPs(radarState, host);
+    return {
     host,
-    addresses: (await getRadarCachedIPs(radarState, host)).length
-      ? await getRadarCachedIPs(radarState, host)
+    addresses: radarAddresses.length
+      ? radarAddresses
       : await resolveWorkerIPv4s(host).catch((error) => {
       console.warn("ZERYNX_DNS_POOL_FALLBACK", host, error instanceof Error ? error.message : "unknown");
       return [];
     })
-  })));
+  }; }));
   if (!targets.length) throw new Error("NO_HEALTHY_EDGE_TARGETS");
 
   const vless = TRANSPORT_PROFILES.map((profile, index) => {
@@ -781,7 +783,7 @@ async function createSubscription(request: Request, env: Env, publicRequest = fa
     const statements=[
       env.DB!.prepare("INSERT INTO subscriptions (id,user_id,token_hash,status,expires_at,quota_bytes,used_bytes,country_code,server_code,unlimited_expiry,created_at,owner_ip_hash) VALUES (?,?,?,'active',?,?,0,?,?,?,?,?)").bind(id,userId,tokenHash,expiresAt,quotaBytes,countryCode,serverCode,unlimitedExpiry?1:0,createdAt,ownerIpHash),
       env.DB!.prepare("INSERT INTO client_credentials (id,subscription_id,uuid_hash,trojan_hash) VALUES (?,?,?,?)").bind(crypto.randomUUID(),id,uuidHash,trojanHash),
-      // Persist exactly one selected VLESS profile. Keep the Trojan credential hash for backward-compatible direct Trojan access and protocol smoke tests.
+      // Persist the complete 8 VLESS + 8 Trojan set after independent per-config validation.
       ...generatedConfigs.map(item=>env.DB!.prepare("INSERT INTO config_profiles (id,subscription_id,protocol,display_name,config_uri,enabled) VALUES (?,?,?,?,?,1)").bind(crypto.randomUUID(),id,item.protocol,item.display_name,item.uri)),
       env.DB!.prepare("INSERT INTO audit_events (id,event_type,subject_id,detail_json) VALUES (?,'subscription.created',?,?)").bind(crypto.randomUUID(),id,JSON.stringify({server_code:serverCode,plan_code:planCode,validity_days:unlimitedExpiry?null:7,vip:vipUnlimited?"unlimited":vipNoExpiry?"expiry_only":"none",config_validation:validationSummary}))
     ];
