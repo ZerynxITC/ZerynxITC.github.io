@@ -91,15 +91,17 @@ test("production Worker uses the static app entrypoint and verifies its root aft
   assert.ok(!template.includes('main = "src/diagnostic-entry.ts"'));
 });
 
-test("production deployment is gated and does not roll back a failed release", async () => {
-  const workflow = await readFile(new URL("../../.github/workflows/deploy-engine.yml", import.meta.url), "utf8");
+test("production deployment is gated and safe release never runs D1 migrations or rollback", async () => {
+  const workflow = await readFile(new URL("../../.github/workflows/deploy-engine-safe.yml", import.meta.url), "utf8");
+  const legacy = await readFile(new URL("../../.github/workflows/deploy-engine.yml", import.meta.url), "utf8");
   assert.match(workflow, /workflow_dispatch:/);
   assert.match(workflow, /^\s+push:/m);
-  assert.match(workflow, /CF_ALLOW_RESOURCE_CREATE:.*github\.event_name == 'workflow_dispatch'.*bootstrap_resources == 'true'/);
-  assert.doesNotMatch(workflow, /Automatic rollback if release verification fails/);
+  assert.match(workflow, /CF_ALLOW_RESOURCE_CREATE: "false"/);
+  assert.match(workflow, /wrangler deploy --config wrangler\.toml/);
+  assert.doesNotMatch(workflow, /wrangler d1 migrations apply/);
+  assert.doesNotMatch(workflow, /wrangler delete/);
   assert.doesNotMatch(workflow, /wrangler rollback/);
-  assert.match(workflow, /inputs\.bootstrap_resources/);
-  assert.match(workflow, /workers_subdomain:/);
+  assert.doesNotMatch(legacy, /^\s+push:/m);
 });
 
 test("admin connectivity diagnostics are fixed-target, authenticated and included in release smoke", async () => {
@@ -115,34 +117,24 @@ test("admin connectivity diagnostics are fixed-target, authenticated and include
   assert.match(workflow, /Report YouTube, Instagram and Telegram TCP reachability/);
 });
 
-test("deployment bootstraps four gateway hosts only when explicitly selected", async () => {
-  const workflow = await readFile(new URL("../../.github/workflows/deploy-engine.yml", import.meta.url), "utf8");
+test("safe deployment configures the four replacement edge hosts without deleting legacy workers", async () => {
+  const workflow = await readFile(new URL("../../.github/workflows/deploy-engine-safe.yml", import.meta.url), "utf8");
   const provision = await readFile(new URL("../scripts/provision-cloudflare.mjs", import.meta.url), "utf8");
   const template = await readFile(new URL("../wrangler.template.toml", import.meta.url), "utf8");
-  for (const worker of ["zerynx-config-edge-2", "zerynx-config-edge-3", "zerynx-config-edge-4"]) {
-    assert.ok(workflow.includes(worker), `deployment workflow must explicitly account for ${worker}`);
-    assert.ok(provision.includes(worker), `provisioner must explicitly account for ${worker}`);
+  for (const worker of ["zerynx-edge-canary-01", "zerynx-edge-replacement-02", "zerynx-edge-replacement-03", "zerynx-edge-replacement-04"]) {
+    assert.ok(workflow.includes(worker), `safe health verification must include ${worker}`);
+    assert.ok(provision.includes(worker), `provisioner must include ${worker}`);
   }
-  // The generated host list is injected by the provisioner; the TOML template
-  // intentionally contains a placeholder rather than hard-coded account hosts.
   assert.ok(template.includes('EDGE_WORKER_HOSTS = "__EDGE_WORKER_HOSTS__"'));
-  assert.match(workflow, /bootstrap_resources:/);
-  assert.match(workflow, /EDGE_WORKER_BASE_URLS=.*zerynx-config-edge-4/);
+  assert.ok(provision.includes('.replaceAll("__EDGE_WORKER_HOSTS__"'));
+  assert.ok(provision.includes('.replaceAll("__NODE_HOST_ALLOWLIST__"'));
   assert.ok(provision.includes('"zerynx-config-engine"'), "radar host list must target the canonical core");
-  assert.ok(!provision.includes('"zerynx-config-engine-v6"'), "radar host list must not retain the legacy v6 core");
-  const deployMainIndex = workflow.indexOf("Deploy Config Engine Worker in place");
-  const deployEdgesIndex = workflow.indexOf("Deploy three additional Cloudflare route gateways");
-  const cleanupLegacyIndex = workflow.indexOf("Remove old 1101 core Worker and legacy gateways after all production data-path checks pass");
-  assert.ok(deployMainIndex >= 0 && deployEdgesIndex > deployMainIndex && cleanupLegacyIndex > deployEdgesIndex,
-    "legacy core must only be deleted after canonical core and all gateway bindings and data-path checks are deployed");
+  assert.doesNotMatch(provision, /zerynx-config-edge-[234]/, "broken legacy Edge hosts must not be reintroduced");
+  assert.match(workflow, /CF_ALLOW_RESOURCE_CREATE: "false"/);
+  assert.doesNotMatch(workflow, /wrangler d1 migrations apply/);
+  assert.doesNotMatch(workflow, /wrangler delete/);
   const appSource = await readFile(new URL("../src/app.ts", import.meta.url), "utf8");
   assert.doesNotMatch(appSource, /async scheduled\s*\(/, "core Worker must not export the crashing scheduled handler");
-  assert.match(workflow, /--secrets-file/);
-  assert.match(workflow, /WORKER_INTERNAL_TOKENS_JSON/);
-  assert.match(workflow, /Derive stable internal Worker credentials/);
-  assert.match(workflow, /createHmac\("sha256", master\)/);
-  assert.match(workflow, /zerynx-worker-internal-v1:/);
-  assert.match(workflow, /backup gateway rollout is paused/);
 });
 
 test("1101 watchdog scans every Worker and uses a bounded, opt-in repair budget", async () => {
