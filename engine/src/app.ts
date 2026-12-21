@@ -184,7 +184,7 @@ async function probeNodes(env: Env): Promise<void> {
               method: "GET",
               headers: { "accept": "application/json", "cache-control": "no-store" },
               signal: AbortSignal.timeout(timeoutMs),
-              redirect: "manual"
+              redirect: "manual" // Cloudflare Workers supports manual/follow; "error" requires a compatibility flag.
             });
         latency = group.local ? null : Date.now() - started;
         status = response.ok ? "online" : "degraded";
