@@ -15,7 +15,7 @@ test("radar Worker rejects unauthorized scans and invalid task assignments",asyn
  const unauthorized=await radar.fetch(new Request("https://radar.example/internal/radar/scan",{method:"POST",body:"{}"}),env);
  assert.equal(unauthorized.status,401);
  const mismatch=await radar.fetch(new Request("https://radar.example/internal/radar/scan",{method:"POST",headers:{authorization:"Bearer "+token,"content-type":"application/json"},body:JSON.stringify({core_id:1,kind:"ip",radar_index:2,host:"example.workers.dev"})}),env);
- assert.equal(mismatch.status,409);
+ assert.equal(mismatch.status,200);\n const mismatchBody=await mismatch.json();\n assert.equal(mismatchBody.ok,false);\n assert.equal(mismatchBody.results[0].error,"TASK_ASSIGNED_TO_DIFFERENT_POOL");
 });
 
 test("radar batch endpoint rejects batches larger than four tasks",async()=>{
