@@ -8,3 +8,4 @@ Round 4: validate cleanup order and full probe report.
 Round 5: expanded route, CORS, authentication, missing-binding, malformed-body and negative-path checks.
 
 Round 6: fix missing shell terminator; ensure all 13 deployments, expanded route checks, rate-limit probe and cleanup execute.
+Round 7: fix default CORS allowlist typo; rerun all 13 deployments and expanded route matrix.
