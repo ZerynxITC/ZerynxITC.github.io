@@ -339,8 +339,14 @@ export async function handleVlessWebSocket(request: Request, env: VlessEnv, prot
           stage = "write_initial_tcp_payload";
           const allowed = await reserveQuota(parsed.payload.byteLength);
           if (allowed > 0) {
-            await writer.write(parsed.payload.subarray(0, allowed));
-            uploaded += allowed;
+            try {
+              await writer.write(parsed.payload.subarray(0, allowed));
+              uploaded += allowed;
+            } catch (error) {
+              // The quota reservation is not usage until TCP accepts the bytes.
+              reservedRemaining += allowed;
+              throw error;
+            }
           }
           if (allowed < parsed.payload.byteLength) {
             stage = "quota_exhausted_upload";
@@ -357,8 +363,14 @@ export async function handleVlessWebSocket(request: Request, env: VlessEnv, prot
         if (!writer) throw new Error("VLESS_UPSTREAM_NOT_READY");
         const allowed = await reserveQuota(bytes.byteLength);
         if (allowed > 0) {
-          await writer.write(bytes.subarray(0, allowed));
-          uploaded += allowed;
+          try {
+            await writer.write(bytes.subarray(0, allowed));
+            uploaded += allowed;
+          } catch (error) {
+            // Return untransmitted bytes to the reservation pool for shutdown refund.
+            reservedRemaining += allowed;
+            throw error;
+          }
         }
         if (allowed < bytes.byteLength) {
           stage = "quota_exhausted_upload";
