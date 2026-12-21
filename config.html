@@ -232,7 +232,7 @@ async function generate(serverCode,button){
   const body={server_code:serverCode};if(code){body.vip_code=code;if(vipType==="expiry_only")body.quota_gb=Number($("quota").value);}
   const requestUrl=API+"/api/v1/configs/create";buildLog("POST "+requestUrl);buildLog("درخواست به موتور صدور ارسال شد.");
   buildProgress(34,"ارتباط با موتور؛ منتظر پاسخ واقعی سرور…");
-  const response=await fetch(requestUrl,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(body),signal:AbortSignal.timeout(30000)});
+  const response=await fetch(requestUrl,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(body),signal:AbortSignal.timeout(120000)});
   const duration=Math.round(performance.now()-started);const raw=await response.text();let data={};
   try{data=raw?JSON.parse(raw):{};}catch(parseError){buildReport.response_excerpt=raw.slice(0,1200);buildReport.response_content_type=response.headers.get("content-type")||null;buildReport.request_id=response.headers.get("cf-ray")||response.headers.get("x-request-id")||null;throw Object.assign(new Error("پاسخ موتور JSON معتبر نبود؛ متن پاسخ در گزارش پشتیبانی ثبت شد."),{httpStatus:response.status,stage:"response_parse",cause:parseError});}
   buildReport.http_status=response.status;buildReport.duration_ms=duration;buildReport.server_stage=data.stage||null;buildReport.diagnostic_id=data.diagnostic_id||response.headers.get("cf-ray")||response.headers.get("x-request-id")||null;buildReport.response_content_type=response.headers.get("content-type")||null;
