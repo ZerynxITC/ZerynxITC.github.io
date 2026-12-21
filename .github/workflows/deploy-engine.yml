@@ -1,13 +1,8 @@
 name: ZERYNX Config Engine — Provision & Deploy
 
 on:
-  # Automatically deploy when the engine or this workflow changes on main.
-  push:
-    branches: [main]
-    paths:
-      - "engine/**"
-      - ".github/workflows/deploy-engine.yml"
-  # Production deployment updates existing resources; resource creation requires explicit manual bootstrap.
+  # Production deployment is performed by the storage-safe deploy-engine-safe.yml workflow.
+  # Manual dispatch of this legacy workflow is retained for explicit maintenance only.
   # Re-run after Cloudflare API token refresh (2026-12-20).
   workflow_dispatch:
     inputs:
