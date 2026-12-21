@@ -87,6 +87,7 @@ export function parseTargets(raw: string | undefined): Target[] {
 
 export async function probeTarget(target: Target): Promise<{ failure: string; status: number; excerpt: string }> {
   let lastStatus = 0, lastBody = "";
+  let failure: ReturnType<typeof classifyWorkerFailure> = "unavailable";
   try {
     const root = await fetch(target.url + "/", {
       method: "GET",
@@ -96,7 +97,7 @@ export async function probeTarget(target: Target): Promise<{ failure: string; st
     });
     lastStatus = root.status;
     lastBody = (await root.text()).slice(0, 1200);
-    let failure = classifyWorkerFailure(root.status, lastBody);
+    failure = classifyWorkerFailure(root.status, lastBody);
     if (failure !== "healthy") return { failure, status: lastStatus, excerpt: lastBody.slice(0, 500) };
   } catch (error) {
     return { failure: "unavailable", status: 0, excerpt: error instanceof Error ? error.message.slice(0, 300) : "FETCH_FAILED" };
