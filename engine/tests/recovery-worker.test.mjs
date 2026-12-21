@@ -132,6 +132,7 @@ test("deployment applies only the pinned 100-percent version and validates after
   let capturedBody = null;
   let validated = false;
   globalThis.fetch = async (input, init) => {
+    if (init?.method === "GET") return Response.json({ success: true, result: { bindings: ["DB","RADAR_DB","TELEMETRY_DB","RATE_LIMIT","BOT_STATE","TESTER_01","TESTER_02","TESTER_03"].map(name => ({ name })) } });
     capturedUrl = String(input);
     capturedBody = JSON.parse(String(init?.body || "{}"));
     return Response.json({ success: true, result: { id: "12345678-1234-4234-9234-123456789012" } });
@@ -168,7 +169,9 @@ test("deployment applies only the pinned 100-percent version and validates after
 test("deployment stops safely when Cloudflare rejects an incompatible known-good version", async () => {
   const originalFetch = globalThis.fetch;
   let validated = false;
-  globalThis.fetch = async () => Response.json({ success: false, errors: [{ code: 1000, message: "Version incompatible" }] }, { status: 400 });
+  globalThis.fetch = async (_input, init) => init?.method === "GET"
+    ? Response.json({ success: true, result: { bindings: ["DB","RADAR_DB","TELEMETRY_DB","RATE_LIMIT","BOT_STATE","TESTER_01","TESTER_02","TESTER_03"].map(name => ({ name })) } })
+    : Response.json({ success: false, errors: [{ code: 1000, message: "Version incompatible" }] }, { status: 400 });
   try {
     const VALIDATOR = { fetch: async () => { validated = true; return Response.json({ ok: true }); } };
     const response = await invoke("deployment", "/internal/dispatch", {
