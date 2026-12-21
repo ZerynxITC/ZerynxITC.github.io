@@ -7,6 +7,7 @@ on:
     branches: [main]
     paths-ignore:
       - ".github/workflows/deploy-engine.yml"
+      - ".github/workflows/worker-1101-watchdog.yml"
       - "engine/diagnostics/trigger-1101.txt"
       - ".github/workflows/v2-component-matrix.yml"
       - ".github/workflows/debug-engine-staged.yml"
