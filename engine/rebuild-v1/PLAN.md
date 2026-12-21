@@ -20,6 +20,10 @@
 8. Radar / upstream service integration.
 
 ## Current slices
+Worker 08: `zerynx-transport-v1` — TCP connection guard, endpoint distribution and transport profiles.
+Worker 09: `zerynx-admin-v1` — existing Persian admin dashboard shell.
+Worker 10: `zerynx-connectivity-v1` — bounded multi-service TCP reachability diagnostics.
+
 Worker 05: `zerynx-storage-v1` — D1 health probe, missing-binding and failure behavior.
 Worker 06: `zerynx-gateway-v1` — Service Binding forwarding and controlled failure responses.
 Worker 07: `zerynx-dns-v1` — workers.dev hostname validation and public IPv4 filtering.
