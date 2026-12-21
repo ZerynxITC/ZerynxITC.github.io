@@ -56,16 +56,30 @@ jobs:
         run: |
           export CLOUDFLARE_API_TOKEN="$CF_API_TOKEN"
           export CLOUDFLARE_ACCOUNT_ID="$CF_ACCOUNT_ID"
-          npx wrangler deploy --config wrangler.toml
+          SECRETS_FILE="$(mktemp)"
+          trap 'rm -f "$SECRETS_FILE"' EXIT
+          jq -n --arg internal "$WORKER_INTERNAL_TOKENS_JSON" '{INTERNAL_TOKENS_JSON:$internal}' > "$SECRETS_FILE"
+          chmod 600 "$SECRETS_FILE"
+          npx wrangler deploy --config wrangler.toml --secrets-file "$SECRETS_FILE"
       - name: Verify Core and all four Edge routes
         shell: bash
         run: |
           set -euo pipefail
           for host in zerynx-engine-prod-v2 zerynx-edge-canary-01 zerynx-edge-replacement-02 zerynx-edge-replacement-03 zerynx-edge-replacement-04; do
-            status=$(curl -sS --max-time 12 -o /tmp/body -w '%{http_code}' "https://$host.$CF_WORKERS_SUBDOMAIN.workers.dev/api/v1/health")
+            base="https://$host.$CF_WORKERS_SUBDOMAIN.workers.dev"
+            status=$(curl -sS --max-time 12 -o /tmp/body -w '%{http_code}' "$base/api/v1/health")
             body=$(cat /tmp/body)
-            echo "$host HTTP $status $body"
+            echo "$host health HTTP $status $body"
             test "$status" = "200"
             echo "$body" | jq -e '.ok == true and .status == "ready"' >/dev/null
+            capacity_status=$(curl -sS --max-time 12 -o /tmp/capacity -w '%{http_code}' "$base/api/v1/capacity")
+            echo "$host capacity HTTP $capacity_status"
+            test "$capacity_status" = "200"
+            echo "/tmp/capacity" | xargs cat | jq -e '.ok == true' >/dev/null
+            for protocol_path in /api/v1/connect/de-balanced /api/v1/trojan/de-balanced; do
+              protocol_status=$(curl -sS --max-time 12 -o /dev/null -w '%{http_code}' "$base$protocol_path")
+              echo "$host $protocol_path HTTP $protocol_status"
+              test "$protocol_status" = "426"
+            done
           done
-          echo "PASS: Core and all four Edge proxy health endpoints are ready."
+          echo "PASS: Core and four Edge routes passed D1 health, capacity, VLESS and Trojan gateway handshake checks."
