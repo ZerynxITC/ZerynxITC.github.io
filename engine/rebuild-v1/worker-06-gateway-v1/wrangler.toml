@@ -5,3 +5,7 @@ workers_dev = true
 
 [observability]
 enabled = true
+
+[[services]]
+binding = "CORE"
+service = "zerynx-core-v1"
