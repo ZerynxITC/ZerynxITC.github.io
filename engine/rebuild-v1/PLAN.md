@@ -20,6 +20,10 @@
 8. Radar / upstream service integration.
 
 ## Current slices
+Worker 05: `zerynx-storage-v1` — D1 health probe, missing-binding and failure behavior.
+Worker 06: `zerynx-gateway-v1` — Service Binding forwarding and controlled failure responses.
+Worker 07: `zerynx-dns-v1` — workers.dev hostname validation and public IPv4 filtering.
+
 Worker 01: `zerynx-core-v1` — pure runtime and HTTP routing.
 Worker 02: `zerynx-app-v1` — production app bootstrap and route handling, tested without D1/KV.
 Worker 03: `zerynx-config-v1` — config generation module and input validation.
@@ -32,6 +36,10 @@ All slice configs are isolated and end in `-v1`. Cloudflare deployment is delibe
 |---|---|---|---|---|
 | R1 | Deployment pipeline | Original push-triggered deploy could target the wrong/current account during rebuild | Removed automatic push trigger; deployment workflow is manual only | Mitigated |
 | R2 | Runtime deployment | No clean-account runtime evidence yet | Cloudflare deployment intentionally deferred until new account is ready | Open / environment gate |
+| R3 | Rate limiting | `enforceRateLimit` uses KV `get` then `put`; concurrent requests can read the same counter and exceed the configured limit | Code inspection of `engine/src/app.ts` | Open — fix after discovery |
+| R4 | Module isolation | Node test runner initially failed to resolve extensionless TS imports in the new slices | CI run 50735780477; imports changed to explicit `.ts`; follow-up CI pending | Fixed in branch |
+| R5 | D1 health | Health check was embedded in app module, making DB boot path harder to isolate | Extracted to `engine/src/d1-health.ts` and app now calls shared probe | Fixed in branch |
+
 
 ## Gate before deployment
 - [ ] Cloudflare token in GitHub Actions secret is current and has Workers Scripts Edit permission.
