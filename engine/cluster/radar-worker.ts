@@ -1,5 +1,5 @@
 import { getRadarTaskPool, getRadarStoreId, scoreCandidate, rankCandidates } from "../src/core-i7.ts";
-import { resolveWorkerIPv4Evidence } from "../src/dns-radar.ts";
+import { resolveWorkerIPv4Evidence, getRadarProviderNames } from "../src/dns-radar.ts";
 
 interface Env {
   RADAR_POOL_ID?: string;
