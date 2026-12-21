@@ -322,7 +322,7 @@ export default {
         const result = profile.protocol === "vless"
           ? await testVlessTunnel(profile.uri, "example.com", 4000)
           : await testTrojanTunnel(profile.uri, "example.com", 4000);
-        return json({ ok: true, protocol: profile.protocol, profile_id: profile.profile_id, connect_address: profile.connect_address, ...result });
+        return json({ ok: result.ok, protocol: profile.protocol, profile_id: profile.profile_id, connect_address: profile.connect_address, status_line: result.status_line, latency_ms: result.latency_ms });
       } catch (error) {
         const message = error instanceof Error ? error.message : "CONFIG_TEST_FAILED";
         return json({ ok: false, error: message, timeout: /TIMEOUT/i.test(message) }, 422);
