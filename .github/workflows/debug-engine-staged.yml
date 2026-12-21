@@ -84,6 +84,16 @@ jobs:
             fi
             sleep 3
           done
+          LOG_FILE=$(mktemp)
+          timeout 12s npx wrangler tail zerynx-engine-stage-v3 --format pretty > "$LOG_FILE" 2>&1 &
+          TAIL_PID=$!
+          sleep 2
+          curl -sS --max-time 5 "$BASE/" >/dev/null || true
+          wait "$TAIL_PID" || true
+          echo "STAGE_0_TAIL_BEGIN"
+          cat "$LOG_FILE"
+          echo "STAGE_0_TAIL_END"
+          rm -f "$LOG_FILE"
           echo "::error::Stage 0 minimal Worker failed; check for 1101 before proceeding."
           exit 1
       - name: Stage 1 — dynamically import the app and return the actual import exception
