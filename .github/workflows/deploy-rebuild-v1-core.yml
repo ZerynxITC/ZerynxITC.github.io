@@ -1,11 +1,6 @@
 name: ZERYNX v1 — Deploy isolated core Worker
 
 on:
-  push:
-    branches: [main]
-    paths:
-      - "engine/rebuild-v1/worker-01-core-v1/**"
-      - ".github/workflows/deploy-rebuild-v1-core.yml"
   workflow_dispatch:
 
 permissions:
