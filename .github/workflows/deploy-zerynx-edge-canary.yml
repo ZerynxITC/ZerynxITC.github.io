@@ -70,3 +70,5 @@ jobs:
             echo "$worker: health=200 capacity=200 VLESS=426 Trojan=426"
           done
           echo "All four replacement Edge Workers are deployed and passed gateway checks. Core and legacy Workers were not modified."
+
+# Recovery redeploy trigger: refresh the four replacement edge gateways only.
