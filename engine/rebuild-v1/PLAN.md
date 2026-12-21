@@ -1,6 +1,7 @@
 # ZERYNX v1 isolated rebuild and fault-isolation plan
 
 ## Operating rules
+- CI runs on every `rebuild/**` branch so isolated slice changes are validated before merge.
 - Treat this as a fresh deployment. Do not inspect, edit, delete, or depend on existing Cloudflare Workers.
 - Every newly created production or probe Worker name must end in `-v1`.
 - Never attach existing D1/KV resources during the first boot tests.
