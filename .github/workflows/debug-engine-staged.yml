@@ -91,6 +91,15 @@ jobs:
             BODY=$(cat /tmp/stage-body 2>/dev/null || true)
             echo "STAGE_1_ATTEMPT=$i HTTP=$STATUS BODY=${BODY:0:500}"
             if [ "$STATUS" = "200" ] && printf '%s' "$BODY" | jq -e '.status == "ready"' >/dev/null 2>&1; then
+              BINDINGS=$(curl -fsS --max-time 10 "$BASE/__bindings")
+              echo "STAGE_1_BINDINGS=$BINDINGS"
+              printf '%s' "$BINDINGS" | jq -e '.bindings.DB == true and .bindings.RATE_LIMIT == true and .bindings.BOT_STATE == true' >/dev/null
+              HEALTH=$(curl -fsS --max-time 10 "$BASE/api/v1/health")
+              echo "STAGE_1_D1_HEALTH=$HEALTH"
+              printf '%s' "$HEALTH" | jq -e '.ok == true and .status == "ready"' >/dev/null
+              CAPACITY=$(curl -fsS --max-time 12 "$BASE/api/v1/capacity")
+              echo "STAGE_1_CAPACITY=$CAPACITY"
+              printf '%s' "$CAPACITY" | jq -e '.ok == true and (.plans | length == 4)' >/dev/null
               echo "STAGE_1=PASS"
               exit 0
             fi
