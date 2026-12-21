@@ -27,3 +27,9 @@ test("VLESS WebSocket frames are bounded before processing", () => {
   assert.match(source, /VLESS_FRAME_TOO_LARGE/);
   assert.match(source, /bytes\.byteLength > maxFrameBytes/);
 });
+
+
+test("failed upstream writes return untransmitted bytes to the quota reservation", () => {
+  assert.match(source, /await writer\.write\(parsed\.payload\.subarray\(0, allowed\)\);[\s\S]{0,220}reservedRemaining \+= allowed;[\s\S]{0,80}throw error;/);
+  assert.match(source, /await writer\.write\(bytes\.subarray\(0, allowed\)\);[\s\S]{0,220}reservedRemaining \+= allowed;[\s\S]{0,80}throw error;/);
+});
