@@ -112,8 +112,22 @@ function dbUnavailable(env: Env): Response | null {
   return env.DB ? null : json({ ok: false, error: "DATABASE_NOT_CONFIGURED" }, 503);
 }
 
+async function probeAuxiliaryD1(db?: D1Database): Promise<boolean> {
+  if (!db) return false;
+  try {
+    await db.prepare("SELECT 1 AS ok").first();
+    return true;
+  } catch { return false; }
+}
+
 async function health(env: Env): Promise<Response> {
-  return probeD1(env.DB);
+  const [main, radarOk, telemetryOk] = await Promise.all([
+    probeD1(env.DB),
+    probeAuxiliaryD1(env.RADAR_DB),
+    probeAuxiliaryD1(env.TELEMETRY_DB)
+  ]);
+  const ok = main.ok && radarOk && telemetryOk;
+  return json({ ok, status: ok ? "ready" : "temporarily_unavailable", databases: { main: main.ok, radar: radarOk, telemetry: telemetryOk } }, ok ? 200 : 503);
 }
 
 const EDGE_NODE_INDEX: Record<string, number> = { DE: 0, GB: 1, US: 2, TR: 3 };

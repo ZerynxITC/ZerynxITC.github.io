@@ -296,7 +296,8 @@ export default {
   async fetch(request: Request, env: ProbeEnv): Promise<Response> {
     const url = new URL(request.url);
     if (request.method === "GET" && url.pathname === "/health") {
-      return json({ ok: true, service: "ZERYNX Config Probe", status: "ready", tunnel_tested: false });
+      const ready = String(env.PROBE_TOKEN || "").length >= 32 && Boolean(env.ENGINE_BASE_URL);
+      return json({ ok: ready, service: "ZERYNX Config Probe", status: ready ? "ready" : "configuration_missing", tunnel_tested: false }, ready ? 200 : 503);
     }
     if (request.method !== "POST" || !["/probe", "/probe/config"].includes(url.pathname)) return json({ ok: false, error: "NOT_FOUND" }, 404);
     const secret = String(env.PROBE_TOKEN || "");

@@ -35,7 +35,11 @@ async function probeTcp(ip:string):Promise<{ok:boolean;latencyMs:number}>{
 export default {
   async fetch(request:Request,env:Env):Promise<Response>{
     const url=new URL(request.url);
-    if(request.method==="GET"&&url.pathname==="/health")return json({ok:true,role:"radar",pool:Number(env.RADAR_POOL_ID||0),status:"ready"});
+    if(request.method==="GET"&&url.pathname==="/health"){
+      if(!env.RADAR_DB)return json({ok:false,role:"radar",error:"RADAR_DATABASE_NOT_CONFIGURED"},503);
+      try{await env.RADAR_DB.prepare("SELECT 1 AS ok").first();return json({ok:true,role:"radar",pool:Number(env.RADAR_POOL_ID||0),status:"ready"});}
+      catch{return json({ok:false,role:"radar",error:"RADAR_DATABASE_UNAVAILABLE"},503);}
+    }
     if(request.method!=="POST"||!["/internal/radar/scan","/internal/radar/batch"].includes(url.pathname))return json({ok:false,error:"NOT_FOUND"},404);
     if(!authorized(request,env))return json({ok:false,error:"UNAUTHORIZED"},401);
     const body=await request.json().catch(()=>null) as Record<string,unknown>|null;
