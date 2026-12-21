@@ -1,0 +1,1 @@
+Production deployment request for the ZERYNX Config Engine. The deploy workflow must resolve the Cloudflare target exclusively from the repository's configured CLOUDFLARE_API_TOKEN / CF_ACCOUNT_ID / WORKERS_SUBDOMAIN settings. Do not use the legacy victor-www account.
