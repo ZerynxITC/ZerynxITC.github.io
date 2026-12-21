@@ -1,2 +1,4 @@
 Run the complete isolated v2 Worker deployment and runtime matrix. Do not repair during discovery.
 Revision: 2 — fixed disposable test-account resolution.
+
+Retest bindings: 2026-12-21T09:45:00+03:30
