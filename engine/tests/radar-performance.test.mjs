@@ -4,19 +4,17 @@ import { readFile } from "node:fs/promises";
 
 const source = await readFile(new URL("../src/app.ts", import.meta.url), "utf8");
 
-test("Capacity returns immediately while radar refresh runs in the background", async () => {
+test("Capacity waits for a fresh radar result before deciding route availability", async () => {
   assert.match(source, /const RADAR_CACHE_MS = 30_000/);
   const template = await readFile(new URL("../wrangler.template.toml", import.meta.url), "utf8");
-  // Keep the production Worker free of scheduled triggers while isolating
-  // the 1101 startup failure. Radar refresh is request-driven via waitUntil.
   assert.doesNotMatch(template, /^\[triggers\]/m);
   assert.doesNotMatch(template, /^crons\s*=/m);
   assert.match(source, /async function ensureRadarFresh\(env: Env\)/);
   const capacityStart = source.indexOf("async function capacity(env: Env, ctx?: ExecutionContext)");
   const capacityEnd = source.indexOf("async function adminOverview", capacityStart);
   const capacitySource = source.slice(capacityStart, capacityEnd);
-  assert.match(capacitySource, /ctx\.waitUntil\(ensureRadarFresh\(env\)/);
-  assert.doesNotMatch(capacitySource, /await ensureRadarFresh\(env\)/);
+  assert.match(capacitySource, /await ensureRadarFresh\(env\)/);
+  assert.doesNotMatch(capacitySource, /ctx\.waitUntil\(ensureRadarFresh\(env\)/);
   assert.doesNotMatch(capacitySource, /probeNodes\(env\)/);
 });
 
