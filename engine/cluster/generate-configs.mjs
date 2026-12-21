@@ -21,8 +21,11 @@ function bindingValue(binding, field) {
 const d1Id = bindingValue("DB", "database_id");
 const rateId = bindingValue("RATE_LIMIT", "id");
 const stateId = bindingValue("BOT_STATE", "id");
-const baseUrl = /WORKER_BASE_URL\\s*=\\s*"https:\\/\\/[^.]+\\.([^.]+)\\.workers\\.dev"/.exec(source)?.[1] || "";
-const subdomain = process.env.CF_WORKERS_SUBDOMAIN || baseUrl || (ci ? "zerynx-ci" : "");
+const baseLine = source.split(String.fromCharCode(10)).find(line => line.trim().startsWith("WORKER_BASE_URL")) || "";
+const baseValue = baseLine ? baseLine.slice(baseLine.indexOf("=") + 1).trim().replace(/^"|"$/g, "") : "";
+let baseSubdomain = "";
+try { baseSubdomain = new URL(baseValue).hostname.split(".")[1] || ""; } catch {}
+const subdomain = process.env.CF_WORKERS_SUBDOMAIN || baseSubdomain || (ci ? "zerynx-ci" : "");
 const accountId = process.env.CF_ACCOUNT_ID || (ci ? "00000000000000000000000000000000" : "");
 const resolveId = (value, label) => {
   if (value && !value.startsWith("__")) return value;
@@ -39,11 +42,11 @@ const gatewayHosts = ["zerynx-gateway-01", "zerynx-gateway-02"].map(name => name
 const coordinatorHost = "zerynx-coordinator-01." + subdomain + ".workers.dev";
 const targetList = WORKER_LAYOUT.map(worker => ({ name: worker.name, url: "https://" + worker.name + "." + subdomain + ".workers.dev" }));
 const toml = value => JSON.stringify(String(value));
-const service = (binding, name) => `[[services]]\\nbinding = ${toml(binding)}\\nservice = ${toml(name)}\\n`;
-const kv = (binding, id) => `[[kv_namespaces]]\\nbinding = ${toml(binding)}\\nid = ${toml(id)}\\n`;
-const d1 = `[[d1_databases]]\\nbinding = "DB"\\ndatabase_name = "zerynx-config-engine"\\ndatabase_id = ${toml(realD1)}\\nmigrations_dir = "../../migrations"\\n`;
+const service = (binding, name) => `[[services]]\nbinding = ${toml(binding)}\nservice = ${toml(name)}\n`;
+const kv = (binding, id) => `[[kv_namespaces]]\nbinding = ${toml(binding)}\nid = ${toml(id)}\n`;
+const d1 = `[[d1_databases]]\nbinding = "DB"\ndatabase_name = "zerynx-config-engine"\ndatabase_id = ${toml(realD1)}\nmigrations_dir = "../../migrations"\n`;
 const common = (name, main, vars, extra = "", publicWorker = true) =>
-  `name = ${toml(name)}\\nmain = ${toml(main)}\\ncompatibility_date = "2026-12-01"\\nworkers_dev = ${publicWorker}\\n\\n[vars]\\n${vars}\\n\\n${extra}`;
+  `name = ${toml(name)}\nmain = ${toml(main)}\ncompatibility_date = "2026-12-01"\nworkers_dev = ${publicWorker}\n\n[vars]\n${vars}\n\n${extra}`;
 
 const generatedCluster = resolve(here, "generated");
 const generatedRecovery = resolve(engine, "recovery", "generated");
@@ -68,16 +71,16 @@ for (const worker of MAIN_WORKERS) {
       'RADAR_TIMEOUT_MS = "1200"',
       `CORE_ID = ${toml(coreId)}`,
       'CONFIG_TESTING_REQUIRED = "true"'
-    ].join("\\n");
+    ].join("\n");
     const extras = d1 + kv("RATE_LIMIT", realRate) + kv("BOT_STATE", realState) +
       [1,2,3].map(i => service("TESTER_0" + i, "zerynx-config-tester-0" + i)).join("");
     config = common(worker.name, "../../src/app.ts", vars, extras, true);
   } else if (worker.role === "radar") {
     const pool = Number(worker.name.slice(-2));
-    const vars = [`RADAR_POOL_ID = ${toml(pool)}`, `RADAR_HOST_ALLOWLIST = ${toml(JSON.stringify(gatewayHosts))}`].join("\\n");
+    const vars = [`RADAR_POOL_ID = ${toml(pool)}`, `RADAR_HOST_ALLOWLIST = ${toml(JSON.stringify(gatewayHosts))}`].join("\n");
     config = common(worker.name, "../radar-worker.ts", vars, kv("RADAR_STATE", realState), true);
   } else if (worker.role === "tester") {
-    const vars = [`ENGINE_BASE_URL = ${toml("https://" + coordinatorHost)}`, `EDGE_HOST_ALLOWLIST = ${toml(JSON.stringify(gatewayHosts))}`].join("\\n");
+    const vars = [`ENGINE_BASE_URL = ${toml("https://" + coordinatorHost)}`, `EDGE_HOST_ALLOWLIST = ${toml(JSON.stringify(gatewayHosts))}`].join("\n");
     config = common(worker.name, "../../src/config-probe.ts", vars, "", true);
   } else if (worker.role === "gateway") {
     config = common(worker.name, "../../src/edge-gateway.ts", "", service("CORE", "zerynx-coordinator-01"), true);
@@ -88,14 +91,14 @@ for (const worker of MAIN_WORKERS) {
   } else if (worker.role === "coordinator") {
     const vars = [
       `RADAR_HOSTS_JSON = ${toml(JSON.stringify(gatewayHosts))}`
-    ].join("\\n");
+    ].join("\n");
     const bindings = [
       ...Array.from({length:7},(_,i)=>service("CORE_0"+(i+1),"zerynx-core-0"+(i+1))),
       ...Array.from({length:4},(_,i)=>service("RADAR_0"+(i+1),"zerynx-radar-pool-0"+(i+1))),
       ...Array.from({length:3},(_,i)=>service("TESTER_0"+(i+1),"zerynx-config-tester-0"+(i+1))),
       service("OPTIMIZER","zerynx-optimizer-01")
     ].join("");
-    config = common(worker.name, "../coordinator-worker.ts", vars, bindings + '[triggers]\\ncrons = ["* * * * *"]\\n', true);
+    config = common(worker.name, "../coordinator-worker.ts", vars, bindings + '[triggers]\ncrons = ["* * * * *"]\n', true);
   }
   const path = resolve(generatedCluster, "wrangler." + worker.name + ".toml");
   await writeFile(path, config);
@@ -112,7 +115,7 @@ for (const worker of RECOVERY_WORKERS) {
     .replaceAll("__D1_DATABASE_ID__", realD1)
     .replaceAll("__CF_ACCOUNT_ID__", accountId);
   if (["watchdog","diagnostician","validator"].includes(role)) {
-    config = config.replace('WORKER_NAME = "' + worker.name + '"', 'WORKER_NAME = "' + worker.name + '"\\nTARGET_WORKERS_JSON = ' + targetsToml);
+    config = config.replace('WORKER_NAME = "' + worker.name + '"', 'WORKER_NAME = "' + worker.name + '"\nTARGET_WORKERS_JSON = ' + targetsToml);
   }
   const path = resolve(generatedRecovery, "wrangler." + worker.name + ".toml");
   await writeFile(path, config);
