@@ -78,7 +78,8 @@ export function validateConfigUri(line: string, engineHost: string, allowedHosts
   const host = String(uri.searchParams.get("host") || "").toLowerCase();
   const sni = String(uri.searchParams.get("sni") || "").toLowerCase();
   const pathValue = uri.searchParams.get("path") || "";
-  if (!protocol || !UUID_RE.test(uuid) || Number(uri.port) !== 443 || !allowedHosts.has(host) ||
+  const validCredential = protocol === "vless" ? UUID_RE.test(uuid) : (UUID_RE.test(uuid) || /^[0-9a-f]{56}$/.test(uuid));
+  if (!protocol || !validCredential || Number(uri.port) !== 443 || !allowedHosts.has(host) ||
       sni !== host || uri.searchParams.get("security") !== "tls" || uri.searchParams.get("type") !== "ws" ||
       (!isPublicIPv4(uri.hostname) && !allowedHosts.has(uri.hostname.toLowerCase())) ||
       uri.username === "" || (uri.password !== "" && uri.password !== null)) {
@@ -224,14 +225,18 @@ async function testVlessTunnel(uri: string, targetHost: string, timeoutMs = 4000
   }
 }
 
-export function buildTrojanProbePacket(uuid: string, targetHost = "example.com"): Uint8Array {
-  if (!UUID_RE.test(String(uuid || ""))) throw new TypeError("INVALID_PROBE_UUID");
+export function buildTrojanProbePacket(credential: string, targetHost = "example.com"): Uint8Array {
+  const normalizedCredential = String(credential || "").toLowerCase();
+  const authHash = /^[0-9a-f]{56}$/.test(normalizedCredential)
+    ? normalizedCredential
+    : UUID_RE.test(normalizedCredential) ? sha224Hex(normalizedCredential) : "";
+  if (!authHash) throw new TypeError("INVALID_PROBE_CREDENTIAL");
   const hostname = String(targetHost || "").trim().toLowerCase();
   if (hostname.length > 253 || !/^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)*[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(hostname) ||
       hostname === "localhost" || hostname.endsWith(".local") || /^\d{1,3}(?:\.\d{1,3}){3}$/.test(hostname)) {
     throw new TypeError("INVALID_PROBE_TARGET");
   }
-  const auth = new TextEncoder().encode(sha224Hex(uuid) + "\r\n");
+  const auth = new TextEncoder().encode(authHash + "\r\n");
   const domain = new TextEncoder().encode(hostname);
   const payload = new TextEncoder().encode("HEAD / HTTP/1.1\r\nHost: " + hostname + "\r\nConnection: close\r\n\r\n");
   const packet = new Uint8Array(auth.length + 1 + 1 + 1 + domain.length + 2 + 2 + payload.length);
