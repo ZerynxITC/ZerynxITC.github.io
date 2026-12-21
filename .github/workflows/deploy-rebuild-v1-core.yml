@@ -1,0 +1,33 @@
+name: ZERYNX v1 — Deploy isolated core Worker
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: zerynx-core-v1-deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Verify isolated Worker tests
+        run: node --test engine/rebuild-v1/worker-01-core-v1/tests/*.test.mjs
+
+      - name: Deploy only zerynx-core-v1
+        uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          command: deploy --config engine/rebuild-v1/worker-01-core-v1/wrangler.toml
