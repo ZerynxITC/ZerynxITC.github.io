@@ -59,11 +59,13 @@ jobs:
           cleanup() {
             trap - EXIT
             echo "## Cleanup" >> "$REPORT"
-            for name in "${DEPLOYED[@]}"; do
+            # Remove consumers before providers: gateway binds to core.
+    for ((i=${#DEPLOYED[@]}-1; i>=0; i--)); do
+      name="${DEPLOYED[$i]}"
               result=$(curl -sS --max-time 20 -X DELETE "https://api.cloudflare.com/client/v4/accounts/$CF_ACCOUNT_ID/workers/scripts/$name" -H "Authorization: Bearer $CF_API_TOKEN" || true)
               if printf '%s' "$result" | jq -e '.success == true' >/dev/null 2>&1; then
                 echo "- removed temporary $name" >> "$REPORT"
-              elif printf '%s' "$result" | jq -e '.errors[]?.code == 10007' >/dev/null 2>&1; then
+              elif printf '%s' "$result" | jq -e 'any(.errors[]?; .code == 10007)' >/dev/null 2>&1; then
                 echo "- already absent $name" >> "$REPORT"
               else
                 echo "- CLEANUP_FAILED $name | $(printf '%s' "$result" | jq -c '{success,errors}' 2>/dev/null || printf '%s' "$result" | cut -c1-400)" >> "$REPORT"
