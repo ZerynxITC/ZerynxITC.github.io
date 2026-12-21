@@ -54,7 +54,7 @@ test("DNS radar persists provider evidence to the dedicated D1 store",async()=>{
   assert.equal(response.status,200);
   const body=await response.json();
   assert.equal(body.ok,true);
-  assert.equal(body.results[0].providers.length,5);
+  assert.equal(body.results[0].providers.length,2);
   assert.equal(written.length,1);
   assert.match(written[0].sql,/INSERT INTO radar_results/);
   assert.equal(written[0].values[4],"dns");

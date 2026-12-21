@@ -57,7 +57,7 @@ export default {
       if(Number(task.store_id)!==storeId)return {ok:false,error:"INVALID_RADAR_STORE_ASSIGNMENT",expected_store:storeId};
       const host=String(task.host||"").toLowerCase();
       if(!allowlist.includes(host))return {ok:false,error:"HOST_NOT_ALLOWLISTED"};
-      const evidence=await resolveWorkerIPv4Evidence(host);
+      const evidence=await resolveWorkerIPv4Evidence(host,getRadarProviderNames(core,index));
       let ranked:unknown[];
       if(kind==="dns"){
         ranked=evidence.map(item=>({provider:item.provider,ok:item.ok,latency_ms:item.latencyMs,addresses:item.addresses,

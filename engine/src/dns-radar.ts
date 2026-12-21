@@ -119,9 +119,17 @@ function validWorkerHost(host: string): boolean {
   } catch { return false; }
 }
 
-export async function resolveWorkerIPv4Evidence(host: string): Promise<DnsProviderEvidence[]> {
+export function getRadarProviderNames(coreId: number, radarIndex: number): string[] {
+  if (!Number.isInteger(coreId) || coreId < 1 || coreId > 7 || !Number.isInteger(radarIndex) || radarIndex < 1 || radarIndex > 5) throw new RangeError("RADAR_PROVIDER_ASSIGNMENT_OUT_OF_RANGE");
+  const start = (coreId + radarIndex - 2) % DNS_RADAR_PROVIDERS.length;
+  return [DNS_RADAR_PROVIDERS[start].name, DNS_RADAR_PROVIDERS[(start + 1) % DNS_RADAR_PROVIDERS.length].name];
+}
+
+export async function resolveWorkerIPv4Evidence(host: string, providerNames: string[] = DNS_RADAR_PROVIDERS.map(provider => provider.name)): Promise<DnsProviderEvidence[]> {
   if (!validWorkerHost(host)) throw new TypeError("WORKER_HOST_NOT_ALLOWLISTED");
-  return Promise.all(DNS_RADAR_PROVIDERS.map(async provider => {
+  const selected = DNS_RADAR_PROVIDERS.filter(provider => providerNames.includes(provider.name));
+  if (!selected.length || selected.length > DNS_RADAR_PROVIDERS.length) throw new TypeError("DNS_PROVIDER_SET_INVALID");
+  return Promise.all(selected.map(async provider => {
     const id = crypto.getRandomValues(new Uint16Array(1))[0];
     const query = buildDnsAQuery(host, id);
     const url = provider.endpoint + "?dns=" + encodeURIComponent(toBase64Url(query));

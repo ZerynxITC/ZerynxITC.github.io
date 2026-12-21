@@ -34,3 +34,14 @@ test("DNS radar uses five independent reputable DoH endpoints",()=>{
   assert.equal(DNS_RADAR_PROVIDERS.length,5);
   assert.deepEqual(DNS_RADAR_PROVIDERS.map(x=>x.name),["cloudflare","google","quad9","adguard","opendns"]);
 });
+
+test("five radar indexes rotate across all five trusted DNS providers",async()=>{
+ const {getRadarProviderNames,DNS_RADAR_PROVIDERS}=await import("../src/dns-radar.ts");
+ const names=new Set();
+ for(let index=1;index<=5;index++){
+  const selected=getRadarProviderNames(1,index);
+  assert.equal(selected.length,2);
+  names.add(...selected);
+ }
+ assert.deepEqual([...names].sort(),DNS_RADAR_PROVIDERS.map(p=>p.name).sort());
+});
