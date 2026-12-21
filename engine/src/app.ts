@@ -597,6 +597,21 @@ async function createSubscription(request: Request, env: Env, publicRequest = fa
   const expiresAt=unlimitedExpiry?"9999-12-31T23:59:59.000Z":new Date(Date.now()+7*86400000).toISOString();
   const ownerIp=request.headers.get("CF-Connecting-IP")||"";if(!ownerIp)return json({ok:false,error:"CLIENT_IP_UNAVAILABLE"},503);const ownerIpHash=await sha256("zerynx-owner-ip:"+ownerIp);
   const id=crypto.randomUUID(),userId=crypto.randomUUID();
+
+  const token=crypto.randomUUID().replaceAll("-","")+crypto.randomUUID().replaceAll("-","");
+  const clientUuid=crypto.randomUUID(),tokenHash=await sha256(token),uuidHash=await sha256(clientUuid.toLowerCase());
+  const hosts=await getEdgeWorkerHosts(request,env,serverCode),tag=({DE:"Route 01",GB:"Route 02",US:"Route 03",TR:"Route 04"} as const)[serverCode as "DE"|"GB"|"US"|"TR"];
+  let baseConfigs: Awaited<ReturnType<typeof generateEdgeTransportProfiles>>;
+  try {
+    baseConfigs = await generateEdgeTransportProfiles(clientUuid, hosts, serverCode.toLowerCase());
+  } catch (error) {
+    console.error("ZERYNX_CONFIG_GENERATION_FAILURE", error instanceof Error ? error.stack : String(error));
+    return json({ ok: false, error: "CONFIG_GENERATION_FAILED" }, 503);
+  }
+  const { sha224Hex } = await import("./sha224");
+  const trojanHash=sha224Hex(clientUuid);
+  const generatedConfigs = baseConfigs;
+  const configUris=generatedConfigs.map((item)=>item.uri);
   if(publicRequest){
     try{
       const lockUntil=new Date(Date.now()+7*86400000).toISOString();
@@ -620,14 +635,6 @@ async function createSubscription(request: Request, env: Env, publicRequest = fa
       }
     }catch{return json({ok:false,error:"IP_ISSUANCE_LOCK_FAILED"},503);}
   }
-  const token=crypto.randomUUID().replaceAll("-","")+crypto.randomUUID().replaceAll("-","");
-  const clientUuid=crypto.randomUUID(),tokenHash=await sha256(token),uuidHash=await sha256(clientUuid.toLowerCase());
-  const hosts=await getEdgeWorkerHosts(request,env,serverCode),tag=({DE:"Route 01",GB:"Route 02",US:"Route 03",TR:"Route 04"} as const)[serverCode as "DE"|"GB"|"US"|"TR"];
-  const baseConfigs=await generateEdgeTransportProfiles(clientUuid,hosts,serverCode.toLowerCase());
-  const { sha224Hex } = await import("./sha224");
-  const trojanHash=sha224Hex(clientUuid);
-  const generatedConfigs = baseConfigs;
-  const configUris=generatedConfigs.map((item)=>item.uri);
   // country_code is a legacy column constrained by the original schema to DE/GB.
   // server_code is the authoritative field for all four current plans.
   const countryCode=serverCode==="DE"?"DE":"GB",planCode=vipUnlimited?"UNLIMITED":selectedQuotaGb+"GB";
