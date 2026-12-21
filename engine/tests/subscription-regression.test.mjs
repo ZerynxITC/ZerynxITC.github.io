@@ -54,3 +54,16 @@ test("public config pages and Cloudflare provisioner use the clean live Worker i
   assert.match(provisioner, /__NODE_HOST_ALLOWLIST__.*zerynx-engine-prod-v2/);
   assert.match(provisioner, /__EDGE_WORKER_HOSTS__.*zerynx-engine-prod-v2/);
 });
+
+
+test("public issuance lock is acquired only after transport profiles are generated", () => {
+  const createStart = worker.indexOf("async function createSubscription");
+  const createEnd = worker.indexOf("export function extractClientUuidFromStoredProfiles", createStart);
+  const create = worker.slice(createStart, createEnd);
+  const generation = create.indexOf("baseConfigs = await generateEdgeTransportProfiles");
+  const lock = create.indexOf("if(publicRequest){");
+  assert.ok(generation >= 0 && lock > generation, "failed config generation must not leave a seven-day issuance lock");
+  assert.match(create, /ZERYNX_CONFIG_GENERATION_FAILURE/);
+  assert.match(create, /CONFIG_GENERATION_FAILED/);
+  assert.match(create, /ZERYNX_ISSUANCE_LOCK_CLEANUP_FAILURE/);
+});
