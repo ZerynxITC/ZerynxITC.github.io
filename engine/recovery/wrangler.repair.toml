@@ -18,5 +18,6 @@ id = "__BOT_STATE_KV_ID__"
 
 [[d1_databases]]
 binding = "DB"
-database_name = "zerynx-config-engine"
-database_id = "__D1_DATABASE_ID__"
+database_name = "zerynx-config-telemetry"
+database_id = "__TELEMETRY_D1_DATABASE_ID__"
+migrations_dir = "../migrations"
