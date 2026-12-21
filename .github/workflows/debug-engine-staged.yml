@@ -52,7 +52,7 @@ jobs:
           sed -i 's#main = "src/app.ts"#main = "src/stage-probe.ts"#' wrangler.stage.toml
           sed -i 's#WORKER_BASE_URL = .*#WORKER_BASE_URL = "https://zerynx-engine-stage-v3.'"$CF_WORKERS_SUBDOMAIN"'.workers.dev"#' wrangler.stage.toml
           echo "Stage Worker config generated; production Worker will not be overwritten."
-      - name: Stage 0 — deploy minimal Worker and verify runtime
+      - name: Stage 0 — deploy a plain-text Worker with no bindings or imports
         working-directory: engine
         shell: bash
         run: |
@@ -63,7 +63,7 @@ jobs:
           for i in $(seq 1 12); do
             BODY=$(curl -sS --max-time 10 "$BASE/" || true)
             echo "STAGE_0_ATTEMPT=$i BODY=${BODY:0:500}"
-            if printf '%s' "$BODY" | jq -e '.stage == "minimal-runtime" and .ready == true' >/dev/null 2>&1; then
+            if [ "$BODY" = "ZERYNX_MAIN_SANITY_OK" ]; then
               echo "STAGE_0=PASS"
               exit 0
             fi
@@ -77,7 +77,7 @@ jobs:
         run: |
           set -euo pipefail
           export CLOUDFLARE_API_TOKEN="$CF_API_TOKEN" CLOUDFLARE_ACCOUNT_ID="$CF_ACCOUNT_ID"
-          sed -i 's#main = "src/stage-probe.ts"#main = "src/diagnostic-entry.ts"#' wrangler.stage.toml
+          sed -i 's#main = "src/entry.ts"#main = "src/diagnostic-entry.ts"#' wrangler.stage.toml
           npx wrangler deploy --config wrangler.stage.toml
           BASE="https://zerynx-engine-stage-v3.$CF_WORKERS_SUBDOMAIN.workers.dev"
           for i in $(seq 1 12); do
@@ -104,7 +104,7 @@ jobs:
         run: |
           set -euo pipefail
           export CLOUDFLARE_API_TOKEN="$CF_API_TOKEN" CLOUDFLARE_ACCOUNT_ID="$CF_ACCOUNT_ID"
-          sed -i 's#main = "src/app.ts"#main = "src/index.ts"#' wrangler.stage.toml
+          sed -i 's#main = "src/diagnostic-entry.ts"#main = "src/index.ts"#' wrangler.stage.toml
           npx wrangler deploy --config wrangler.stage.toml
           BASE="https://zerynx-engine-stage-v3.$CF_WORKERS_SUBDOMAIN.workers.dev"
           sleep 5
@@ -116,5 +116,5 @@ jobs:
         if: always()
         run: |
           echo "Staged runtime diagnostic Worker: zerynx-engine-stage-v3.$CF_WORKERS_SUBDOMAIN.workers.dev" >> "$GITHUB_STEP_SUMMARY"
-          echo "Stage 0 isolates Cloudflare runtime/bindings; Stage 1 tests app.ts; Stage 2 tests index.ts forwarding." >> "$GITHUB_STEP_SUMMARY"
+          echo "Stage 0 tests the bare Worker runtime; Stage 1 catches app import/fetch exceptions; Stage 2 tests the explicit .ts forwarding entrypoint." >> "$GITHUB_STEP_SUMMARY"
           echo "The production Worker zerynx-engine-prod-v2 is not modified by this workflow." >> "$GITHUB_STEP_SUMMARY"
