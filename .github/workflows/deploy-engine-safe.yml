@@ -68,9 +68,9 @@ jobs:
           API="https://zerynx-engine-prod-v2.$CF_WORKERS_SUBDOMAIN.workers.dev"
           declare -a IDS=("DE" "GB" "US" "TR")
           declare -a NAMES=("مسیر ۰۱" "مسیر ۰۲" "مسیر ۰۳" "مسیر ۰۴")
-          declare -a HOSTS=("zerynx-edge-canary-01" "zerynx-edge-replacement-02" "zerynx-edge-replacement-03" "zerynx-edge-replacement-04")
+          declare -a HOSTS=("zerynx-engine-prod-v2" "zerynx-engine-prod-v2" "zerynx-engine-prod-v2" "zerynx-engine-prod-v2")
           for i in 0 1 2 3; do
-            payload=$(jq -n --arg id "${IDS[$i]}" --arg name "${NAMES[$i]}" --arg host "${HOSTS[$i]}.$CF_WORKERS_SUBDOMAIN.workers.dev" '{id:$id,name:$name,region:"shared-cloudflare-edge",endpoint:("https://"+$host),health_path:"/api/v1/health",enabled:true}')
+            payload=$(jq -n --arg id "${IDS[$i]}" --arg name "${NAMES[$i]}" --arg host "${HOSTS[$i]}.$CF_WORKERS_SUBDOMAIN.workers.dev" '{id:$id,name:$name,region:"shared-core-fallback",endpoint:("https://"+$host),health_path:"/api/v1/health",enabled:true}')
             response=$(curl -fsS --max-time 12 -X POST "$API/api/v1/admin/nodes" -H "Authorization: Bearer $WORKER_ADMIN_API_TOKEN" -H "Content-Type: application/json" --data "$payload")
             echo "$response" | jq -e '.ok == true' >/dev/null
             echo "D1 route record reconciled: ${IDS[$i]} -> ${HOSTS[$i]}"
