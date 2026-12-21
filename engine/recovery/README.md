@@ -41,3 +41,16 @@ The recovery plane adapts the useful Cloudflare deployment patterns from https:/
 - Enforce a per-worker cooldown and bounded recovery budget in the telemetry D1 database.
 
 The MiLi-Bot-specific Telegram, panel, proxy and anti-scraping features are not copied; only the relevant deployment-safety ideas are adapted to this engine.
+
+
+## Required setup before enabling automatic repair
+
+- Bind the repair Worker DB to the telemetry D1 database and apply recovery migration 0001.
+- Bind RECOVERY_STATE to the shared BOT_STATE namespace on all five recovery Workers.
+- Set the same RECOVERY_TOKEN on all five recovery Workers.
+- Set CLOUDFLARE_ACCOUNT_ID and a least-privilege CLOUDFLARE_API_TOKEN on the deployment Worker.
+- Populate KNOWN_GOOD_VERSIONS_JSON with a valid known-good version UUID for each target Worker.
+- Confirm all required bindings through the deployment settings preflight.
+- Keep AUTO_REPAIR_ENABLED=false until the validator confirms the entire 25-Worker fleet is healthy.
+
+The deployment preflight is intentionally non-destructive: if a required D1, KV or service binding is missing, rollback is blocked and the missing binding names are reported for manual repair.

@@ -39,3 +39,22 @@ The 70 logical tasks are deterministically distributed across four radar pools. 
 - Recovery uses Cloudflare's deployment API without force mode.
 - No D1/KV namespace is deleted or recreated during rollback.
 - All 25 Workers are generated as deployable Wrangler configs by generate-configs.mjs.
+
+
+## Secret and binding checklist
+
+Set secrets only after the staging Workers have been created. Never commit secret values.
+
+| Secret | Worker(s) | Purpose |
+|---|---|---|
+| TESTER_TOKEN | 7 core Workers + coordinator | Auth for service-binding calls to testers |
+| PROBE_TOKEN | 3 tester Workers | Must match TESTER_TOKEN |
+| RADAR_TOKEN | coordinator | Auth for radar dispatch |
+| INTERNAL_TOKEN | 4 radar Workers | Must match RADAR_TOKEN |
+| CLUSTER_INTERNAL_TOKEN | coordinator | Internal coordinator endpoints |
+| INTERNAL_TOKEN | optimizer Worker | Must match CLUSTER_INTERNAL_TOKEN |
+| RECOVERY_TOKEN | all 5 recovery Workers | Auth between recovery services |
+| CLOUDFLARE_API_TOKEN | recovery deployment Worker | Least-privilege Workers Scripts read/edit token |
+| KNOWN_GOOD_VERSIONS_JSON | recovery repair Worker | Per-worker known-good version UUID map |
+
+The recovery deployment Worker also needs the account ID. Keep AUTO_REPAIR_ENABLED=false until all 25 target URLs, settings bindings, known-good versions, and post-rollback validation have been confirmed. The 7 cores each bind to the same three D1 stores and two KV namespaces; they do not create per-core physical duplicates.
