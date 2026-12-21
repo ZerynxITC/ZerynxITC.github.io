@@ -57,16 +57,31 @@ jobs:
           RATE_CONFIG="rebuild-v1/worker-13-rate-limit-v1/wrangler.probe.toml"
           : > "$REPORT"
           cleanup() {
+            trap - EXIT
             echo "## Cleanup" >> "$REPORT"
             for name in "${DEPLOYED[@]}"; do
               result=$(curl -sS --max-time 20 -X DELETE "https://api.cloudflare.com/client/v4/accounts/$CF_ACCOUNT_ID/workers/scripts/$name" -H "Authorization: Bearer $CF_API_TOKEN" || true)
-              if printf '%s' "$result" | grep -q '"success":true'; then echo "- removed temporary $name" >> "$REPORT"; else echo "- cleanup not confirmed for $name" >> "$REPORT"; fi
+              if printf '%s' "$result" | jq -e '.success == true' >/dev/null 2>&1; then
+                echo "- removed temporary $name" >> "$REPORT"
+              elif printf '%s' "$result" | jq -e '.errors[]?.code == 10007' >/dev/null 2>&1; then
+                echo "- already absent $name" >> "$REPORT"
+              else
+                echo "- CLEANUP_FAILED $name | $(printf '%s' "$result" | jq -c '{success,errors}' 2>/dev/null || printf '%s' "$result" | cut -c1-400)" >> "$REPORT"
+                FAILED=$((FAILED+1))
+              fi
             done
             if [ -n "$DB_ID" ]; then
               result=$(curl -sS --max-time 20 -X DELETE "https://api.cloudflare.com/client/v4/accounts/$CF_ACCOUNT_ID/d1/database/$DB_ID" -H "Authorization: Bearer $CF_API_TOKEN" || true)
-              if printf '%s' "$result" | grep -q '"success":true'; then echo "- removed temporary D1 $DB_NAME" >> "$REPORT"; else echo "- D1 cleanup not confirmed for $DB_NAME" >> "$REPORT"; fi
+              if printf '%s' "$result" | jq -e '.success == true' >/dev/null 2>&1; then
+                echo "- removed temporary D1 $DB_NAME" >> "$REPORT"
+              else
+                echo "- D1_CLEANUP_FAILED $DB_NAME | $(printf '%s' "$result" | jq -c '{success,errors}' 2>/dev/null || printf '%s' "$result" | cut -c1-400)" >> "$REPORT"
+                FAILED=$((FAILED+1))
+              fi
             fi
             rm -f "$RATE_CONFIG"
+            echo "TOTAL_FAILURES=$FAILED" >> "$REPORT"
+            exit "$FAILED"
           }
           trap cleanup EXIT
 
@@ -148,8 +163,8 @@ jobs:
               RATE_CODES+=("$code")
             done
             echo "RATE_LIMIT_SEQUENCE=${RATE_CODES[*]}" | tee -a "$REPORT"
-            if [ "${RATE_CODES[0]}" = "200" ] && [ "${RATE_CODES[1]}" = "200" ] && [ "${RATE_CODES[2]}" = "200" ] && [ "${RATE_CODES[3]}" = "429" ] && [ "${RATE_CODES[4]}" = "429" ]; then
-              echo "PASS | rate-limit enforcement | first 3 allowed, next 2 blocked" | tee -a "$REPORT"
+            if [ "${RATE_CODES[0]}" = "200" ] && [ "${RATE_CODES[1]}" = "200" ] && [ "${RATE_CODES[2]}" = "429" ] && [ "${RATE_CODES[3]}" = "429" ] && [ "${RATE_CODES[4]}" = "429" ]; then
+              echo "PASS | rate-limit enforcement | initial probe plus 2 allowed, next 3 blocked" | tee -a "$REPORT"
             else
               echo "FAIL | rate-limit enforcement | unexpected status sequence" | tee -a "$REPORT"
               FAILED=$((FAILED+1))
@@ -159,7 +174,7 @@ jobs:
           fi
 
           echo "TOTAL_FAILURES=$FAILED" | tee -a "$REPORT"
-          exit 0
+          # EXIT trap performs cleanup and returns the final failure count.
       - name: Publish full discovery report
         if: always()
         uses: actions/upload-artifact@v4
