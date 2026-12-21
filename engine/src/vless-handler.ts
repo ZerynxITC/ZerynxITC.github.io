@@ -66,6 +66,7 @@ export async function handleVlessWebSocket(request: Request, env: VlessEnv, prot
   let usage: UsageState | undefined;
   let initialized = false;
   let closed = false;
+  let shuttingDown = false;
   let handshakeTimer: ReturnType<typeof setTimeout> | undefined;
   let accessTimer: ReturnType<typeof setInterval> | undefined;
   let sessionHeartbeat: ReturnType<typeof setInterval> | undefined;
@@ -155,6 +156,7 @@ export async function handleVlessWebSocket(request: Request, env: VlessEnv, prot
 
   const shutdown = (code = 1000, reason = "closed"): Promise<void> => {
     if (shutdownPromise) return shutdownPromise;
+    shuttingDown = true;
     shutdownPromise = (async () => {
       if (handshakeTimer) { clearTimeout(handshakeTimer); handshakeTimer = undefined; }
       if (accessTimer) { clearInterval(accessTimer); accessTimer = undefined; }
@@ -220,7 +222,7 @@ export async function handleVlessWebSocket(request: Request, env: VlessEnv, prot
 
   const waitForClientCapacity = async (): Promise<boolean> => {
     let pollMs = CLIENT_BUFFER_POLL_MS;
-    while (!closed && server.readyState === WebSocket.OPEN) {
+    while (!closed && !shuttingDown && server.readyState === WebSocket.OPEN) {
       const buffered = Number((server as WebSocket & { bufferedAmount?: number }).bufferedAmount || 0);
       if (buffered < clientBufferHighWaterBytes) return true;
       await new Promise<void>((resolve) => setTimeout(resolve, pollMs));
@@ -233,7 +235,7 @@ export async function handleVlessWebSocket(request: Request, env: VlessEnv, prot
     if (!upstream) return;
     reader = upstream.readable.getReader();
     try {
-      while (!closed) {
+      while (!closed && !shuttingDown) {
         const part = await reader.read();
         if (part.done) break;
         if (!part.value?.byteLength || server.readyState !== WebSocket.OPEN) continue;
@@ -272,7 +274,7 @@ export async function handleVlessWebSocket(request: Request, env: VlessEnv, prot
 
   server.addEventListener("message", (event: MessageEvent) => {
     writeQueue = writeQueue.then(async () => {
-      if (closed) return;
+      if (closed || shuttingDown) return;
       const bytes = await eventBytes(event.data);
       if (bytes.byteLength > maxFrameBytes) throw new Error(protocol === "vless" ? "VLESS_FRAME_TOO_LARGE" : "TROJAN_FRAME_TOO_LARGE");
 
@@ -305,7 +307,7 @@ export async function handleVlessWebSocket(request: Request, env: VlessEnv, prot
         if (!Number(sessionInsert.meta?.changes || 0)) throw new Error("DEVICE_LIMIT_REACHED");
         sessionId = candidateSessionId;
         sessionHeartbeat = setInterval(() => {
-          if (!sessionId || closed) return;
+          if (!sessionId || closed || shuttingDown) return;
           void env.DB!.prepare("UPDATE active_sessions SET last_seen_at = ? WHERE id = ?")
             .bind(new Date().toISOString(), sessionId).run()
             .catch((error) => console.error("ZERYNX_ACTIVE_SESSION_HEARTBEAT_FAILURE", error instanceof Error ? error.message : "unknown"));
@@ -317,9 +319,9 @@ export async function handleVlessWebSocket(request: Request, env: VlessEnv, prot
           expiresAt: String(row.expires_at)
         };
         accessTimer = setInterval(() => {
-          if (closed || !usage) return;
+          if (closed || shuttingDown || !usage) return;
           void subscriptionIsActive(env.DB!, usage.subscriptionId, accessCheckMs)
-            .then((active) => { if (!active && !closed) return shutdown(4003, "subscription expired or revoked"); })
+            .then((active) => { if (!active && !shuttingDown) return shutdown(4003, "subscription expired or revoked"); })
             .catch(() => shutdown(1011, "subscription status unavailable"));
         }, accessCheckMs);
 
