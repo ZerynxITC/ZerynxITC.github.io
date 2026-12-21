@@ -1,0 +1,58 @@
+name: ZERYNX New Edge Canary
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/deploy-zerynx-edge-canary.yml"
+      - "engine/src/edge-public-proxy.ts"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: zerynx-edge-canary-deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy-canary:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ vars.CF_ACCOUNT_ID || '35a4f5568c0a332bb6cd9fe8319bcdb9' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install Wrangler
+        working-directory: engine
+        run: npm install --no-audit --no-fund
+      - name: Validate isolated proxy source
+        working-directory: engine
+        run: |
+          node --check src/edge-public-proxy.ts
+      - name: Deploy one new isolated Worker
+        working-directory: engine
+        shell: bash
+        run: |
+          set -euo pipefail
+          cat > wrangler.zerynx-edge-canary-01.toml <<'EOF'
+          name = "zerynx-edge-canary-01"
+          main = "src/edge-public-proxy.ts"
+          compatibility_date = "2025-03-01"
+          workers_dev = true
+          minify = true
+          EOF
+          npx wrangler deploy --config wrangler.zerynx-edge-canary-01.toml
+      - name: Single read-only health verification
+        shell: bash
+        run: |
+          set -euo pipefail
+          URL="https://zerynx-edge-canary-01.dna-dna2028.workers.dev/api/v1/health"
+          BODY=$(curl --silent --show-error --max-time 15 --output /tmp/health.json --write-out '%{http_code}' "$URL")
+          cat /tmp/health.json
+          test "$BODY" = "200"
+          grep -q '"status":"ready"' /tmp/health.json
+          echo "Canary health passed. The canonical core Worker was not redeployed or modified."
