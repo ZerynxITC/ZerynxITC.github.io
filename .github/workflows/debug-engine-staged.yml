@@ -6,6 +6,7 @@ on:
     paths:
       - "engine/src/stage-probe.ts"
       - "engine/src/index.ts"
+      - "engine/src/entry.js"
       - "engine/src/diagnostic-entry.ts"
       - ".github/workflows/debug-engine-staged.yml"
   workflow_dispatch:
@@ -51,7 +52,7 @@ jobs:
           cp wrangler.toml wrangler.stage.full.toml
           cp wrangler.stage.full.toml wrangler.stage.toml
           sed -i 's/name = "zerynx-engine-prod-v2"/name = "zerynx-engine-stage-v3"/' wrangler.stage.toml
-          sed -i 's#main = "src/app.ts"#main = "src/entry.ts"#' wrangler.stage.toml
+          sed -i 's#main = "src/app.ts"#main = "src/entry.js"#' wrangler.stage.toml
           sed -i 's#WORKER_BASE_URL = .*#WORKER_BASE_URL = "https://zerynx-engine-stage-v3.'"$CF_WORKERS_SUBDOMAIN"'.workers.dev"#' wrangler.stage.toml
           sed -i '/^\[\[d1_databases\]\]/,/^$/d; /^\[\[kv_namespaces\]\]/,/^$/d' wrangler.stage.toml
           echo "Stage 0 config has no D1/KV bindings; full bindings are preserved in wrangler.stage.full.toml."
