@@ -28,3 +28,16 @@ This is not yet armed or deployed. Configure secrets/bindings only after isolate
 ## Recovery Worker bindings
 
 All five recovery Workers bind `RECOVERY_STATE` to the existing `BOT_STATE` KV namespace. The namespace is shared, but all recovery keys use the `zerynx-core-i7:recovery:` prefix. Do not bind the public subscription cache or a rate-limit namespace here. Configure `RECOVERY_TOKEN` on all five Workers; configure `TARGET_WORKERS_JSON` on watchdog, diagnostician and validator; configure `KNOWN_GOOD_VERSIONS_JSON` and `AUTO_REPAIR_ENABLED=false` on repair; configure `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` on deployment. Keep auto-repair disabled until each target has a tested known-good version UUID.
+
+
+## MiLi-Bot-inspired safeguards
+
+The recovery plane adapts the useful Cloudflare deployment patterns from https://github.com/miladjahani/MiLi-Bot:
+
+- Diagnose a Worker through its public health route and explicitly classify runtime 1101 responses.
+- Use idempotent D1 migrations and never delete/recreate a database during repair.
+- Before rollback, fetch the Worker settings and verify every required D1, KV and service binding is still present.
+- Roll back by activating a known-good Worker version through the deployments API. The repair path does not upload a replacement script or overwrite settings, so existing bindings and secrets remain untouched.
+- Enforce a per-worker cooldown and bounded recovery budget in the telemetry D1 database.
+
+The MiLi-Bot-specific Telegram, panel, proxy and anti-scraping features are not copied; only the relevant deployment-safety ideas are adapted to this engine.
