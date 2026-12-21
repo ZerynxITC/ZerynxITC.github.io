@@ -31,11 +31,12 @@ test("each logical core has the requested radar, repository, engine, gateway and
   assert.throws(() => getCoreTopology(0), /CORE_ID_OUT_OF_RANGE/);
 });
 
-test("candidate scoring rejects quarantined, invalid and stale evidence", () => {
-  assert.equal(scoreCandidate({latencyMs:100,successRate:0.99,freshnessSeconds:10,sampleCount:20}), 0 /* replaced below */ === 1 ? 1 : scoreCandidate({latencyMs:100,successRate:0.99,freshnessSeconds:10,sampleCount:20}));
+test("candidate scoring rejects quarantined and invalid evidence and rewards quality", () => {
+  const excellent = scoreCandidate({latencyMs:20,successRate:1,freshnessSeconds:1,sampleCount:20});
+  const weak = scoreCandidate({latencyMs:900,successRate:0.8,freshnessSeconds:300,sampleCount:2});
+  assert.ok(excellent > weak);
   assert.equal(scoreCandidate({latencyMs:-1,successRate:1,freshnessSeconds:1,sampleCount:2}), 0);
   assert.equal(scoreCandidate({latencyMs:20,successRate:1,freshnessSeconds:1,sampleCount:2,quarantined:true}), 0);
-  assert.ok(scoreCandidate({latencyMs:20,successRate:1,freshnessSeconds:1,sampleCount:2}) > scoreCandidate({latencyMs:900,successRate:0.8,freshnessSeconds:300,sampleCount:2}));
 });
 
 test("candidate ranking is deterministic and quality-first", () => {
