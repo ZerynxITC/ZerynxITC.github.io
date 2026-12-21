@@ -44,5 +44,14 @@ jobs:
         run: npm test
       - name: Isolated v1 Worker slice tests
         run: node --experimental-strip-types --test engine/rebuild-v1/worker-*/tests/*.test.mjs
+      - name: Wrangler dry-run bundle every v1 Worker (no deployment)
+        working-directory: engine
+        run: |
+          set -euo pipefail
+          for config in rebuild-v1/worker-*/wrangler.toml; do
+            worker_dir="$(basename "$(dirname "$config")")"
+            echo "Bundling $worker_dir"
+            npx wrangler deploy --dry-run --outdir "/tmp/$worker_dir" --config "$config"
+          done
       - name: Isolated v1 core Worker tests
         run: node --test engine/rebuild-v1/worker-01-core-v1/tests/*.test.mjs
