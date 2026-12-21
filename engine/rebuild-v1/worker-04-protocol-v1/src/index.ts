@@ -1,5 +1,5 @@
 import { parseVlessRequest, isAllowedVlessDestination } from "../../../src/vless-protocol.ts";
-import { parseTrojanRequest } from "../../../src/trojan-protocol";
+import { parseTrojanRequest } from "../../../src/trojan-protocol.ts";
 
 export default {
   async fetch(request: Request): Promise<Response> {
