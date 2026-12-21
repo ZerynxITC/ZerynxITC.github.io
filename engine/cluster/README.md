@@ -13,7 +13,7 @@ This branch defines 20 main Worker roles and five independent recovery Workers.
 
 ## Physical storage plan
 
-The seven cores each receive bindings to three shared D1 databases:
+Each core has six logical radar stores (three for IP and three for DNS) mapped into the shared radar D1 table. The seven cores each receive bindings to three shared D1 databases:
 1. zerynx-config-engine: users, subscriptions, config profiles and core state.
 2. zerynx-config-radar: provider evidence, IP reachability scores and radar history.
 3. zerynx-config-telemetry: recovery budgets and operational telemetry.
