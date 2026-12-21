@@ -36,3 +36,5 @@ export default {
     }
   }
 };
+
+// Recovery verification trigger: reconcile Core's existing D1 edge routes to the replacement gateways.
