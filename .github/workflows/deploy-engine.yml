@@ -8,6 +8,8 @@ on:
     paths-ignore:
       - ".github/workflows/deploy-engine.yml"
       - "engine/diagnostics/trigger-1101.txt"
+      - ".github/workflows/v2-component-matrix.yml"
+      - "engine/diagnostics/trigger-v2-matrix.txt"
   workflow_dispatch:
     inputs:
       bootstrap_resources:
