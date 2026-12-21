@@ -2,3 +2,5 @@ Run the complete isolated v2 Worker deployment and runtime matrix. Round 2: vali
 Revision: 3 — matrix harness corrections.
 
 Round 3: verify reverse dependency cleanup after successful component probes.
+
+Round 4: validate cleanup order and full probe report.
