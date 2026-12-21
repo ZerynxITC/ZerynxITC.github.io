@@ -11,7 +11,7 @@ test("radar Worker exposes health without leaking internal token",async()=>{
  assert.equal(JSON.stringify(body).includes(token),false);
 });
 test("radar Worker rejects unauthorized scans and invalid task assignments",async()=>{
- const env={RADAR_POOL_ID:"1",INTERNAL_TOKEN:token,RADAR_HOST_ALLOWLIST:'["example.workers.dev"]'};
+ const env={RADAR_POOL_ID:"1",INTERNAL_TOKEN:token,RADAR_HOST_ALLOWLIST:'["example.workers.dev"]',RADAR_DB:{batch:async()=>[],prepare:()=>({bind:()=>({})})}};
  const unauthorized=await radar.fetch(new Request("https://radar.example/internal/radar/scan",{method:"POST",body:"{}"}),env);
  assert.equal(unauthorized.status,401);
  const mismatch=await radar.fetch(new Request("https://radar.example/internal/radar/scan",{method:"POST",headers:{authorization:"Bearer "+token,"content-type":"application/json"},body:JSON.stringify({core_id:1,kind:"ip",radar_index:2,host:"example.workers.dev"})}),env);

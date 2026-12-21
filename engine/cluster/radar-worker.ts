@@ -1,12 +1,11 @@
 import { getRadarTaskPool, scoreCandidate, rankCandidates } from "../src/core-i7.ts";
 import { resolveWorkerIPv4Evidence } from "../src/dns-radar.ts";
 
-interface KV { get(key: string): Promise<string | null>; put(key: string, value: string, options?: { expirationTtl?: number }): Promise<void>; }
 interface Env {
   RADAR_POOL_ID?: string;
   INTERNAL_TOKEN?: string;
   RADAR_HOST_ALLOWLIST?: string;
-  RADAR_STATE?: KV;
+  RADAR_DB?: D1Database;
 }
 const json=(body:unknown,status=200)=>Response.json(body,{status,headers:{"cache-control":"no-store"}});
 function authorized(request:Request,env:Env):boolean{
@@ -66,30 +65,18 @@ export default {
         ranked=rankCandidates(probes).map(item=>({ip:item.value,score:item.score,latency_ms:item.latencyMs}));
       }
       const result={ok:true,pool,core_id:core,kind,radar_index:index,host,providers:evidence,results:ranked,checked_at:new Date().toISOString()};
-      if(env.RADAR_STATE)await env.RADAR_STATE.put(`zerynx-core-i7:radar:${core}:${kind}:${index}:${host}`,JSON.stringify(result),{expirationTtl:300});
       return result;
     }));
-    if(env.RADAR_STATE){
-      const byHost=new Map<string,Array<{ip:string;score:number}>>();
-      for(const raw of results){
-        const item=raw as Record<string,unknown>;
-        if(item.ok!==true||item.kind!=="ip"||typeof item.host!=="string"||!Array.isArray(item.results))continue;
-        const list=byHost.get(item.host)||[];
-        for(const candidate of item.results){
-          const row=candidate as Record<string,unknown>;
-          if(typeof row.ip==="string"&&Number.isFinite(Number(row.score)))list.push({ip:row.ip,score:Number(row.score)});
-        }
-        byHost.set(item.host,list);
-      }
-      await Promise.all([...byHost.entries()].map(async([host,current])=>{
-        const key=`zerynx-core-i7:radar:latest:${host}:pool:${poolId}`;
-        let previous:Array<{ip:string;score:number}>=[];
-        try{const raw=await env.RADAR_STATE!.get(key);if(raw)previous=(JSON.parse(raw) as {ips?:Array<{ip:string;score:number}>}).ips||[];}catch{}
-        const merged=[...previous,...current].sort((a,b)=>b.score-a.score);
-        const unique=[...new Map(merged.map(item=>[item.ip,item])).values()].slice(0,12);
-        await env.RADAR_STATE!.put(key,JSON.stringify({ips:unique,updated_at:new Date().toISOString(),pool:poolId,host}),{expirationTtl:300});
-      }));
-    }
+    if(!env.RADAR_DB)return json({ok:false,error:"RADAR_DATABASE_NOT_CONFIGURED"},503);
+    const statements=results.filter(item=>(item as Record<string,unknown>).ok===true).map(raw=>{
+      const item=raw as Record<string,unknown>;
+      return env.RADAR_DB!.prepare(
+        "INSERT INTO radar_results (id,core_id,pool_id,radar_kind,radar_index,host,payload_json,checked_at) VALUES (?,?,?,?,?,?,?,?) " +
+        "ON CONFLICT(core_id,radar_kind,radar_index,host) DO UPDATE SET pool_id=excluded.pool_id,payload_json=excluded.payload_json,checked_at=excluded.checked_at"
+      ).bind(crypto.randomUUID(),item.core_id,poolId,item.kind,item.radar_index,item.host,JSON.stringify(item),Date.now());
+    });
+    try{if(statements.length)await env.RADAR_DB.batch(statements);}
+    catch(error){console.error("ZERYNX_RADAR_D1_WRITE_FAILURE",error instanceof Error?error.message:"unknown");return json({ok:false,error:"RADAR_PERSISTENCE_FAILED"},503);}
     return json({ok:results.every(item=>(item as Record<string,unknown>).ok===true),pool:poolId,processed:results.length,results});
   }
 };

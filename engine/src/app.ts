@@ -6,6 +6,8 @@ import { WORKER_LAYOUT, getCoreTopology, validateWorkerLayout, getTesterAssignme
 interface InternalWorkerBinding { fetch(request: Request): Promise<Response>; }
 interface Env {
   DB?: D1Database;
+  RADAR_DB?: D1Database;
+  TELEMETRY_DB?: D1Database;
   TESTER_01?: InternalWorkerBinding;
   TESTER_02?: InternalWorkerBinding;
   TESTER_03?: InternalWorkerBinding;
@@ -535,23 +537,29 @@ async function getEdgeWorkerHosts(request: Request, env: Env, preferredRoute = "
   }
 }
 
-async function getRadarCachedIPs(state: KVNamespace | undefined, host: string): Promise<string[]> {
-  if (!state) return [];
-  const rows = await Promise.all([1,2,3,4].map(pool => state.get("zerynx-core-i7:radar:latest:" + host + ":pool:" + pool)));
-  const candidates: Array<{ip:string;score:number}> = [];
-  for (const row of rows) {
-    if (!row) continue;
-    try {
-      const parsed = JSON.parse(row) as { ips?: Array<{ip?:string;score?:number}> };
-      for (const item of parsed.ips || []) {
-        if (typeof item.ip === "string" && Number.isFinite(Number(item.score))) candidates.push({ip:item.ip,score:Number(item.score)});
-      }
-    } catch { /* Ignore malformed/stale radar cache entries and fall back to live DNS. */ }
+async function getRadarCachedIPs(db: D1Database | undefined, host: string): Promise<string[]> {
+  if (!db) return [];
+  try {
+    const rows = await db.prepare(
+      "SELECT payload_json FROM radar_results WHERE host = ? AND radar_kind = 'ip' AND checked_at > ? ORDER BY checked_at DESC LIMIT 35"
+    ).bind(host, Date.now() - 5 * 60 * 1000).all<{ payload_json: string }>();
+    const candidates: Array<{ip:string;score:number}> = [];
+    for (const row of rows.results || []) {
+      try {
+        const parsed = JSON.parse(row.payload_json) as { results?: Array<{ip?:string;score?:number}> };
+        for (const item of parsed.results || []) {
+          if (typeof item.ip === "string" && Number.isFinite(Number(item.score))) candidates.push({ip:item.ip,score:Number(item.score)});
+        }
+      } catch { /* Ignore malformed radar rows and fall back to live DNS. */ }
+    }
+    return [...new Map(candidates.sort((a,b)=>b.score-a.score).map(item=>[item.ip,item])).values()].slice(0,12).map(item=>item.ip);
+  } catch (error) {
+    console.warn("ZERYNX_RADAR_D1_READ_FAILURE", error instanceof Error ? error.message : "unknown");
+    return [];
   }
-  return [...new Map(candidates.sort((a,b)=>b.score-a.score).map(item=>[item.ip,item])).values()].slice(0,12).map(item=>item.ip);
 }
 
-async function generateEdgeTransportProfiles(clientUuid: string, hosts: string[], route: string, radarState?: KVNamespace) {
+async function generateEdgeTransportProfiles(clientUuid: string, hosts: string[], route: string, radarDb?: D1Database) {
   const { TRANSPORT_PROFILES } = await import("./transport-profiles");
   const { buildTransportConfigs, buildTrojanConfigs } = await import("./config-generator");
   const { selectProfileEndpoint } = await import("./endpoint-selector");
@@ -562,7 +570,7 @@ async function generateEdgeTransportProfiles(clientUuid: string, hosts: string[]
   // Routes 02-04 distribute profiles across every freshly healthy gateway.
   const routeTargets = String(route || "").toLowerCase() === "de" ? hosts.slice(0, 1) : hosts.slice(0, 4);
   const targets = await Promise.all(routeTargets.map(async (host) => {
-    const radarAddresses = await getRadarCachedIPs(radarState, host);
+    const radarAddresses = await getRadarCachedIPs(radarDb, host);
     return {
     host,
     addresses: radarAddresses.length
@@ -632,7 +640,7 @@ async function validateGeneratedConfigs(
   const getAlternates = () => {
     if (!alternatePromise) {
       const rotatedHosts = hosts.length > 1 ? [...hosts.slice(1), hosts[0]] : hosts;
-      alternatePromise = generateEdgeTransportProfiles(clientUuid, rotatedHosts, route, env.BOT_STATE);
+      alternatePromise = generateEdgeTransportProfiles(clientUuid, rotatedHosts, route, env.RADAR_DB);
     }
     return alternatePromise;
   };
@@ -735,7 +743,7 @@ async function createSubscription(request: Request, env: Env, publicRequest = fa
   const hosts=await getEdgeWorkerHosts(request,env,serverCode),tag=({DE:"Route 01",GB:"Route 02",US:"Route 03",TR:"Route 04"} as const)[serverCode as "DE"|"GB"|"US"|"TR"];
   let baseConfigs: Awaited<ReturnType<typeof generateEdgeTransportProfiles>>;
   try {
-    baseConfigs = await generateEdgeTransportProfiles(clientUuid, hosts, serverCode.toLowerCase(), env.BOT_STATE);
+    baseConfigs = await generateEdgeTransportProfiles(clientUuid, hosts, serverCode.toLowerCase(), env.RADAR_DB);
   } catch (error) {
     console.error("ZERYNX_CONFIG_GENERATION_FAILURE", error instanceof Error ? error.stack : String(error));
     return json({ ok: false, error: "CONFIG_GENERATION_FAILED" }, 503);
