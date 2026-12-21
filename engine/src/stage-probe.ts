@@ -12,3 +12,5 @@ export default {
     });
   }
 };
+
+// Trigger refreshed account/subdomain diagnostics.
