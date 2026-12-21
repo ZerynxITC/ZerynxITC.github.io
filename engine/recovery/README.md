@@ -4,7 +4,7 @@ The recovery layer is five independent Workers:
 1. Watchdog: a one-minute Cron trigger scans five explicitly configured `.workers.dev` targets per run, cycling through the configured list. A 25-Worker cluster is therefore revisited about every five minutes.
 2. Diagnostician: confirms runtime/health failure and records bounded evidence.
 3. Repair: fail-closed policy gate, pinned known-good version and attempt budget.
-4. Deployment: dispatches the branch-only GitHub rollback workflow.
+4. Deployment: uses the Cloudflare Workers Deployments API to route 100% to a pinned known-good version, without forcing incompatible changes.
 5. Validator: checks restored root and health endpoints.
 
 Automatic repair is disabled by default. It requires:
@@ -13,7 +13,9 @@ Automatic repair is disabled by default. It requires:
 - `RECOVERY_STATE` KV binding
 - `TARGET_WORKERS_JSON` containing only allowlisted CORE i7 Worker names and HTTPS workers.dev URLs
 - `KNOWN_GOOD_VERSIONS_JSON` mapping each Worker name to a previously verified version UUID
-- `CLOUDFLARE_API_TOKEN` with Workers Scripts Write (or a narrowly scoped equivalent) and `CLOUDFLARE_ACCOUNT_ID` on the deployment Worker
+- `CLOUDFLARE_API_TOKEN` with Workers Scripts Write (or a narrowly scoped equivalent) as a secret on the deployment Worker
+- `CLOUDFLARE_ACCOUNT_ID` as a 32-character account ID variable on the deployment Worker
+- `DB` D1 binding on the repair Worker, using the existing engine D1 database and migration 0016
 
 The deployment service calls the Cloudflare Worker Deployments API with a single 100% known-good version. It never sets the API's `force` option. If Cloudflare rejects a rollback because version secrets or bindings are incompatible, recovery stops safely. The validator then checks the target's root and health endpoint. Cloudflare's rollback creates a new deployment and does not delete or modify attached D1/KV resources; however, the selected old version must still be compatible with those resources.
 
@@ -25,4 +27,4 @@ This is not yet armed or deployed. Configure secrets/bindings only after isolate
 
 ## Recovery Worker bindings
 
-All five recovery Workers bind `RECOVERY_STATE` to the existing `BOT_STATE` KV namespace. The namespace is shared, but all recovery keys use the `zerynx-core-i7:recovery:` prefix. Do not bind the public subscription cache or a rate-limit namespace here. Configure `RECOVERY_TOKEN` on all five Workers; configure `TARGET_WORKERS_JSON` on watchdog, diagnostician and validator; configure `KNOWN_GOOD_VERSIONS_JSON` and `AUTO_REPAIR_ENABLED` on repair; configure `GITHUB_TOKEN` and `GITHUB_REPOSITORY` on deployment. The rollback workflow additionally requires `RECOVERY_VALIDATOR_URL` and `RECOVERY_TOKEN` GitHub Actions secrets.
+All five recovery Workers bind `RECOVERY_STATE` to the existing `BOT_STATE` KV namespace. The namespace is shared, but all recovery keys use the `zerynx-core-i7:recovery:` prefix. Do not bind the public subscription cache or a rate-limit namespace here. Configure `RECOVERY_TOKEN` on all five Workers; configure `TARGET_WORKERS_JSON` on watchdog, diagnostician and validator; configure `KNOWN_GOOD_VERSIONS_JSON` and `AUTO_REPAIR_ENABLED=false` on repair; configure `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` on deployment. Keep auto-repair disabled until each target has a tested known-good version UUID.

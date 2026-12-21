@@ -77,3 +77,14 @@ test("target allowlist accepts only known Worker names and HTTPS workers.dev ori
     {name:"zerynx-core-03",url:"https://example.com"}
   ])), [{name:"zerynx-core-01",url:"https://zerynx-core-01.example.workers.dev"}]);
 });
+
+test("deployment worker fails closed when Cloudflare credentials are absent", async () => {
+  const response = await invoke("deployment", "/internal/dispatch", {
+    worker: "zerynx-core-01",
+    version_id: "12345678-1234-4234-9234-123456789012",
+    incident_id: "incident-123456"
+  });
+  assert.equal(response.status, 503);
+  const body = await response.json();
+  assert.equal(body.error, "CLOUDFLARE_DEPLOYMENT_CREDENTIALS_NOT_CONFIGURED");
+});

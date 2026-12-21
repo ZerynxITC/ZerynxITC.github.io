@@ -62,7 +62,7 @@ jobs:
           set -euo pipefail
           for config in recovery/wrangler.{watchdog,diagnostician,repair,deployment,validator}.toml; do
             ci_config="${config%.toml}.ci.toml"
-            sed -e "s/__BOT_STATE_KV_ID__/00000000000000000000000000000000/g" -e "s/__D1_DATABASE_ID__/00000000000000000000000000000000/g" "$config" > "$ci_config"
+            sed -e "s/__BOT_STATE_KV_ID__/00000000000000000000000000000000/g" -e "s/__D1_DATABASE_ID__/00000000000000000000000000000000/g" -e "s/__CF_ACCOUNT_ID__/00000000000000000000000000000000/g" "$config" > "$ci_config"
             npx wrangler deploy --dry-run --outdir "/tmp/$(basename "$config" .toml)" --config "$ci_config"
             rm -f "$ci_config"
           done
