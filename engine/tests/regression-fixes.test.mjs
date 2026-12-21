@@ -33,13 +33,13 @@ test("active-session accounting is connected to protocol handshakes and heartbea
   assert.match(app, /COUNT\(\*\) AS active_connections FROM active_sessions/);
 });
 
-test("DELETE ALL front-end and API routes stay connected", async () => {
+test("unauthenticated IP-wide deletion is disabled while VIP validation is rate-limited", async () => {
   const page = await read("../config.html");
   const app = await read("src/app.ts");
   assert.match(page, /\/api\/v1\/vip\/validate/);
-  assert.match(page, /\/api\/v1\/vip\/delete-all/);
-  assert.match(app, /path === "\/api\/v1\/vip\/delete-all"/);
-  assert.match(app, /code\.toUpperCase\(\)!=="DELETE ALL"/);
+  assert.doesNotMatch(page, /deleteAllBtn|\/api\/v1\/vip\/delete-all/);
+  assert.doesNotMatch(app, /deleteAllForIp|\/api\/v1\/vip\/delete-all/);
+  assert.match(app, /vip-validate", 5, 600/);
 });
 
 test("bootstrap workflow targets the selected account and never deletes production workers before deploy", async () => {
