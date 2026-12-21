@@ -201,3 +201,34 @@ test("recovery requires the full binding set before a known-good rollback",async
  assert.deepEqual(missing,["TESTER_01","TESTER_02","TESTER_03"]);
  assert.deepEqual(getRequiredBindingNames("zerynx-recovery-repair"),["DB","RECOVERY_STATE","DEPLOYMENT"]);
 });
+
+
+test("watchdog health probing accepts dedicated Workers whose root route is 404", async () => {
+  const { probeTarget } = await import("../recovery/worker.ts");
+  const originalFetch = globalThis.fetch;
+  const replies = [
+    new Response("Not Found", { status: 404 }),
+    new Response("Not Found", { status: 404 }),
+    Response.json({ ok: true, role: "radar" })
+  ];
+  globalThis.fetch = async () => replies.shift();
+  try {
+    const result = await probeTarget({ name: "zerynx-radar-pool-01", url: "https://zerynx-radar-pool-01.example.workers.dev" });
+    assert.equal(result.failure, "healthy");
+    assert.equal(result.status, 200);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("watchdog still detects a Cloudflare 1101 response at the root route", async () => {
+  const { probeTarget } = await import("../recovery/worker.ts");
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async () => new Response("Error 1101: Worker threw exception", { status: 500 });
+  try {
+    const result = await probeTarget({ name: "zerynx-radar-pool-01", url: "https://zerynx-radar-pool-01.example.workers.dev" });
+    assert.equal(result.failure, "runtime_1101");
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
