@@ -139,7 +139,7 @@ export function scoreCandidate(evidence: CandidateEvidence): number {
 export function scorePerformanceCandidate(evidence: CandidateEvidence): number {
   const { latencyMs, successRate, sampleCount, quarantined = false } = evidence;
   if (quarantined || !Number.isFinite(latencyMs) || latencyMs < 0 || !Number.isFinite(successRate) ||
-      successRate < 0 || successRate > 1 || !Number.isFinite(sampleCount) || sampleCount < 1) return 0;
+      successRate <= 0 || successRate > 1 || !Number.isFinite(sampleCount) || sampleCount < 1) return 0;
   const latency = 100 * Math.exp(-latencyMs / 850);
   const reliability = successRate * 100;
   const confidence = Math.min(100, Math.log2(sampleCount + 1) * 20);
