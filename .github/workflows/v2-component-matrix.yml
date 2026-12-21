@@ -79,14 +79,18 @@ jobs:
             echo "FAIL | rate-limit D1 create | $(printf '%s' "$CREATE" | jq -c '.errors // .')" | tee -a "$REPORT"
             FAILED=$((FAILED+1))
           else
-            SQL='CREATE TABLE IF NOT EXISTS rate_limits (bucket_key TEXT PRIMARY KEY, request_count INTEGER NOT NULL CHECK (request_count >= 0), expires_at INTEGER NOT NULL); CREATE INDEX IF NOT EXISTS idx_rate_limits_expires_at ON rate_limits (expires_at);'
-            APPLY=$(curl -sS --max-time 30 -X POST "https://api.cloudflare.com/client/v4/accounts/$CF_ACCOUNT_ID/d1/database/$DB_ID/query" \
+            SQL1='CREATE TABLE IF NOT EXISTS rate_limits (bucket_key TEXT PRIMARY KEY, request_count INTEGER NOT NULL CHECK (request_count >= 0), expires_at INTEGER NOT NULL)'
+            SQL2='CREATE INDEX IF NOT EXISTS idx_rate_limits_expires_at ON rate_limits (expires_at)'
+            APPLY1=$(curl -sS --max-time 30 -X POST "https://api.cloudflare.com/client/v4/accounts/$CF_ACCOUNT_ID/d1/database/$DB_ID/query" \
               -H "Authorization: Bearer $CF_API_TOKEN" -H "content-type: application/json" \
-              --data "$(jq -nc --arg sql "$SQL" '{sql:$sql}')")
-            if ! printf '%s' "$APPLY" | jq -e '.success == true' >/dev/null; then
+              --data "$(jq -nc --arg sql "$SQL1" '{sql:$sql}')")
+            APPLY2=$(curl -sS --max-time 30 -X POST "https://api.cloudflare.com/client/v4/accounts/$CF_ACCOUNT_ID/d1/database/$DB_ID/query" \
+              -H "Authorization: Bearer $CF_API_TOKEN" -H "content-type: application/json" \
+              --data "$(jq -nc --arg sql "$SQL2" '{sql:$sql}')")
+            if ! printf '%s' "$APPLY1" | jq -e '.success == true' >/dev/null || ! printf '%s' "$APPLY2" | jq -e '.success == true' >/dev/null; then
+              APPLY=$(jq -nc --argjson a "$APPLY1" --argjson b "$APPLY2" '{first:$a,second:$b}')
               echo "FAIL | rate-limit D1 migration | $(printf '%s' "$APPLY" | jq -c '.errors // .')" | tee -a "$REPORT"
               FAILED=$((FAILED+1))
-              DB_ID=""
             else
               cp rebuild-v1/worker-13-rate-limit-v1/wrangler.toml "$RATE_CONFIG"
               cat >> "$RATE_CONFIG" <<EOF
