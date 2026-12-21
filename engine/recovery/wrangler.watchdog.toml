@@ -6,7 +6,10 @@ workers_dev = true
 [vars]
 RECOVERY_ROLE = "watchdog"
 WORKER_NAME = "zerynx-recovery-watchdog"
-AUTO_REPAIR_ENABLED = "false"\n\n[triggers]\ncrons = ["* * * * *"]
+AUTO_REPAIR_ENABLED = "false"
+
+[triggers]
+crons = ["* * * * *"]
 
 [[services]]
 binding = "DIAGNOSTIC"

@@ -5,7 +5,7 @@ interface RecoveryKV {
   put(key: string, value: string, options?: { expirationTtl?: number }): Promise<void>;
 }
 interface Fetcher { fetch(request: Request): Promise<Response>; }
-interface RecoveryDb { prepare(sql: string): { bind(...values: unknown[]): { first<T = Record<string, unknown>>(): Promise<T | null> } }; }
+interface RecoveryDb { prepare(sql: string): { bind(...values: unknown[]): { first<T = Record<string, unknown>>(): Promise<T | null>; run(): Promise<unknown> } }; }
 interface Env {
   DB?: RecoveryDb;
   CLOUDFLARE_API_TOKEN?: string;
@@ -223,7 +223,7 @@ async function repair(request: Request, env: Env): Promise<Response> {
   const now = Date.now();
   const incidentId = String(incident.id || crypto.randomUUID());
   try {
-    await env.DB.prepare("DELETE FROM recovery_attempts WHERE created_at <= ?").bind(now - 2 * 60 * 60 * 1000).first();
+    await env.DB.prepare("DELETE FROM recovery_attempts WHERE created_at <= ?").bind(now - 2 * 60 * 60 * 1000).run();
     const attempt = await env.DB.prepare(
       "INSERT INTO recovery_attempts (id, worker_name, incident_id, created_at) " +
       "SELECT ?, ?, ?, ? WHERE " +
