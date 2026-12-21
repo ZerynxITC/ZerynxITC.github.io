@@ -12,3 +12,5 @@ Round 7: fix default CORS allowlist typo; rerun all 13 deployments and expanded 
 Round 8: deploy app and storage against disposable D1; apply every repository migration and test database-backed health, radar, and capacity routes.
 
 Round 8a: execute newly added full D1 integration workflow after registration; verify all migrations and D1-bound app/storage routes.
+
+Round 8b: isolated D1 integration concurrency; full migration and bound-worker route verification.
