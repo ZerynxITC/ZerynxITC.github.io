@@ -67,3 +67,13 @@ test("validator rejects targets that are not explicitly allowlisted", async () =
   }, { TARGET_WORKERS_JSON: "[]" });
   assert.equal(response.status, 400);
 });
+
+test("target allowlist accepts only known Worker names and HTTPS workers.dev origins", async () => {
+  const { parseTargets } = await import("../recovery/worker.ts");
+  assert.deepEqual(parseTargets(JSON.stringify([
+    {name:"zerynx-core-01",url:"https://zerynx-core-01.example.workers.dev"},
+    {name:"zerynx-core-99",url:"https://zerynx-core-99.example.workers.dev"},
+    {name:"zerynx-core-02",url:"http://zerynx-core-02.example.workers.dev"},
+    {name:"zerynx-core-03",url:"https://example.com"}
+  ])), [{name:"zerynx-core-01",url:"https://zerynx-core-01.example.workers.dev"}]);
+});

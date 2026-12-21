@@ -81,36 +81,54 @@ function parseTargets(raw: string | undefined): Target[] {
   });
 }
 
-async function probeTarget(target: Target): Promise<{ failure: string; status: number; excerpt: string }> {
+export async function probeTarget(target: Target): Promise<{ failure: string; status: number; excerpt: string }> {
   let lastStatus = 0, lastBody = "";
-  for (const path of ["/", "/api/v1/health"]) {
+  try {
+    const root = await fetch(target.url + "/", {
+      method: "GET",
+      headers: { accept: "application/json", "cache-control": "no-store" },
+      redirect: "error",
+      signal: AbortSignal.timeout(3000)
+    });
+    lastStatus = root.status;
+    lastBody = (await root.text()).slice(0, 1200);
+    let failure = classifyWorkerFailure(root.status, lastBody);
+    if (failure !== "healthy") return { failure, status: lastStatus, excerpt: lastBody.slice(0, 500) };
+  } catch (error) {
+    return { failure: "unavailable", status: 0, excerpt: error instanceof Error ? error.message.slice(0, 300) : "FETCH_FAILED" };
+  }
+
+  let healthPassed = false;
+  for (const path of ["/api/v1/health", "/health"]) {
     try {
       const response = await fetch(target.url + path, {
         method: "GET",
         headers: { accept: "application/json", "cache-control": "no-store" },
         redirect: "error",
-        signal: AbortSignal.timeout(6500)
+        signal: AbortSignal.timeout(3000)
       });
-      const body = (await response.text()).slice(0, 1200);
       lastStatus = response.status;
-      lastBody = body;
-      const failure = classifyWorkerFailure(response.status, body);
-      if (failure !== "healthy") return { failure, status: response.status, excerpt: body.slice(0, 500) };
-      if (path === "/api/v1/health") {
-        try {
-          const parsed = JSON.parse(body) as Record<string, unknown>;
-          if (parsed.ok === false || parsed.status === "temporarily_unavailable") {
-            return { failure: "http_5xx", status: response.status, excerpt: body.slice(0, 500) };
-          }
-        } catch { return { failure: "unavailable", status: response.status, excerpt: "INVALID_HEALTH_JSON" }; }
+      lastBody = (await response.text()).slice(0, 1200);
+      if (response.status === 404) continue;
+      failure = classifyWorkerFailure(response.status, lastBody);
+      if (failure !== "healthy") return { failure, status: lastStatus, excerpt: lastBody.slice(0, 500) };
+      try {
+        const parsed = JSON.parse(lastBody) as Record<string, unknown>;
+        if (parsed.ok === false || parsed.status === "temporarily_unavailable") {
+          return { failure: "http_5xx", status: lastStatus, excerpt: lastBody.slice(0, 500) };
+        }
+      } catch {
+        return { failure: "unavailable", status: lastStatus, excerpt: "INVALID_HEALTH_JSON" };
       }
+      healthPassed = true;
+      break;
     } catch (error) {
-      lastStatus = 0;
-      lastBody = error instanceof Error ? error.message.slice(0, 300) : "FETCH_FAILED";
-      return { failure: "unavailable", status: 0, excerpt: lastBody };
+      return { failure: "unavailable", status: 0, excerpt: error instanceof Error ? error.message.slice(0, 300) : "FETCH_FAILED" };
     }
   }
-  return { failure: classifyWorkerFailure(lastStatus, lastBody), status: lastStatus, excerpt: lastBody.slice(0, 500) };
+  return healthPassed
+    ? { failure: "healthy", status: lastStatus, excerpt: lastBody.slice(0, 500) }
+    : { failure: "unavailable", status: lastStatus, excerpt: "HEALTH_ENDPOINT_NOT_FOUND" };
 }
 
 async function callService(service: Fetcher | undefined, path: string, token: string, payload: unknown): Promise<Response> {
@@ -122,20 +140,19 @@ async function callService(service: Fetcher | undefined, path: string, token: st
   }));
 }
 
-async function watchdog(request: Request, env: Env): Promise<Response> {
-  if (!authorized(request, env)) return json({ ok: false, error: "UNAUTHORIZED" }, 401);
+async function runWatchdog(env: Env, offset = 0): Promise<Response> {
   const targets = parseTargets(env.TARGET_WORKERS_JSON);
   if (!targets.length) return json({ ok: false, error: "NO_VALID_TARGETS_CONFIGURED" }, 503);
-  const incidents: Incident[] = [];
-  const token = String(env.RECOVERY_TOKEN);
-  for (const target of targets) {
+  const start = Math.max(0, Math.floor(offset)) % targets.length;
+  const batch = targets.slice(start, start + 5);
+  const token = String(env.RECOVERY_TOKEN || "");
+  const checked = await Promise.all(batch.map(async (target) => {
     const result = await probeTarget(target);
-    if (result.failure === "healthy") continue;
+    if (result.failure === "healthy") return null;
     const incident: Incident = {
       id: crypto.randomUUID(), worker: target.name, url: target.url,
       failure: result.failure, status: result.status, observed_at: Date.now(), excerpt: result.excerpt
     };
-    incidents.push(incident);
     if (env.RECOVERY_STATE) {
       await env.RECOVERY_STATE.put("zerynx-core-i7:recovery:incident:" + incident.id, JSON.stringify(incident), { expirationTtl: 7 * 86400 });
     }
@@ -143,11 +160,22 @@ async function watchdog(request: Request, env: Env): Promise<Response> {
     if (diagnosis.ok) {
       const evidence = await diagnosis.json().catch(() => null);
       if (evidence && (evidence as Record<string, unknown>).failure === "runtime_1101") {
-        await callService(env.REPAIR, "/internal/repair", token, { incident, evidence });
+        const repairResponse = await callService(env.REPAIR, "/internal/repair", token, { incident, evidence });
+        return { ...incident, repair_status: repairResponse.status };
       }
     }
-  }
-  return json({ ok: true, checked: targets.length, incidents });
+    return incident;
+  }));
+  return json({ ok: true, total_targets: targets.length, checked: batch.length, next_offset: (start + batch.length) % targets.length, incidents: checked.filter(Boolean) });
+}
+
+async function watchdog(request: Request, env: Env): Promise<Response> {
+  if (!authorized(request, env)) return json({ ok: false, error: "UNAUTHORIZED" }, 401);
+  const body = await readBody(request);
+  if (!body) return json({ ok: false, error: "INVALID_OR_OVERSIZED_JSON" }, 400);
+  const offset = Number(body.offset || 0);
+  if (!Number.isSafeInteger(offset) || offset < 0) return json({ ok: false, error: "INVALID_SCAN_OFFSET" }, 400);
+  return runWatchdog(env, offset);
 }
 
 async function diagnostician(request: Request, env: Env): Promise<Response> {
@@ -194,7 +222,7 @@ async function repair(request: Request, env: Env): Promise<Response> {
   try { budget = JSON.parse((await env.RECOVERY_STATE.get(key)) || '{"attempts":[]}') as RecoveryBudgetState; }
   catch { return json({ ok: false, error: "RECOVERY_BUDGET_STATE_INVALID" }, 503); }
   const now = Date.now();
-  if (!canStartRecovery(budget, now)) return json({ ok: false, error: "RECOVERY_BUDGET_OR_COOLDOWN" }, 429);
+  if (!Array.isArray(budget.attempts) || budget.attempts.some((value) => !Number.isFinite(value)) || (budget.lastAttemptAt !== undefined && !Number.isFinite(budget.lastAttemptAt))) return json({ ok: false, error: "RECOVERY_BUDGET_STATE_INVALID" }, 503);\n  if (!canStartRecovery(budget, now)) return json({ ok: false, error: "RECOVERY_BUDGET_OR_COOLDOWN" }, 429);
   const attempts = [...budget.attempts.filter(ts => ts > now - 2 * 60 * 60 * 1000), now];
   await env.RECOVERY_STATE.put(key, JSON.stringify({ attempts, lastAttemptAt: now }), { expirationTtl: 2 * 60 * 60 });
   const dispatch = await callService(env.DEPLOYMENT, "/internal/dispatch", String(env.RECOVERY_TOKEN), {
@@ -253,7 +281,7 @@ async function validator(request: Request, env: Env): Promise<Response> {
 }
 
 export default {
-  async fetch(request: Request, env: Env): Promise<Response> {
+  async scheduled(controller: ScheduledController, env: Env, ctx: ExecutionContext): Promise<void> {\n    if (String(env.RECOVERY_ROLE || "") !== "watchdog") return;\n    const targets = parseTargets(env.TARGET_WORKERS_JSON);\n    if (!targets.length) return;\n    const batches = Math.ceil(targets.length / 5);\n    const offset = (Math.floor(controller.scheduledTime / 60_000) % batches) * 5;\n    ctx.waitUntil(runWatchdog(env, offset).catch((error) => {\n      console.error("ZERYNX_RECOVERY_WATCHDOG_FAILURE", error instanceof Error ? error.message : "unknown");\n    }));\n  },\n  async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
     const role = String(env.RECOVERY_ROLE || "");
     if (request.method === "GET" && url.pathname === "/health") {
