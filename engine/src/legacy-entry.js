@@ -1,3 +1,4 @@
+// Runtime-only diagnostic entrypoint; does not change production Worker code.
 addEventListener("fetch", (event) => {
   console.log("ZERYNX_LEGACY_FETCH_ENTERED");
   event.respondWith(new Response("ZERYNX_LEGACY_RUNTIME_OK", {
