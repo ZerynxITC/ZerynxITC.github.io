@@ -43,7 +43,7 @@ function json(data: unknown, status = 200, extra: Record<string, string> = {}): 
 }
 
 function getAllowedOrigins(env: Env): string[] {
-  return (env.ALLOWED_ORIGINS || "https://zerynxit.github.io")
+  return (env.ALLOWED_ORIGINS || "https://zerynxitc.github.io")
     .split(",").map((value) => value.trim()).filter(Boolean);
 }
 
