@@ -1,7 +1,7 @@
 # ZERYNX CORE i7 multi ultra — guarded recovery
 
 The recovery layer is five independent Workers:
-1. Watchdog: scans only explicitly configured `.workers.dev` targets.
+1. Watchdog: a one-minute Cron trigger scans five explicitly configured `.workers.dev` targets per run, cycling through the configured list. A 25-Worker cluster is therefore revisited about every five minutes.
 2. Diagnostician: confirms runtime/health failure and records bounded evidence.
 3. Repair: fail-closed policy gate, pinned known-good version and attempt budget.
 4. Deployment: dispatches the branch-only GitHub rollback workflow.

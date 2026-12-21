@@ -21,7 +21,7 @@ interface Env {
   DEPLOYMENT?: Fetcher;
 }
 
-type Target = { name: string; url: string };
+export type Target = { name: string; url: string };
 type Incident = { id: string; worker: string; url: string; failure: string; status: number; observed_at: number; excerpt: string };
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), {
@@ -64,7 +64,7 @@ async function readBody(request: Request): Promise<Record<string, unknown> | nul
   } catch { return null; }
 }
 
-function parseTargets(raw: string | undefined): Target[] {
+export function parseTargets(raw: string | undefined): Target[] {
   let value: unknown;
   try { value = JSON.parse(raw || "[]"); } catch { return []; }
   if (!Array.isArray(value)) return [];
