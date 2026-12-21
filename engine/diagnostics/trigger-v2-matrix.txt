@@ -10,3 +10,5 @@ Round 5: expanded route, CORS, authentication, missing-binding, malformed-body a
 Round 6: fix missing shell terminator; ensure all 13 deployments, expanded route checks, rate-limit probe and cleanup execute.
 Round 7: fix default CORS allowlist typo; rerun all 13 deployments and expanded route matrix.
 Round 8: deploy app and storage against disposable D1; apply every repository migration and test database-backed health, radar, and capacity routes.
+
+Round 8a: execute newly added full D1 integration workflow after registration; verify all migrations and D1-bound app/storage routes.
