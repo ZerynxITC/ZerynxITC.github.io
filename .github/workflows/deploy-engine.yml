@@ -3,20 +3,6 @@ name: ZERYNX Config Engine — Provision & Deploy
 on:
   # Production deployment updates existing resources; resource creation requires explicit manual bootstrap.
   # Re-run after Cloudflare API token refresh (2026-12-20).
-  push:
-    branches: [main]
-    # Deploy only when executable engine code, migrations, runtime assets, or
-    # its build/dependency configuration changes. Site-only edits must not
-    # start a production Worker deployment.
-    paths:
-      - "engine/src/**"
-      - "engine/migrations/**"
-      - "engine/scripts/**"
-      - "engine/embedded/**"
-      - "engine/wrangler*.toml"
-      - "engine/package.json"
-      - "engine/package-lock.json"
-      - "engine/tsconfig.json"
   workflow_dispatch:
     inputs:
       bootstrap_resources:
