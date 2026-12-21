@@ -11,6 +11,10 @@ This branch defines 20 main Worker roles and five independent recovery Workers.
 - 1 optimizer ranks candidate evidence.
 - 1 coordinator routes requests across seven cores and schedules radar waves.
 
+## Per-core logical components
+
+Each of the seven cores exposes ten logical radars, four engine modules (IP/DNS selection, gateway routing, config generation, request delivery), four logical gateway slots (one primary and three warm support routes), and two local optimization passes (performance and quality). The shared optimizer Worker also exposes both scoring modes for central jobs. These are logical modules and routes, not extra physical Workers.
+
 ## Physical storage plan
 
 Each core has six logical radar stores (three for IP and three for DNS) mapped into the shared radar D1 table. The seven cores each receive bindings to three shared D1 databases:
