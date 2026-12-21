@@ -19,6 +19,8 @@ function bindingValue(binding, field) {
   return pattern.exec(source)?.[1] || "";
 }
 const d1Id = bindingValue("DB", "database_id");
+const radarD1Id = bindingValue("RADAR_DB", "database_id");
+const telemetryD1Id = bindingValue("TELEMETRY_DB", "database_id");
 const rateId = bindingValue("RATE_LIMIT", "id");
 const stateId = bindingValue("BOT_STATE", "id");
 const baseLine = source.split(String.fromCharCode(10)).find(line => line.trim().startsWith("WORKER_BASE_URL")) || "";
@@ -33,7 +35,9 @@ const resolveId = (value, label) => {
   if (ci) return "00000000000000000000000000000000";
   throw new Error("Missing provisioned " + label + "; run the Cloudflare resource preflight first.");
 };
-const realD1 = resolveId(d1Id, "D1 ID");
+const realD1 = resolveId(d1Id, "main D1 ID");
+const realRadarD1 = resolveId(radarD1Id, "radar D1 ID");
+const realTelemetryD1 = resolveId(telemetryD1Id, "telemetry D1 ID");
 const realRate = resolveId(rateId, "RATE_LIMIT KV ID");
 const realState = resolveId(stateId, "BOT_STATE KV ID");
 if (!/^[a-z0-9-]{3,63}$/.test(subdomain)) throw new Error("Invalid workers.dev subdomain");
@@ -73,13 +77,13 @@ for (const worker of MAIN_WORKERS) {
       `CORE_ID = ${toml(coreId)}`,
       'CONFIG_TESTING_REQUIRED = "true"'
     ].join("\n");
-    const extras = d1 + kv("RATE_LIMIT", realRate) + kv("BOT_STATE", realState) +
+    const extras = d1 + radarD1 + telemetryD1 + kv("RATE_LIMIT", realRate) + kv("BOT_STATE", realState) +
       [1,2,3].map(i => service("TESTER_0" + i, "zerynx-config-tester-0" + i)).join("");
     config = common(worker.name, "../../src/app.ts", vars, extras, true);
   } else if (worker.role === "radar") {
     const pool = Number(worker.name.slice(-2));
     const vars = [`RADAR_POOL_ID = ${toml(pool)}`, `RADAR_HOST_ALLOWLIST = ${toml(JSON.stringify(gatewayHosts))}`].join("\n");
-    config = common(worker.name, "../radar-worker.ts", vars, kv("RADAR_STATE", realState), true);
+    config = common(worker.name, "../radar-worker.ts", vars, radarD1, true);
   } else if (worker.role === "tester") {
     const vars = [`ENGINE_BASE_URL = ${toml("https://" + coordinatorHost)}`, `EDGE_HOST_ALLOWLIST = ${toml(JSON.stringify(gatewayHosts))}`].join("\n");
     config = common(worker.name, "../../src/config-probe.ts", vars, "", true);
@@ -114,6 +118,7 @@ for (const worker of RECOVERY_WORKERS) {
     .replace('main = "worker.ts"', 'main = "../worker.ts"')
     .replaceAll("__BOT_STATE_KV_ID__", realState)
     .replaceAll("__D1_DATABASE_ID__", realD1)
+    .replaceAll("__TELEMETRY_D1_DATABASE_ID__", realTelemetryD1)
     .replaceAll("__CF_ACCOUNT_ID__", accountId);
   if (["watchdog","diagnostician","validator"].includes(role)) {
     config = config.replace('WORKER_NAME = "' + worker.name + '"', 'WORKER_NAME = "' + worker.name + '"\nTARGET_WORKERS_JSON = ' + targetsToml);
