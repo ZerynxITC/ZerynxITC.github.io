@@ -25,3 +25,8 @@ KV is used for incident/budget hints; GitHub Actions concurrency serializes actu
 If KV or the pinned known-good version is missing, repair stops safely.
 
 This is not yet armed or deployed. Configure secrets/bindings only after isolated staging tests.
+
+
+## Recovery Worker bindings
+
+All five recovery Workers bind `RECOVERY_STATE` to the existing `BOT_STATE` KV namespace. The namespace is shared, but all recovery keys use the `zerynx-core-i7:recovery:` prefix. Do not bind the public subscription cache or a rate-limit namespace here. Configure `RECOVERY_TOKEN` on all five Workers; configure `TARGET_WORKERS_JSON` on watchdog, diagnostician and validator; configure `KNOWN_GOOD_VERSIONS_JSON` and `AUTO_REPAIR_ENABLED` on repair; configure `GITHUB_TOKEN` and `GITHUB_REPOSITORY` on deployment. The rollback workflow additionally requires `RECOVERY_VALIDATOR_URL` and `RECOVERY_TOKEN` GitHub Actions secrets.
