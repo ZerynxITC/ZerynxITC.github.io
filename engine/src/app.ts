@@ -1,4 +1,6 @@
 import { probeD1 } from "./d1-health.ts";
+import { readBoundedJson } from "./request-body.ts";
+import { enforceRateLimit } from "./rate-limit.ts";
 // @ts-ignore -- vendored JavaScript Worker source is bundled with Wrangler.
 interface Env {
   DB?: D1Database;
@@ -93,16 +95,7 @@ async function sha256(value: string): Promise<string> {
 async function readJson(request: Request, env: Env): Promise<Record<string, unknown> | null> {
   const configuredLimit = Number(env.MAX_REQUEST_BODY_BYTES || MAX_BODY_BYTES);
   const maxBytes = Math.max(1024, Math.min(65_536, Number.isFinite(configuredLimit) ? configuredLimit : MAX_BODY_BYTES));
-  const length = Number(request.headers.get("Content-Length") || 0);
-  if (length > maxBytes) return null;
-  const text = await request.text();
-  if (new TextEncoder().encode(text).byteLength > maxBytes) return null;
-  try {
-    const value: unknown = JSON.parse(text);
-    return value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : null;
-  } catch {
-    return null;
-  }
+  return readBoundedJson(request, maxBytes);
 }
 
 function dbUnavailable(env: Env): Response | null {
@@ -855,20 +848,6 @@ async function ingestUsage(request: Request, env: Env): Promise<Response> {
   }
 }
 
-async function enforceRateLimit(request: Request, env: Env, bucket: string, limit: number, windowSeconds: number): Promise<Response | null> {
-  if (!env.RATE_LIMIT) return json({ ok: false, error: "RATE_LIMIT_NOT_CONFIGURED" }, 503);
-  const ip = request.headers.get("CF-Connecting-IP") || "unknown";
-  const window = Math.floor(Date.now() / (windowSeconds * 1000));
-  const key = `rl:${bucket}:${ip}:${window}`;
-  const current = Number(await env.RATE_LIMIT.get(key) || "0");
-  if (current >= limit) {
-    return json({ ok: false, error: "RATE_LIMITED", retry_after: windowSeconds - Math.floor((Date.now() / 1000) % windowSeconds) }, 429, { "retry-after": String(windowSeconds - Math.floor((Date.now() / 1000) % windowSeconds)) });
-  }
-  await env.RATE_LIMIT.put(key, String(current + 1), { expirationTtl: windowSeconds + 5 });
-  return null;
-}
-
-
 async function validateVip(request: Request, env: Env): Promise<Response> {
   const body=await readJson(request,env);if(!body)return json({ok:false,error:"INVALID_JSON_OR_BODY_TOO_LARGE"},400);
   const code=typeof body.code==="string"?body.code.trim():"";
@@ -902,10 +881,6 @@ async function deleteAllForIp(request: Request, env: Env): Promise<Response> {
       env.DB!.prepare("INSERT INTO audit_events (id,event_type,subject_id,detail_json) VALUES (?,'subscription.delete_all_ip',NULL,?)").bind(crypto.randomUUID(),JSON.stringify({count:ids.length,active_count:activeCount,owner_ip_hash_prefix:ownerIpHash.slice(0,12)}))
     ];
     await env.DB!.batch(statements);
-    if(env.RATE_LIMIT) {
-      const window=Math.floor(Date.now()/(604800*1000));
-      await env.RATE_LIMIT.delete("rl:public-config-create:"+ip+":"+window);
-    }
     return json({ok:true,deleted_count:ids.length,revoked_count:activeCount,credentials_removed:true,capacity_refreshed:true});
   } catch { return json({ok:false,error:"DELETE_ALL_FAILED"},503); }
 }
