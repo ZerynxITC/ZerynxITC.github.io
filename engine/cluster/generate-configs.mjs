@@ -25,7 +25,7 @@ const baseLine = source.split(String.fromCharCode(10)).find(line => line.trim().
 const baseValue = baseLine ? baseLine.slice(baseLine.indexOf("=") + 1).trim().replace(/^"|"$/g, "") : "";
 let baseSubdomain = "";
 try { baseSubdomain = new URL(baseValue).hostname.split(".")[1] || ""; } catch {}
-const subdomain = process.env.CF_WORKERS_SUBDOMAIN || baseSubdomain || (ci ? "zerynx-ci" : "");
+const validBaseSubdomain = /^[a-z0-9-]{3,63}$/.test(baseSubdomain) ? baseSubdomain : "";\nconst subdomain = process.env.CF_WORKERS_SUBDOMAIN || validBaseSubdomain || (ci ? "zerynx-ci" : "");
 const accountId = process.env.CF_ACCOUNT_ID || (ci ? "00000000000000000000000000000000" : "");
 const resolveId = (value, label) => {
   if (value && !value.startsWith("__")) return value;
