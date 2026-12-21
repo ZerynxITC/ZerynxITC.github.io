@@ -88,3 +88,103 @@ test("deployment worker fails closed when Cloudflare credentials are absent", as
   const body = await response.json();
   assert.equal(body.error, "CLOUDFLARE_DEPLOYMENT_CREDENTIALS_NOT_CONFIGURED");
 });
+
+test("repair records an atomic D1 budget attempt before dispatching the pinned version", async () => {
+  let deleteRan = false, inserted = false, storedIncident = false, dispatched = false;
+  const DB = {
+    prepare(sql) {
+      return {
+        bind(...values) {
+          if (sql.startsWith("DELETE")) return { run: async () => { deleteRan = true; return {}; } };
+          return { first: async () => { inserted = true; assert.match(sql, /RETURNING id/); assert.equal(values[1], "zerynx-core-01"); return { id: values[0] }; } };
+        }
+      };
+    }
+  };
+  const RECOVERY_STATE = { get: async () => null, put: async (key) => { if (key.includes(":incident:")) storedIncident = true; } };
+  const DEPLOYMENT = { fetch: async (request) => {
+    dispatched = true;
+    const body = await request.json();
+    assert.equal(body.worker, "zerynx-core-01");
+    assert.equal(body.version_id, "12345678-1234-4234-9234-123456789012");
+    return Response.json({ ok: true, dispatched: true }, { status: 200 });
+  }};
+  const response = await invoke("repair", "/internal/repair", {
+    incident: { id: "incident-123456", worker: "zerynx-core-01" },
+    evidence: { failure: "runtime_1101" }
+  }, {
+    AUTO_REPAIR_ENABLED: "true",
+    DB,
+    RECOVERY_STATE,
+    DEPLOYMENT,
+    KNOWN_GOOD_VERSIONS_JSON: JSON.stringify({ "zerynx-core-01": "12345678-1234-4234-9234-123456789012" })
+  });
+  assert.equal(response.status, 200);
+  assert.equal(deleteRan, true);
+  assert.equal(inserted, true);
+  assert.equal(storedIncident, true);
+  assert.equal(dispatched, true);
+});
+
+test("deployment applies only the pinned 100-percent version and validates after the Cloudflare API succeeds", async () => {
+  const originalFetch = globalThis.fetch;
+  let capturedUrl = "";
+  let capturedBody = null;
+  let validated = false;
+  globalThis.fetch = async (input, init) => {
+    capturedUrl = String(input);
+    capturedBody = JSON.parse(String(init?.body || "{}"));
+    return Response.json({ success: true, result: { id: "12345678-1234-4234-9234-123456789012" } });
+  };
+  try {
+    const VALIDATOR = { fetch: async (request) => {
+      validated = true;
+      const body = await request.json();
+      assert.equal(body.worker, "zerynx-core-01");
+      return Response.json({ ok: true, worker: body.worker });
+    }};
+    const account = "a".repeat(32);
+    const response = await invoke("deployment", "/internal/dispatch", {
+      worker: "zerynx-core-01",
+      version_id: "12345678-1234-4234-9234-123456789012",
+      incident_id: "incident-123456"
+    }, {
+      CLOUDFLARE_API_TOKEN: "cloudflare-api-token-with-more-than-32-chars",
+      CLOUDFLARE_ACCOUNT_ID: account,
+      VALIDATOR
+    });
+    assert.equal(response.status, 200);
+    const body = await response.json();
+    assert.equal(body.stage, "rollback_verified");
+    assert.equal(capturedUrl, "https://api.cloudflare.com/client/v4/accounts/" + account + "/workers/scripts/zerynx-core-01/deployments");
+    assert.deepEqual(capturedBody.versions, [{ version_id: "12345678-1234-4234-9234-123456789012", percentage: 100 }]);
+    assert.equal("force" in capturedBody, false);
+    assert.equal(validated, true);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("deployment stops safely when Cloudflare rejects an incompatible known-good version", async () => {
+  const originalFetch = globalThis.fetch;
+  let validated = false;
+  globalThis.fetch = async () => Response.json({ success: false, errors: [{ code: 1000, message: "Version incompatible" }] }, { status: 400 });
+  try {
+    const VALIDATOR = { fetch: async () => { validated = true; return Response.json({ ok: true }); } };
+    const response = await invoke("deployment", "/internal/dispatch", {
+      worker: "zerynx-core-01",
+      version_id: "12345678-1234-4234-9234-123456789012",
+      incident_id: "incident-123456"
+    }, {
+      CLOUDFLARE_API_TOKEN: "cloudflare-api-token-with-more-than-32-chars",
+      CLOUDFLARE_ACCOUNT_ID: "a".repeat(32),
+      VALIDATOR
+    });
+    assert.equal(response.status, 502);
+    const body = await response.json();
+    assert.equal(body.error, "CLOUDFLARE_ROLLBACK_REJECTED");
+    assert.equal(validated, false);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
