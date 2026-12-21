@@ -615,13 +615,14 @@ async function generateEdgeTransportProfiles(clientUuid: string, hosts: string[]
 type GeneratedTransportConfig = Awaited<ReturnType<typeof generateEdgeTransportProfiles>>[number];
 type ConfigTestResult = { kind: "pass" | "timeout" | "reject" | "infra"; error?: string };
 
-async function validateGeneratedConfigs(
+export async function validateGeneratedConfigs(
   configs: GeneratedTransportConfig[],
   clientUuid: string,
   hosts: string[],
   route: string,
   env: Env,
-  subscriptionId: string
+  subscriptionId: string,
+  alternateFactory?: (clientUuid: string, hosts: string[], route: string, radarDb?: D1Database) => Promise<GeneratedTransportConfig[]>
 ): Promise<{ configs: GeneratedTransportConfig[]; summary: Record<string, number | boolean> }> {
   if (env.CONFIG_TESTING_REQUIRED !== "true") {
     return { configs, summary: { required: false, tested: 0, verified: 0, replaced: 0, kept_after_two_timeouts: 0 } };
@@ -655,7 +656,9 @@ async function validateGeneratedConfigs(
   const getAlternates = () => {
     if (!alternatePromise) {
       const rotatedHosts = hosts.length > 1 ? [...hosts.slice(1), hosts[0]] : hosts;
-      alternatePromise = generateEdgeTransportProfiles(clientUuid, rotatedHosts, route, env.RADAR_DB);
+      alternatePromise = alternateFactory
+        ? alternateFactory(clientUuid, rotatedHosts, route, env.RADAR_DB)
+        : generateEdgeTransportProfiles(clientUuid, rotatedHosts, route, env.RADAR_DB);
     }
     return alternatePromise;
   };
