@@ -4,7 +4,7 @@ import radar from "../cluster/radar-worker.ts";
 
 const token="radar-test-token-that-is-at-least-32-chars";
 test("radar Worker exposes health without leaking internal token",async()=>{
- const response=await radar.fetch(new Request("https://radar.example/health"),{RADAR_POOL_ID:"1",INTERNAL_TOKEN:token});
+ const response=await radar.fetch(new Request("https://radar.example/health"),{RADAR_POOL_ID:"1",INTERNAL_TOKEN:token,RADAR_DB:{prepare:()=>({first:async()=>({ok:1})}),batch:async()=>[]}});
  assert.equal(response.status,200);
  const body=await response.json();
  assert.equal(body.role,"radar");
