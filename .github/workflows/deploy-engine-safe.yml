@@ -1,0 +1,65 @@
+name: ZERYNX Safe Core Deploy (no D1 migrations)
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "engine/**"
+      - ".github/workflows/deploy-engine-safe.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: zerynx-engine-safe-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      CF_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CF_ACCOUNT_ID: "35a4f5568c0a332bb6cd9fe8319bcdb9"
+      CF_WORKERS_SUBDOMAIN: "dna-dna2028"
+      CF_ALLOW_RESOURCE_CREATE: "false"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install and test
+        working-directory: engine
+        run: |
+          npm install --no-audit --no-fund
+          npm run typecheck
+          npm test
+      - name: Verify existing D1/KV and generate Worker config (read-only)
+        working-directory: engine
+        run: node scripts/provision-cloudflare.mjs
+      - name: Derive stable internal tokens
+        run: |
+          TOKEN_SET=$(CF_API_TOKEN="$CF_API_TOKEN" node --input-type=module -e 'import {createHmac} from "node:crypto";const k=process.env.CF_API_TOKEN;const d=s=>createHmac("sha256",k).update("zerynx-worker-internal-v1:"+s).digest("hex");process.stdout.write(JSON.stringify({admin:d("admin"),usage:d("usage")}))')
+          echo "::add-mask::$TOKEN_SET"
+          echo "WORKER_INTERNAL_TOKENS_JSON=$TOKEN_SET" >> "$GITHUB_ENV"
+          echo "WORKER_ADMIN_API_TOKEN=$(printf '%s' "$TOKEN_SET" | jq -r .admin)" >> "$GITHUB_ENV"
+          echo "WORKER_USAGE_INGEST_TOKEN=$(printf '%s' "$TOKEN_SET" | jq -r .usage)" >> "$GITHUB_ENV"
+      - name: Deploy Core only (no migrations, no resource deletion)
+        working-directory: engine
+        run: |
+          export CLOUDFLARE_API_TOKEN="$CF_API_TOKEN"
+          export CLOUDFLARE_ACCOUNT_ID="$CF_ACCOUNT_ID"
+          npx wrangler deploy --config wrangler.toml
+      - name: Verify Core and all four Edge routes
+        shell: bash
+        run: |
+          set -euo pipefail
+          for host in zerynx-engine-prod-v2 zerynx-edge-canary-01 zerynx-edge-replacement-02 zerynx-edge-replacement-03 zerynx-edge-replacement-04; do
+            status=$(curl -sS --max-time 12 -o /tmp/body -w '%{http_code}' "https://$host.$CF_WORKERS_SUBDOMAIN.workers.dev/api/v1/health")
+            body=$(cat /tmp/body)
+            echo "$host HTTP $status $body"
+            test "$status" = "200"
+            echo "$body" | jq -e '.ok == true and .status == "ready"' >/dev/null
+          done
+          echo "PASS: Core and all four Edge proxy health endpoints are ready."
