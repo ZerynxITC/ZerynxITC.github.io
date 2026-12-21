@@ -18,7 +18,9 @@ test("healthy D1 binding passes SELECT 1 probe", async () => {
   const db = { prepare(sql) { assert.equal(sql, "SELECT 1 AS ok"); return { first: async () => ({ ok: 1 }) }; } };
   const response = await probeD1(db);
   assert.equal(response.status, 200);
-  assert.equal((await response.json()).status, "ready");
+  const body = await response.json();
+  assert.equal(body.status, "ready");
+  assert.equal(Number.isFinite(Date.parse(body.timestamp)), true);
 });
 
 test("broken D1 binding is converted to a controlled 503", async () => {

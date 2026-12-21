@@ -11,7 +11,7 @@ export async function probeD1(db?: D1ProbeDatabase): Promise<Response> {
   try {
     const result = await db.prepare("SELECT 1 AS ok").first<{ ok: number }>();
     if (Number(result?.ok) !== 1) throw new Error("D1_HEALTH_QUERY_INVALID");
-    return json({ ok: true, status: "ready" }, 200);
+    return json({ ok: true, status: "ready", timestamp: new Date().toISOString() }, 200);
   } catch (error) {
     console.error("ZERYNX_HEALTH_CHECK_FAILURE", error instanceof Error ? error.message : "unknown");
     return json({ ok: false, status: "temporarily_unavailable" }, 503);
