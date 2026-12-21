@@ -7,7 +7,9 @@ import optimizer from "../cluster/optimizer-worker.ts";
 const token="cluster-test-token-with-more-than-32-characters";
 test("coordinator exposes health and refuses to route without core bindings",async()=>{
  const health=await coordinator.fetch(new Request("https://cluster.example/health"),{});
- assert.equal(health.status,503);\n const healthBody=await health.json();\n assert.equal(healthBody.ok,false);
+ assert.equal(health.status,503);
+ const healthBody=await health.json();
+ assert.equal(healthBody.ok,false);
  const route=await coordinator.fetch(new Request("https://cluster.example/api/v1/configs/create",{method:"POST"}),{});
  assert.equal(route.status,503);
 });
