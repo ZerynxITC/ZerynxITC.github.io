@@ -41,7 +41,7 @@ test("five radar indexes rotate across all five trusted DNS providers",async()=>
  for(let index=1;index<=5;index++){
   const selected=getRadarProviderNames(1,index);
   assert.equal(selected.length,2);
-  names.add(...selected);
+  for(const name of selected)names.add(name);
  }
  assert.deepEqual([...names].sort(),DNS_RADAR_PROVIDERS.map(p=>p.name).sort());
 });
