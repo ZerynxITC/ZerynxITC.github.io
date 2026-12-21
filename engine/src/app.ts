@@ -1,3 +1,4 @@
+import { probeD1 } from "./d1-health.ts";
 // @ts-ignore -- vendored JavaScript Worker source is bundled with Wrangler.
 interface Env {
   DB?: D1Database;
@@ -109,15 +110,9 @@ function dbUnavailable(env: Env): Response | null {
 }
 
 async function health(env: Env): Promise<Response> {
-  if (!env.DB) return json({ ok: false, status: "temporarily_unavailable" }, 503);
-  try {
-    await env.DB!.prepare("SELECT 1 AS ok").first();
-    return json({ ok: true, status: "ready", timestamp: new Date().toISOString() });
-  } catch (error) {
-    console.error("ZERYNX_HEALTH_CHECK_FAILURE", error instanceof Error ? error.message : "unknown");
-    return json({ ok: false, status: "temporarily_unavailable" }, 503);
-  }
+  return probeD1(env.DB);
 }
+
 const EDGE_NODE_INDEX: Record<string, number> = { DE: 0, GB: 1, US: 2, TR: 3 };
 
 function getConfiguredEdgeHosts(env: Env): string[] {
