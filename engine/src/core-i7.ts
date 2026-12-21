@@ -60,6 +60,19 @@ export interface CoreTopology {
   optimizers: readonly string[];
 }
 
+export interface RadarTask { core_id: number; kind: "ip" | "dns"; radar_index: number; pool: number; }
+export function listRadarTasks(): RadarTask[] {
+  const tasks: RadarTask[] = [];
+  for (let core = 1; core <= CORE_COUNT; core++) {
+    for (const kind of ["ip", "dns"] as const) {
+      for (let index = 1; index <= 5; index++) {
+        tasks.push({ core_id: core, kind, radar_index: index, pool: getRadarTaskPool(core, kind, index) });
+      }
+    }
+  }
+  return tasks;
+}
+
 export function getRadarTaskPool(core: number, kind: "ip" | "dns", index: number): number {
   if (!Number.isInteger(core) || core < 1 || core > CORE_COUNT) throw new RangeError("CORE_ID_OUT_OF_RANGE");
   if (!Number.isInteger(index) || index < 1 || index > 5) throw new RangeError("RADAR_INDEX_OUT_OF_RANGE");

@@ -90,3 +90,13 @@ test("seventy logical radar slots distribute deterministically across four radar
   assert.ok(counts.every(count=>count>=17 && count<=18));
   assert.throws(()=>getRadarTaskPool(8,"ip",1),/CORE_ID_OUT_OF_RANGE/);
 });
+
+test("radar task manifest contains exactly seventy tasks balanced over four pools",async()=>{
+ const {listRadarTasks}=await import("../src/core-i7.ts");
+ const tasks=listRadarTasks();
+ assert.equal(tasks.length,70);
+ const counts=[1,2,3,4].map(pool=>tasks.filter(task=>task.pool===pool).length);
+ assert.ok(counts.every(count=>count>=17&&count<=18));
+ assert.equal(tasks.filter(task=>task.kind==="ip").length,35);
+ assert.equal(tasks.filter(task=>task.kind==="dns").length,35);
+});
