@@ -10,6 +10,8 @@ on:
       - "engine/diagnostics/trigger-1101.txt"
       - ".github/workflows/v2-component-matrix.yml"
       - ".github/workflows/debug-engine-staged.yml"
+      - "engine/src/stage-probe.ts"
+      - "engine/src/index.ts"
       - ".github/workflows/v2-d1-integration.yml"
       - "engine/diagnostics/trigger-v2-matrix.txt"
       - "engine/rebuild-v1/**"
