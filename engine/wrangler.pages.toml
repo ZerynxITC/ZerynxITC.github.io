@@ -4,4 +4,4 @@ compatibility_date = "2026-12-17"
 
 [[services]]
 binding = "ENGINE"
-service = "zerynx-engine-prod"
+service = "zerynx-engine-prod-v2"

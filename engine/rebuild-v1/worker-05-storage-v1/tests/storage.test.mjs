@@ -14,8 +14,11 @@ test("missing D1 binding returns a controlled 503", async () => {
   assert.equal((await response.json()).status, "temporarily_unavailable");
 });
 
-test("healthy D1 binding passes SELECT 1 probe", async () => {
-  const db = { prepare(sql) { assert.equal(sql, "SELECT 1 AS ok"); return { first: async () => ({ ok: 1 }) }; } };
+test("healthy D1 binding passes only when the required runtime schema exists", async () => {
+  const db = { prepare(sql) {
+    assert.match(sql, /sqlite_master/);
+    return { first: async () => ({ present: 9 }) };
+  } };
   const response = await probeD1(db);
   assert.equal(response.status, 200);
   const body = await response.json();

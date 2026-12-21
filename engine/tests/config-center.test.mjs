@@ -28,7 +28,7 @@ test("fast edge ping is independent of D1 health and has explicit CORS", async (
 
 test("config page displays live cards and per-server account progress", async () => {
   const html = await readFile(new URL("../../config.html", import.meta.url), "utf8");
-  for (const text of ["مسیر اختصاصی ۰۱", "مسیر چنددرگاهی ۰۲", "مسیر چنددرگاهی ۰۳", "مسیر چنددرگاهی ۰۴", "🇩🇪", "🇬🇧", "🇺🇸", "🇹🇷", "LIVE", "account-track", "radarStatus", "/api/v1/ping", "deleteAllBtn", "/api/v1/vip/delete-all"]) {
+  for (const text of ["مسیر اختصاصی ۰۱", "مسیر چنددرگاهی ۰۲", "مسیر چنددرگاهی ۰۳", "مسیر چنددرگاهی ۰۴", "🇩🇪", "🇬🇧", "🇺🇸", "🇹🇷", "LIVE", "account-track", "radarStatus", "/api/v1/ping"]) {
     assert.ok(html.includes(text), "missing Config Center UI feature: " + text);
   }
   assert.match(html, /capacity\.toLocaleString/);
@@ -114,12 +114,10 @@ test("logical route cards require their own fresh node health while retaining in
   assert.match(source, /const availability=online&&capacityAvailable\?"available"/);
 });
 
-test("DELETE ALL is validated separately and requires an explicit confirmation before IP-scoped revocation", async () => {
+test("public IP-wide DELETE ALL is disabled until ownership can be authenticated", async () => {
   const html = await readFile(new URL("../../config.html", import.meta.url), "utf8");
   const source = await readFile(new URL("../src/app.ts", import.meta.url), "utf8");
-  assert.match(html, /id="deleteAllBtn"/);
-  assert.match(html, /confirm\("هشدار: تمام اشتراک‌های متعلق به IP فعلی/);
-  assert.match(html, /\/api\/v1\/vip\/delete-all/);
-  assert.match(source, /code\.toUpperCase\(\)==="DELETE ALL"/);
-  assert.match(source, /DELETE FROM client_credentials WHERE subscription_id IN/);
+  assert.doesNotMatch(html, /deleteAllBtn|\/api\/v1\/vip\/delete-all/);
+  assert.doesNotMatch(source, /deleteAllForIp|\/api\/v1\/vip\/delete-all/);
+  assert.match(source, /vip-validate", 5, 600/);
 });

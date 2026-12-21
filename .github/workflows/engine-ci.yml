@@ -2,7 +2,7 @@ name: ZERYNX Engine — CI only
 
 on:
   push:
-    branches: [main, "rebuild/**"]
+    branches: [main, "rebuild/**", "fix/**"]
     paths:
       - "engine/**"
       - "config.html"

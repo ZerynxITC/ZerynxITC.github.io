@@ -3,24 +3,6 @@ name: ZERYNX Config Engine — Provision & Deploy
 on:
   # Production deployment updates existing resources; resource creation requires explicit manual bootstrap.
   # Re-run after Cloudflare API token refresh (2026-12-20).
-  push:
-    branches: [main]
-    paths-ignore:
-      - ".github/workflows/deploy-engine.yml"
-      - ".github/workflows/worker-1101-watchdog.yml"
-      - "engine/diagnostics/trigger-1101.txt"
-      - ".github/workflows/v2-component-matrix.yml"
-      - ".github/workflows/debug-engine-staged.yml"
-      - "engine/src/stage-probe.ts"
-      - "engine/src/diagnostic-entry.ts"
-      - "engine/src/entry.js"
-      - "engine/src/legacy-entry.js"
-      - "engine/tests/**"
-      - "engine/src/index.ts"
-      - ".github/workflows/v2-d1-integration.yml"
-      - "engine/diagnostics/trigger-v2-matrix.txt"
-      - "engine/rebuild-v1/**"
-      - "engine/diagnostics/trigger-v2-matrix.txt"
   workflow_dispatch:
     inputs:
       bootstrap_resources:
