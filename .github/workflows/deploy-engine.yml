@@ -326,52 +326,39 @@ jobs:
           NODE
           for worker in zerynx-config-edge-2 zerynx-config-edge-3 zerynx-config-edge-4; do
             echo "Deploying independent ZERYNX engine replica: $worker"
-            node --input-type=module - "$worker" <<'NODE'
+            node --input-type=module -e '
             import { readFile, writeFile } from "node:fs/promises";
-            const worker = process.argv[2];
+            const worker = process.argv[1];
             let config = await readFile("wrangler.toml", "utf8");
-            const nameMarker = 'name = "zerynx-engine-prod-v2"';
-            const urlMarker = 'WORKER_BASE_URL = "https://zerynx-engine-prod-v2.';
-            if (!config.includes(nameMarker) || !config.includes(urlMarker)) {
-              throw new Error("Core Wrangler template does not contain expected worker identity markers");
-            }
-            config = config.replace(nameMarker, 'name = "' + worker + '"');
-            config = config.replace(urlMarker, 'WORKER_BASE_URL = "https://' + worker + '.');
-            if (!config.includes('main = "src/app.ts"') ||
-                !config.includes('binding = "DB"') ||
-                !config.includes('binding = "RATE_LIMIT"') ||
-                !config.includes('binding = "BOT_STATE"')) {
-              throw new Error("Engine replica config is missing the complete production runtime bindings");
+            const nameMarker = `name = "zerynx-engine-prod-v2"`;
+            const urlMarker = `WORKER_BASE_URL = "https://zerynx-engine-prod-v2.`;
+            if (!config.includes(nameMarker) || !config.includes(urlMarker)) throw new Error("Core Wrangler template identity markers missing");
+            config = config.replace(nameMarker, `name = "${worker}"`);
+            config = config.replace(urlMarker, `WORKER_BASE_URL = "https://${worker}.`);
+            for (const marker of [`main = "src/app.ts"`, `binding = "DB"`, `binding = "RATE_LIMIT"`, `binding = "BOT_STATE"`]) {
+              if (!config.includes(marker)) throw new Error("Engine replica config missing " + marker);
             }
             await writeFile("wrangler." + worker + ".toml", config, { mode: 0o600 });
             console.log("Generated full engine config for", worker);
-          NODE
+            ' "$worker"
             npx wrangler deploy --config "wrangler.$worker.toml" --secrets-file "$SECRET_FILE"
 
             # A successful script upload does not automatically guarantee a workers.dev route.
             # Explicitly enable this replica's workers.dev subdomain before health verification.
-            node --input-type=module - "$worker" <<'NODE'
-            const worker = process.argv[2];
+            node --input-type=module -e '
+            const worker = process.argv[1];
             const account = process.env.CF_ACCOUNT_ID;
             const token = process.env.CF_API_TOKEN;
-            const response = await fetch(
-              "https://api.cloudflare.com/client/v4/accounts/" + account + "/workers/scripts/" + encodeURIComponent(worker) + "/subdomain",
-              {
-                method: "POST",
-                headers: { authorization: "Bearer " + token, "content-type": "application/json" },
-                body: JSON.stringify({ enabled: true }),
-                signal: AbortSignal.timeout(20000)
-              }
-            );
+            const response = await fetch("https://api.cloudflare.com/client/v4/accounts/" + account + "/workers/scripts/" + encodeURIComponent(worker) + "/subdomain", {
+              method: "POST",
+              headers: { authorization: "Bearer " + token, "content-type": "application/json" },
+              body: JSON.stringify({ enabled: true }),
+              signal: AbortSignal.timeout(20000)
+            });
             const payload = await response.json().catch(() => ({}));
-            console.log("WORKERS_DEV_ROUTE", JSON.stringify({
-              worker, status: response.status, success: payload.success,
-              enabled: payload.result?.enabled, errors: payload.errors || []
-            }));
-            if (!response.ok || payload.success !== true || payload.result?.enabled !== true) {
-              throw new Error("Could not enable workers.dev route for " + worker + ": " + JSON.stringify(payload.errors || payload));
-            }
-            NODE
+            console.log("WORKERS_DEV_ROUTE", JSON.stringify({ worker, status: response.status, success: payload.success, enabled: payload.result?.enabled, errors: payload.errors || [] }));
+            if (!response.ok || payload.success !== true || payload.result?.enabled !== true) throw new Error("Could not enable workers.dev route for " + worker + ": " + JSON.stringify(payload.errors || payload));
+            ' "$worker"
           done
 
       - name: Set production gateway URLs
