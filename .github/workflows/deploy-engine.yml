@@ -10,6 +10,8 @@ on:
       - "engine/diagnostics/trigger-1101.txt"
       - ".github/workflows/v2-component-matrix.yml"
       - "engine/diagnostics/trigger-v2-matrix.txt"
+      - "engine/rebuild-v1/**"
+      - "engine/diagnostics/trigger-v2-matrix.txt"
   workflow_dispatch:
     inputs:
       bootstrap_resources:
