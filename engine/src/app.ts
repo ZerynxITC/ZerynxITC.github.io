@@ -983,3 +983,5 @@ export default {
     }
   }
 };
+
+// Recovery note: the four logical routes are reconciled by the safe deployment workflow.
