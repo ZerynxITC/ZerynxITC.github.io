@@ -170,7 +170,7 @@ async function probeNodes(env: Env): Promise<void> {
       let endpoint = String(node.endpoint || "");
       if (String(node.region || "") === "shared-cloudflare-edge") {
         const routeIndex = EDGE_NODE_INDEX[String(node.id || "").toUpperCase()];
-        const mappedHost = routeIndex === undefined ? "" : edgeHosts[routeIndex] || "";
+        const mappedHost = routeIndex === undefined || edgeHosts.length === 0 ? "" : edgeHosts[routeIndex % edgeHosts.length] || "";
         if (mappedHost) endpoint = "https://" + mappedHost;
       }
       const base = new URL(endpoint);
