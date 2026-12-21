@@ -67,6 +67,12 @@ jobs:
           export CLOUDFLARE_API_TOKEN="$CF_API_TOKEN" CLOUDFLARE_ACCOUNT_ID="$CF_ACCOUNT_ID"
           npx wrangler deploy --config wrangler.stage.toml
           API="https://api.cloudflare.com/client/v4/accounts/$CF_ACCOUNT_ID"
+          SUBDOMAIN_INFO=$(curl -sS --max-time 15 -H "Authorization: Bearer $CF_API_TOKEN" "$API/workers/subdomain" || echo "{}")
+          ACCOUNT_SETTINGS=$(curl -sS --max-time 15 -H "Authorization: Bearer $CF_API_TOKEN" "$API/workers/account-settings" || echo "{}")
+          WORKER_INFO=$(curl -sS --max-time 15 -H "Authorization: Bearer $CF_API_TOKEN" "$API/workers/workers/zerynx-engine-stage-v3" || echo "{}")
+          echo "CF_SUBDOMAIN_DIAGNOSTIC=$(printf '%s' "$SUBDOMAIN_INFO" | jq -c '{success,errors,result}')"
+          echo "CF_ACCOUNT_SETTINGS_DIAGNOSTIC=$(printf '%s' "$ACCOUNT_SETTINGS" | jq -c '{success,errors,result}')"
+          echo "CF_STAGE_WORKER_DIAGNOSTIC=$(printf '%s' "$WORKER_INFO" | jq -c '{success,errors,result:{id:.result.id,name:.result.name,subdomain:.result.subdomain,created_on:.result.created_on,updated_on:.result.updated_on}}')"
           DEPLOYMENTS=$(curl -fsS --max-time 15 -H "Authorization: Bearer $CF_API_TOKEN" "$API/workers/scripts/zerynx-engine-stage-v3/deployments" || echo "{}")
           VERSION_ID=$(printf '%s' "$DEPLOYMENTS" | jq -r '.result.deployments[0].versions[0].version_id // empty')
           test -n "$VERSION_ID"
