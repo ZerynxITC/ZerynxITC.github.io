@@ -7,17 +7,10 @@ const worker = readFileSync(new URL("../src/app.ts", import.meta.url), "utf8");
 const relay = readFileSync(new URL("../src/vless-handler.ts", import.meta.url), "utf8");
 const capacityMigration = readFileSync(new URL("../migrations/0009_germany_capacity_full.sql", import.meta.url), "utf8");
 
-test("DELETE ALL removes credentials and profiles and revokes every subscription owned by the request IP", () => {
-  const start = worker.indexOf("async function deleteAllForIp(");
-  const end = worker.indexOf("async function handle(", start);
-  const source = worker.slice(start, end);
-  assert.ok(start >= 0 && end > start);
-  assert.match(source, /SELECT id,status FROM subscriptions WHERE owner_ip_hash=\?/);
-  assert.match(source, /DELETE FROM client_credentials WHERE subscription_id IN/);
-  assert.match(source, /DELETE FROM config_profiles WHERE subscription_id IN/);
-  assert.match(source, /UPDATE subscriptions SET status='revoked'/);
-  assert.match(source, /DELETE FROM ip_issue_limits WHERE owner_ip_hash=\?/);
-  assert.match(source, /await env\.DB!\.batch\(statements\)/);
+test("public IP-wide deletion is disabled without proof of subscription ownership", () => {
+  assert.doesNotMatch(worker, /async function deleteAllForIp\(/);
+  assert.doesNotMatch(worker, /\/api\/v1\/vip\/delete-all/);
+  assert.doesNotMatch(worker, /code\.toUpperCase\(\)==="DELETE ALL"/);
 });
 
 test("revoked subscriptions are denied by feed and existing VLESS sessions revalidate access", () => {
