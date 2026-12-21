@@ -1,2 +1,4 @@
 Run the complete isolated v2 Worker deployment and runtime matrix. Round 2: validate rate-limit sequence, strict failure status, and JSON-parsed cleanup confirmation.
 Revision: 3 — matrix harness corrections.
+
+Round 3: verify reverse dependency cleanup after successful component probes.
