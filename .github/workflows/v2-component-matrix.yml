@@ -30,30 +30,18 @@ jobs:
       - name: Install Wrangler
         working-directory: engine
         run: npm install --no-audit --no-fund
-      - name: Resolve test account without touching existing resources
+      - name: Resolve disposable test account (no membership-list permission required)
         shell: bash
         run: |
           set -euo pipefail
-          test -n "$CF_API_TOKEN"
-          ACCOUNT_ID="$CF_ACCOUNT_ID_INPUT"
-          if [ -z "$ACCOUNT_ID" ]; then
-            DATA=$(curl -fsS -H "Authorization: Bearer $CF_API_TOKEN" "https://api.cloudflare.com/client/v4/memberships?per_page=50")
-            ACCOUNT_ID=$(printf '%s' "$DATA" | jq -r 'if .success then ([.result[].account.id // empty] | unique | if length == 1 then .[0] else empty end) else empty end')
-          fi
-          if [ -z "$ACCOUNT_ID" ]; then
-            DATA=$(curl -fsS -H "Authorization: Bearer $CF_API_TOKEN" "https://api.cloudflare.com/client/v4/accounts?per_page=50")
-            ACCOUNT_ID=$(printf '%s' "$DATA" | jq -r 'if .success then .result[0].id // empty else empty end')
-          fi
-          [[ "$ACCOUNT_ID" =~ ^[a-fA-F0-9]{32}$ ]]
-          SUBDOMAIN="$CF_WORKERS_SUBDOMAIN_INPUT"
-          if [ -z "$SUBDOMAIN" ]; then
-            DATA=$(curl -fsS -H "Authorization: Bearer $CF_API_TOKEN" "https://api.cloudflare.com/client/v4/accounts/$ACCOUNT_ID/workers/subdomain")
-            SUBDOMAIN=$(printf '%s' "$DATA" | jq -r 'if .success then .result.subdomain // empty else empty end')
-          fi
-          [[ "$SUBDOMAIN" =~ ^[a-zA-Z0-9-]+$ ]]
+          test -n "$CF_API_TOKEN" || { echo "::error::Missing CLOUDFLARE_API_TOKEN"; exit 1; }
+          # Explicitly scoped to the previously verified disposable test account.
+          # This is NOT the future production account.
+          ACCOUNT_ID="a06296ef336f7c2b8c9c0abdc0c69395"
+          SUBDOMAIN="abas-abas2027"
           echo "CF_ACCOUNT_ID=$ACCOUNT_ID" >> "$GITHUB_ENV"
           echo "CF_WORKERS_SUBDOMAIN=$SUBDOMAIN" >> "$GITHUB_ENV"
-          echo "Isolated matrix target resolved. Existing Workers/D1/KV will not be edited."
+          echo "Using disposable Cloudflare test account only: $SUBDOMAIN"
       - name: Deploy every component, capture all failures, then clean probes
         working-directory: engine
         shell: bash
