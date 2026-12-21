@@ -20,6 +20,9 @@
 8. Radar / upstream service integration.
 
 ## Current slices
+Worker 12: `zerynx-request-body-v1` — bounded streaming JSON body reader.
+Worker 13: `zerynx-rate-limit-v1` — atomic D1 fixed-window rate limiter.
+
 Worker 11: `zerynx-panel-v1` — existing embedded panel Worker and static asset binding, kept isolated from core.
 
 Worker 08: `zerynx-transport-v1` — TCP connection guard, endpoint distribution and transport profiles.
@@ -45,7 +48,7 @@ CI performs a Wrangler `--dry-run` bundle for every `worker-*/wrangler.toml`; th
 |---|---|---|---|---|
 | R1 | Deployment pipeline | Original push-triggered deploy could target the wrong/current account during rebuild | Removed automatic push trigger; deployment workflow is manual only | Mitigated |
 | R2 | Runtime deployment | No clean-account runtime evidence yet | Cloudflare deployment intentionally deferred until new account is ready | Open / environment gate |
-| R3 | Rate limiting | `enforceRateLimit` uses KV `get` then `put`; concurrent requests can read the same counter and exceed the configured limit | Code inspection of `engine/src/app.ts` | Open — fix after discovery |
+| R3 | Rate limiting | KV `get`/`put` was non-atomic and allowed concurrent overrun | Replaced with one D1 UPSERT + RETURNING; SQLite concurrency test added | Fixed; retest in CI |
 | R4 | Module isolation | Node test runner initially failed to resolve extensionless TS imports in the new slices | CI run 50735780477; imports changed to explicit `.ts`; follow-up CI pending | Fixed in branch |
 | R5 | D1 health | Health check was embedded in app module, making DB boot path harder to isolate | Extracted to `engine/src/d1-health.ts` and app now calls shared probe | Fixed in branch |
 
