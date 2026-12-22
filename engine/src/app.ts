@@ -1,4 +1,5 @@
 import { adminDashboard } from "./admin-dashboard.ts";
+import { toClashProxy, toSingBox } from "./zeus-services.ts";
 import { probeD1 } from "./d1-health.ts";
 import { readBoundedJson } from "./request-body.ts";
 import { enforceRateLimit } from "./rate-limit.ts";
@@ -1066,6 +1067,57 @@ async function subscriptionFeed(request: Request, env: Env, token: string): Prom
   }catch{return new Response("subscription unavailable",{status:503,headers:{"Cache-Control":"no-store"}});}
 }
 
+function profileFromUri(uri: string, index: number) {
+  const parsed = new URL(uri);
+  const protocol = parsed.protocol === "vless:" ? "vless" : parsed.protocol === "trojan:" ? "trojan" : "";
+  if (!protocol || parsed.searchParams.get("type") !== "ws") throw new Error("SUBSCRIPTION_TRANSPORT_UNSUPPORTED");
+  const name = parsed.hash ? decodeURIComponent(parsed.hash.slice(1)) : "ZERYNX-" + (index + 1);
+  const credential = decodeURIComponent(parsed.username);
+  return {
+    id: "zerynx-" + (index + 1),
+    name,
+    protocol: protocol as "vless" | "trojan",
+    transport: "websocket" as const,
+    server: parsed.hostname,
+    port: Number(parsed.port || 443),
+    ...(protocol === "vless" ? { uuid: credential } : { password: credential }),
+    tls: parsed.searchParams.get("security") === "tls",
+    sni: parsed.searchParams.get("sni") || parsed.hostname,
+    path: parsed.searchParams.get("path") || "/",
+    enabled: true
+  };
+}
+
+async function subscriptionClientExport(request: Request, env: Env, token: string, format: "clash" | "sing-box"): Promise<Response> {
+  const feed = await subscriptionFeed(request, env, token);
+  if (!feed.ok) return feed;
+  try {
+    const encoded = await feed.text();
+    const decoded = atob(encoded.trim());
+    const uris = decoded.split(/\\r?\\n/).map(value => value.trim()).filter(Boolean);
+    if (!uris.length || uris.length > 32) return new Response("invalid subscription profile set", { status: 422, headers: { "cache-control": "no-store" } });
+    const profiles = uris.map(profileFromUri);
+    if (format === "sing-box") {
+      const outbounds = profiles.map(profile => toSingBox(profile));
+      outbounds.push({ type: "direct", tag: "direct" });
+      outbounds.push({ type: "block", tag: "block" });
+      return new Response(JSON.stringify({ log: { level: "warn" }, outbounds, route: { final: outbounds[0].tag } }, null, 2), {
+        headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store", "profile-title": "ZERYNX Sing-box" }
+      });
+    }
+    const proxies = profiles.map(profile => toClashProxy(profile));
+    const names = proxies.map(proxy => String(proxy.name));
+    const document = { "mixed-port": 7890, "allow-lan": false, mode: "rule", "log-level": "info", proxies,
+      "proxy-groups": [{ name: "ZERYNX", type: "select", proxies: [...names, "DIRECT"] }] };
+    return new Response(JSON.stringify(document, null, 2), {
+      headers: { "content-type": "application/yaml; charset=utf-8", "cache-control": "no-store", "profile-title": "ZERYNX Clash" }
+    });
+  } catch (error) {
+    console.error("ZERYNX_SUBSCRIPTION_EXPORT_FAILURE", error instanceof Error ? error.message : "unknown");
+    return new Response("subscription export unavailable", { status: 503, headers: { "cache-control": "no-store" } });
+  }
+}
+
 async function subscription(request: Request, env: Env, token: string): Promise<Response> {
   const db = dbUnavailable(env);
   if (db) return db;
@@ -1252,6 +1304,10 @@ async function handle(request: Request, env: Env, ctx?: ExecutionContext): Promi
     if (limited) return limited;
     return createSubscription(request, env, true, ctx);
   }
+  const singBoxMatch = path.match(/^\/api\/v1\/subscriptions\/([A-Za-z0-9_-]+)\/sing-box$/);
+  if (singBoxMatch && request.method === "GET") return subscriptionClientExport(request, env, singBoxMatch[1], "sing-box");
+  const clashMatch = path.match(/^\/api\/v1\/subscriptions\/([A-Za-z0-9_-]+)\/clash$/);
+  if (clashMatch && request.method === "GET") return subscriptionClientExport(request, env, clashMatch[1], "clash");
   const feedMatch = path.match(/^\/api\/v1\/subscriptions\/([A-Za-z0-9_-]+)\/feed$/);
   if (feedMatch && request.method === "GET") return subscriptionFeed(request, env, feedMatch[1]);
   const match = path.match(/^\/api\/v1\/subscriptions\/([A-Za-z0-9_-]+)$/);
