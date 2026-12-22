@@ -347,7 +347,7 @@ async function testShadowsocksTunnel(uri: string, targetHost: string, timeoutMs 
       socket.addEventListener("error",()=>finish(new Error("SHADOWSOCKS_WEBSOCKET_ERROR")));
       socket.addEventListener("close",()=>finish(new Error("SHADOWSOCKS_WEBSOCKET_CLOSED_BEFORE_HTTP_RESPONSE")));
     });
-    const payload = new TextEncoder().encode("HEAD / HTTP/1.1\\r\\nHost: "+targetHost+"\\r\\nConnection: close\\r\\n\\r\\n");
+    const payload = new TextEncoder().encode("HEAD / HTTP/1.1\r\nHost: "+targetHost+"\r\nConnection: close\r\n\r\n");
     socket.send(await client.encodeRequest(targetHost,80,payload));
     const statusLine = await statusPromise;socket.close(1000);client.close();
     return {ok:true,status_line:statusLine,latency_ms:Date.now()-started};
