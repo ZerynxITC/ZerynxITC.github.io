@@ -13,7 +13,11 @@ test("app bootstrap serves root readiness without storage bindings", async () =>
 test("app bootstrap returns a controlled 503 when D1 is absent", async () => {
   const response = await worker.fetch(new Request("https://example.test/api/v1/health"), {}, ctx);
   assert.equal(response.status, 503);
-  assert.deepEqual(await response.json(), { ok: false, status: "temporarily_unavailable" });
+  assert.deepEqual(await response.json(), {
+    ok: false,
+    status: "temporarily_unavailable",
+    databases: { main: false, radar: false, telemetry: false }
+  });
 });
 
 test("app bootstrap rejects an unapproved CORS origin", async () => {
