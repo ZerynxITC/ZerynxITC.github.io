@@ -50,7 +50,6 @@ export function decodeSubscriptionBase64(value: string): string {
 export function toSingBox(profile: SubscriptionProfile): Record<string, unknown> {
   const p = validateProfile(profile);
   assertRuntimeSupported(p.protocol, p.transport);
-  if (p.protocol === "shadowsocks") return { type: "shadowsocks", ...common, method: "aes-256-gcm", password: p.password };
   if (p.protocol !== "vless" && p.protocol !== "trojan") throw new Error("SINGBOX_PROTOCOL_NOT_ENABLED");
   if (p.protocol === "shadowsocks") return { type: "shadowsocks", tag: p.id, server: p.server, server_port: p.port, method: "aes-256-gcm", password: p.password, plugin: "v2ray-plugin", plugin_opts: "tls;host=" + (p.sni || p.server) + ";path=" + (p.path || "/") };
   const tls = p.tls ? { enabled: true, server_name: p.sni || p.server, utls: { enabled: true, fingerprint: "chrome" } } : { enabled: false };
