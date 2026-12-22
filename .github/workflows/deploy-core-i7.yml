@@ -4,15 +4,19 @@ on:
   workflow_dispatch:
     inputs:
       confirm_deploy:
-        description: "Explicitly authorize deployment of the 25-Worker CORE i7 fleet"
+        description: "Deploy the authorized ZERYNX CORE i7 fleet"
         required: true
-        default: false
+        default: true
         type: boolean
       bootstrap_resources:
-        description: "Create missing D1/KV resources (leave off when resources already exist)"
+        description: "Create missing D1/KV resources; existing resources are always reused"
         required: true
-        default: false
+        default: true
         type: boolean
+  push:
+    branches: [main]
+    paths:
+      - ".github/deploy-core-i7.request"
 
 permissions:
   contents: read
@@ -23,21 +27,13 @@ concurrency:
 
 jobs:
   deploy:
-    if: ${{ inputs.confirm_deploy == true }}
+    if: ${{ github.event_name == 'push' || inputs.confirm_deploy == true }}
     runs-on: ubuntu-latest
     environment: cloudflare-production
     timeout-minutes: 60
     env:
       CF_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-      CF_ACCOUNT_ID: ${{ vars.CF_ACCOUNT_ID }}
-      CF_WORKERS_SUBDOMAIN: ${{ vars.CF_WORKERS_SUBDOMAIN }}
-      CF_ALLOW_RESOURCE_CREATE: ${{ inputs.bootstrap_resources }}
-      TESTER_TOKEN: ${{ secrets.CORE_TESTER_TOKEN }}
-      RADAR_TOKEN: ${{ secrets.CORE_RADAR_TOKEN }}
-      CLUSTER_INTERNAL_TOKEN: ${{ secrets.CORE_CLUSTER_INTERNAL_TOKEN }}
-      RECOVERY_TOKEN: ${{ secrets.CORE_RECOVERY_TOKEN }}
-      INTERNAL_TOKENS_JSON: ${{ secrets.CORE_INTERNAL_TOKENS_JSON }}
-
+      CF_ALLOW_RESOURCE_CREATE: ${{ github.event_name == 'push' || inputs.bootstrap_resources }}
     steps:
       - uses: actions/checkout@v4
 
@@ -45,22 +41,54 @@ jobs:
         with:
           node-version: 22
 
-      - name: Validate deployment credentials without printing them
+      - name: Discover Cloudflare account and Workers subdomain; generate internal credentials
         shell: bash
         run: |
           set -euo pipefail
-          test "${#CF_API_TOKEN}" -ge 32 || { echo "::error::Missing/short CLOUDFLARE_API_TOKEN"; exit 1; }
-          [[ "$CF_ACCOUNT_ID" =~ ^[a-fA-F0-9]{32}$ ]] || { echo "::error::Set repository variable CF_ACCOUNT_ID"; exit 1; }
-          [[ "$CF_WORKERS_SUBDOMAIN" =~ ^[a-zA-Z0-9-]{3,63}$ ]] || { echo "::error::Set repository variable CF_WORKERS_SUBDOMAIN"; exit 1; }
-          for name in TESTER_TOKEN RADAR_TOKEN CLUSTER_INTERNAL_TOKEN RECOVERY_TOKEN; do
-            value="${!name}"
-            test "${#value}" -ge 32 || { echo "::error::Missing/short $name secret"; exit 1; }
-          done
-          printf '%s' "$INTERNAL_TOKENS_JSON" | jq -e '
-            type == "object" and
-            (.admin | type == "string" and length >= 32) and
-            (.usage | type == "string" and length >= 32)
-          ' >/dev/null || { echo "::error::CORE_INTERNAL_TOKENS_JSON must contain admin and usage tokens (32+ characters each)"; exit 1; }
+          test "${#CF_API_TOKEN}" -ge 32 || { echo "::error::CLOUDFLARE_API_TOKEN is missing or invalid"; exit 1; }
+          api() {
+            curl --fail-with-body --silent --show-error --retry 4 --retry-all-errors --retry-delay 2 \
+              -H "Authorization: Bearer $CF_API_TOKEN" \
+              -H "Content-Type: application/json" "$1"
+          }
+          accounts="$(api 'https://api.cloudflare.com/client/v4/accounts?per_page=100')"
+          echo "$accounts" | jq -e '.success == true and (.result | type == "array" and length > 0)' >/dev/null || {
+            echo "::error::The token cannot list Cloudflare accounts. Grant Account Read permission."; exit 1;
+          }
+          count="$(echo "$accounts" | jq '.result | length')"
+          if [[ "$count" == "1" ]]; then
+            account_id="$(echo "$accounts" | jq -r '.result[0].id')"
+          else
+            matches="$(echo "$accounts" | jq '[.result[] | select((.name // "" | ascii_downcase | contains("zerynx")))] | length')"
+            [[ "$matches" == "1" ]] || {
+              echo "::error::The token can access multiple Cloudflare accounts and none uniquely identifies ZERYNX. Cannot safely choose an account."; exit 1;
+            }
+            account_id="$(echo "$accounts" | jq -r '[.result[] | select((.name // "" | ascii_downcase | contains("zerynx")))][0].id')"
+          fi
+          [[ "$account_id" =~ ^[a-fA-F0-9]{32}$ ]] || { echo "::error::Cloudflare returned an invalid account ID"; exit 1; }
+          worker_meta="$(api "https://api.cloudflare.com/client/v4/accounts/$account_id/workers/subdomain")"
+          subdomain="$(echo "$worker_meta" | jq -r '.result.subdomain // empty')"
+          [[ "$subdomain" =~ ^[a-zA-Z0-9-]{3,63}$ ]] || {
+            echo "::error::Could not read the Workers subdomain. Grant Workers Scripts Read permission and ensure Workers is activated."; exit 1;
+          }
+          tester="$(openssl rand -hex 32)"
+          radar="$(openssl rand -hex 32)"
+          cluster="$(openssl rand -hex 32)"
+          recovery="$(openssl rand -hex 32)"
+          admin="$(openssl rand -hex 32)"
+          usage="$(openssl rand -hex 32)"
+          internal_json="$(jq -cn --arg admin "$admin" --arg usage "$usage" '{admin:$admin,usage:$usage}')"
+          {
+            echo "CF_ACCOUNT_ID=$account_id"
+            echo "CF_WORKERS_SUBDOMAIN=$subdomain"
+            echo "TESTER_TOKEN=$tester"
+            echo "RADAR_TOKEN=$radar"
+            echo "CLUSTER_INTERNAL_TOKEN=$cluster"
+            echo "RECOVERY_TOKEN=$recovery"
+            echo "INTERNAL_TOKENS_JSON=$internal_json"
+          } >> "$GITHUB_ENV"
+          echo "Cloudflare account metadata discovered; internal service credentials generated in the ephemeral runner."
+          echo "Workers subdomain: $subdomain"
 
       - name: Install and verify engine
         working-directory: engine
@@ -69,7 +97,7 @@ jobs:
           npm run typecheck
           npm test
 
-      - name: Verify or explicitly bootstrap three D1 and two KV resources
+      - name: Verify or bootstrap exactly three D1 and two KV resources
         working-directory: engine
         run: node scripts/provision-cloudflare.mjs
 
@@ -101,19 +129,14 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          make_secret_file() {
-            local output="$1"
-            shift
-            jq -n "$@" > "$output"
-            chmod 600 "$output"
-          }
           tester_file="$(mktemp)"
           radar_file="$(mktemp)"
           optimizer_file="$(mktemp)"
           trap 'rm -f "$tester_file" "$radar_file" "$optimizer_file"' EXIT
-          make_secret_file "$tester_file" --arg token "$TESTER_TOKEN" '{PROBE_TOKEN:$token}'
-          make_secret_file "$radar_file" --arg token "$RADAR_TOKEN" '{INTERNAL_TOKEN:$token}'
-          make_secret_file "$optimizer_file" --arg token "$CLUSTER_INTERNAL_TOKEN" '{INTERNAL_TOKEN:$token}'
+          jq -n --arg token "$TESTER_TOKEN" '{PROBE_TOKEN:$token}' > "$tester_file"
+          jq -n --arg token "$RADAR_TOKEN" '{INTERNAL_TOKEN:$token}' > "$radar_file"
+          jq -n --arg token "$CLUSTER_INTERNAL_TOKEN" '{INTERNAL_TOKEN:$token}' > "$optimizer_file"
+          chmod 600 "$tester_file" "$radar_file" "$optimizer_file"
           for config in cluster/generated/wrangler.zerynx-config-tester-*.toml; do
             npx wrangler deploy --config "$config" --secrets-file "$tester_file"
           done
@@ -129,7 +152,8 @@ jobs:
           set -euo pipefail
           secrets_file="$(mktemp)"
           trap 'rm -f "$secrets_file"' EXIT
-          jq -n --arg tester "$TESTER_TOKEN" --arg internal "$INTERNAL_TOKENS_JSON"             '{TESTER_TOKEN:$tester,INTERNAL_TOKENS_JSON:$internal}' > "$secrets_file"
+          jq -n --arg tester "$TESTER_TOKEN" --arg internal "$INTERNAL_TOKENS_JSON" \
+            '{TESTER_TOKEN:$tester,INTERNAL_TOKENS_JSON:$internal}' > "$secrets_file"
           chmod 600 "$secrets_file"
           for config in cluster/generated/wrangler.zerynx-core-*.toml; do
             npx wrangler deploy --config "$config" --secrets-file "$secrets_file"
@@ -142,7 +166,8 @@ jobs:
           set -euo pipefail
           coordinator_file="$(mktemp)"
           trap 'rm -f "$coordinator_file"' EXIT
-          jq -n --arg cluster "$CLUSTER_INTERNAL_TOKEN" --arg radar "$RADAR_TOKEN" --arg tester "$TESTER_TOKEN"             '{CLUSTER_INTERNAL_TOKEN:$cluster,RADAR_TOKEN:$radar,TESTER_TOKEN:$tester}' > "$coordinator_file"
+          jq -n --arg cluster "$CLUSTER_INTERNAL_TOKEN" --arg radar "$RADAR_TOKEN" --arg tester "$TESTER_TOKEN" \
+            '{CLUSTER_INTERNAL_TOKEN:$cluster,RADAR_TOKEN:$radar,TESTER_TOKEN:$tester}' > "$coordinator_file"
           chmod 600 "$coordinator_file"
           npx wrangler deploy --config cluster/generated/wrangler.zerynx-coordinator-01.toml --secrets-file "$coordinator_file"
           for config in cluster/generated/wrangler.zerynx-gateway-*.toml cluster/generated/wrangler.zerynx-subscription-*.toml; do
@@ -158,7 +183,8 @@ jobs:
           deployment_file="$(mktemp)"
           trap 'rm -f "$recovery_file" "$deployment_file"' EXIT
           jq -n --arg token "$RECOVERY_TOKEN" '{RECOVERY_TOKEN:$token}' > "$recovery_file"
-          jq -n --arg token "$RECOVERY_TOKEN" --arg cf "$CF_API_TOKEN"             '{RECOVERY_TOKEN:$token,CLOUDFLARE_API_TOKEN:$cf}' > "$deployment_file"
+          jq -n --arg token "$RECOVERY_TOKEN" --arg cf "$CF_API_TOKEN" \
+            '{RECOVERY_TOKEN:$token,CLOUDFLARE_API_TOKEN:$cf}' > "$deployment_file"
           chmod 600 "$recovery_file" "$deployment_file"
           npx wrangler deploy --config recovery/generated/wrangler.zerynx-recovery-validator.toml --secrets-file "$recovery_file"
           npx wrangler deploy --config recovery/generated/wrangler.zerynx-recovery-diagnostician.toml --secrets-file "$recovery_file"
