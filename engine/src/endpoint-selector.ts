@@ -27,3 +27,32 @@ export function selectProfileEndpoint(
   const addressIndex = (protocolOffset + Math.floor(profileIndex / targets.length)) % addresses.length;
   return { host: target.host, address: addresses[addressIndex] };
 }
+
+/** Benchmark healthy edge hosts in parallel before distributing subscription profiles. */
+export async function benchmarkProfileTargets(
+  targets: readonly ProfileHostTarget[],
+  options: { timeoutMs?: number; fetcher?: typeof fetch } = {}
+): Promise<ProfileHostTarget[]> {
+  if (!targets.length) return [];
+  const timeoutMs = Math.max(500, Math.min(5000, Number(options.timeoutMs) || 1800));
+  const fetcher = options.fetcher || fetch;
+  const results = await Promise.all(targets.map(async (target, index) => {
+    const started = Date.now();
+    try {
+      const response = await fetcher("https://" + target.host + "/api/v1/ping", {
+        method: "GET", headers: { accept: "application/json", "cache-control": "no-store" },
+        redirect: "error", signal: AbortSignal.timeout(timeoutMs)
+      });
+      if (!response.ok) return { target, index, ok: false, latencyMs: Number.POSITIVE_INFINITY };
+      const body = await response.json().catch(() => null) as Record<string, unknown> | null;
+      if (!body || body.ok !== true) return { target, index, ok: false, latencyMs: Number.POSITIVE_INFINITY };
+      return { target, index, ok: true, latencyMs: Date.now() - started };
+    } catch {
+      return { target, index, ok: false, latencyMs: Number.POSITIVE_INFINITY };
+    }
+  }));
+  const reachable = results.filter(result => result.ok).sort((a,b) => a.latencyMs-b.latencyMs || a.index-b.index);
+  // Never discard the previously health-checked pool because a transient ping
+  // endpoint failure should not make config issuance unavailable.
+  return reachable.length ? [...reachable.map(result=>result.target), ...results.filter(result=>!result.ok).map(result=>result.target)] : [...targets];
+}
