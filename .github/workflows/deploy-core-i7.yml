@@ -44,8 +44,6 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-          cache: npm
-          cache-dependency-path: engine/package-lock.json
 
       - name: Validate deployment credentials without printing them
         shell: bash
@@ -67,7 +65,7 @@ jobs:
       - name: Install and verify engine
         working-directory: engine
         run: |
-          npm ci --no-audit --no-fund
+          npm install --no-audit --no-fund
           npm run typecheck
           npm test
 
