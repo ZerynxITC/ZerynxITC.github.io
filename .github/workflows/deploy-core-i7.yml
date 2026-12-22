@@ -137,13 +137,30 @@ jobs:
           jq -n --arg token "$RADAR_TOKEN" '{INTERNAL_TOKEN:$token}' > "$radar_file"
           jq -n --arg token "$CLUSTER_INTERNAL_TOKEN" '{INTERNAL_TOKEN:$token}' > "$optimizer_file"
           chmod 600 "$tester_file" "$radar_file" "$optimizer_file"
+          # Cloudflare may briefly return API error 10007 immediately after upload
+          # while the newly-created Worker becomes visible to the subdomain API.
+          deploy_with_retry() {
+            local attempt=1
+            while (( attempt <= 6 )); do
+              if npx wrangler deploy "$@"; then
+                return 0
+              fi
+              if (( attempt == 6 )); then
+                echo "::error::Worker deployment failed after 6 attempts."
+                return 1
+              fi
+              echo "::warning::Worker deployment attempt $attempt failed; retrying after Cloudflare propagation delay."
+              sleep $((attempt * 5))
+              attempt=$((attempt + 1))
+            done
+          }
           for config in cluster/generated/wrangler.zerynx-config-tester-*.toml; do
-            npx wrangler deploy --config "$config" --secrets-file "$tester_file"
+            deploy_with_retry --config "$config" --secrets-file "$tester_file"
           done
           for config in cluster/generated/wrangler.zerynx-radar-pool-*.toml; do
-            npx wrangler deploy --config "$config" --secrets-file "$radar_file"
+            deploy_with_retry --config "$config" --secrets-file "$radar_file"
           done
-          npx wrangler deploy --config cluster/generated/wrangler.zerynx-optimizer-01.toml --secrets-file "$optimizer_file"
+          deploy_with_retry --config cluster/generated/wrangler.zerynx-optimizer-01.toml --secrets-file "$optimizer_file"
 
       - name: Deploy seven core Workers
         working-directory: engine
