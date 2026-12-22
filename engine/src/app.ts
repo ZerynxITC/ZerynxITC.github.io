@@ -637,7 +637,9 @@ export async function validateGeneratedConfigs(
   const token = String(env.TESTER_TOKEN || "");
   if (testers.some(tester => !tester) || token.length < 32) throw new Error("CONFIG_TESTERS_UNAVAILABLE");
 
+  let testAttempts = 0;
   const runTest = async (config: GeneratedTransportConfig, testerIndex: number): Promise<ConfigTestResult> => {
+    testAttempts++;
     const tester = testers[testerIndex];
     if (!tester) return { kind: "infra", error: "TESTER_BINDING_UNAVAILABLE" };
     try {
@@ -680,8 +682,14 @@ export async function validateGeneratedConfigs(
       if (second.kind === "pass") return { config: original, verified: true, replaced: false, timeoutKept: false };
       if (second.kind === "infra") throw new Error("CONFIG_TESTER_INFRASTRUCTURE_FAILURE:" + (second.error || "unknown"));
       if (second.kind === "timeout") {
-        // Third outcome is deliberately the same URI: retain it rather than silently changing protocol/profile.
-        return { config: original, verified: false, replaced: false, timeoutKept: true };
+        // A third independent attempt prevents transient network stalls from being mistaken for invalid configs.
+        const third = await runTest(original, testerIndex);
+        if (third.kind === "pass") return { config: original, verified: true, replaced: false, timeoutKept: false };
+        if (third.kind === "infra") throw new Error("CONFIG_TESTER_INFRASTRUCTURE_FAILURE:" + (third.error || "unknown"));
+        if (third.kind === "timeout") {
+          // After three consecutive timeouts, retain the original URI as unverified per policy.
+          return { config: original, verified: false, replaced: false, timeoutKept: true };
+        }
       }
     }
 
@@ -714,7 +722,7 @@ export async function validateGeneratedConfigs(
     configs: selected,
     summary: {
       required: true,
-      tested: configs.length + outcomes.filter(item=>item.replaced).length,
+      tested: testAttempts,
       verified: outcomes.filter(item=>item.verified).length,
       replaced: outcomes.filter(item=>item.replaced).length,
       kept_after_two_timeouts: outcomes.filter(item=>item.timeoutKept).length
