@@ -225,15 +225,23 @@ jobs:
             health_status="$(curl -sS --max-time 12 -o "$health_body" -w '%{http_code}' "$base/api/v1/health" || true)"
             if grep -Eqi '(^|[^0-9])1101([^0-9]|$)' "$ping_body" "$health_body"; then
               echo "::warning::$worker returned Cloudflare 1101; replacing the script while preserving its name."
-              delete_response="$(curl --fail-with-body --silent --show-error --retry 3 --retry-all-errors \
-                -X DELETE "https://api.cloudflare.com/client/v4/accounts/$CF_ACCOUNT_ID/workers/scripts/$worker" \
-                -H "Authorization: Bearer $CF_API_TOKEN" -H "Content-Type: application/json")"
-              echo "$delete_response" | jq -e '.success == true' >/dev/null || {
-                echo "::error::Cloudflare did not confirm deletion of $worker; refusing to continue."
+              # Do not DELETE the production Worker. Wrangler deploy updates the
+              # existing script in place under the same name and avoids a destructive
+              # delete/recreate window (and the separate Workers Scripts:Delete permission).
+              echo "$worker returned 1101; updating the existing script in place with Wrangler."
+              deploy_ok=false
+              for attempt in 1 2 3; do
+                if npx wrangler deploy --config "$config" --secrets-file "$secrets_file"; then
+                  deploy_ok=true
+                  break
+                fi
+                echo "::warning::In-place redeploy of $worker failed on attempt $attempt."
+                sleep $((attempt * 5))
+              done
+              if [[ "$deploy_ok" != true ]]; then
+                echo "::error::In-place redeploy failed for $worker; existing Worker was not explicitly deleted."
                 exit 1
-              }
-              echo "$worker deleted; deploying a fresh script with the same name."
-              npx wrangler deploy --config "$config" --secrets-file "$secrets_file"
+              fi
               sleep 3
               new_ping_status="$(curl -sS --max-time 12 -o "$ping_body" -w '%{http_code}' "$base/api/v1/ping" || true)"
               new_health_status="$(curl -sS --max-time 12 -o "$health_body" -w '%{http_code}' "$base/api/v1/health" || true)"
