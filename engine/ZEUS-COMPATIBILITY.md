@@ -39,8 +39,4 @@ UTF-8 subscription encoding, first-connect quota activation/reset/accounting,
 radar evidence scoring, thresholded failover decisions, Worker metric summaries,
 versioned backup envelope validation, and Telegram bot start-link construction.
 
-These are control-plane primitives and require explicit route, D1/KV persistence,
-and UI integration before they become live product features. QR rendering,
-actual VMess/Shadowsocks cryptography, gRPC/HTTPUpgrade/XHTTP data planes,
-Cloudflare telemetry ingestion, and Telegram WebProxy session forwarding are
-not claimed as complete by this module.
+The admin control plane now exposes audited subscription suspend/restore/revoke actions and reports active sessions separately from recent usage events. The dashboard consumes those values from D1-backed endpoints. The service primitives still do not implement QR rendering, VMess/Shadowsocks cryptography, gRPC/XHTTP data planes, Cloudflare telemetry ingestion, or Telegram WebProxy session forwarding. Those features remain explicitly unsupported until their actual adapters and integration tests exist.
