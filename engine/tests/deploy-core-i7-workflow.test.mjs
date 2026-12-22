@@ -57,7 +57,7 @@ test("only Core Workers confirmed with 1101 are deleted and recreated with the s
   assert.ok(replacementScript.includes('method: "POST", body: JSON.stringify({ enabled: true })'));
   assert.match(replacementScript, /same-name recreation failed/);
   assert.match(replacementScript, /runtime checks still fail/);
-  assert.doesNotMatch(replacementScript, /d1\\/database.*DELETE/i);
-  assert.doesNotMatch(replacementScript, /kv\\/namespaces.*DELETE/i);
+  assert.equal(replacementScript.includes("/d1/database"), false);
+  assert.equal(replacementScript.includes("/storage/kv/namespaces"), false);
   assert.doesNotMatch(section, /zerynx-subscription-/);
 });
