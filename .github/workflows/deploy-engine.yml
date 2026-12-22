@@ -249,6 +249,7 @@ jobs:
           # First publish the intended release; if the public probes still show 1101,
           # the shared lifecycle script snapshots settings, deletes, verifies absence,
           # recreates the exact same name, restores workers.dev, and verifies bindings.
+          node scripts/replace-worker-on-1101.mjs --config wrangler.toml --secrets-file "$SECRET_FILE" --subdomain "$CF_WORKERS_SUBDOMAIN" --probe-path / --probe-path /api/v1/health
           npx wrangler deploy --config wrangler.toml --secrets-file "$SECRET_FILE"
           node scripts/replace-worker-on-1101.mjs --config wrangler.toml --secrets-file "$SECRET_FILE" \
             --subdomain "$CF_WORKERS_SUBDOMAIN" --probe-path / --probe-path /api/v1/health
