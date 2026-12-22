@@ -24,7 +24,7 @@ jobs:
     timeout-minutes: 60
     env:
       CF_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-      CF_ALLOW_RESOURCE_CREATE: "false"
+      CF_ALLOW_RESOURCE_CREATE: "true"
     steps:
       - uses: actions/checkout@v4
 
@@ -92,7 +92,7 @@ jobs:
           npm run typecheck
           npm test
 
-      - name: Verify or bootstrap exactly three D1 and two KV resources
+      - name: Reuse existing or create missing D1/KV resources (exactly three D1 and two KV)
         working-directory: engine
         run: node scripts/provision-cloudflare.mjs
 
