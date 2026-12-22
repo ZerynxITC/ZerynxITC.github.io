@@ -47,7 +47,7 @@ function incrementNonce(nonce: Uint8Array): void {
 }
 export function deriveShadowsocksMasterKey(password: string): Uint8Array {
   if(typeof password!=="string"||password.length<1||password.length>256)throw new Error("INVALID_SHADOWSOCKS_PASSWORD");
-  const pass=te.encode(password);let previous=new Uint8Array(0);const blocks:Uint8Array[]=[];let size=0;
+  const pass=te.encode(password);let previous: Uint8Array=new Uint8Array(0);const blocks:Uint8Array[]=[];let size=0;
   while(size<32){previous=md5(concat(previous,pass));blocks.push(previous);size+=previous.length;}
   return concat(...blocks).subarray(0,32);
 }
@@ -92,10 +92,10 @@ export class ShadowsocksAeadStream {
   private encryptSalt:Uint8Array|null=null;
   private saltSent=false;
   private pendingLength:number|null=null;
-  private pendingHeader=new Uint8Array(0);
+  private pendingHeader: Uint8Array=new Uint8Array(0);
   private decryptNonce=new Uint8Array(12);
   private encryptNonce=new Uint8Array(12);
-  private buffer=new Uint8Array(0);
+  private buffer: Uint8Array=new Uint8Array(0);
   private headerDone=false;
   private closed=false;
   constructor(password:string){this.masterKey=deriveShadowsocksMasterKey(password);}
@@ -165,7 +165,7 @@ export class ShadowsocksAeadClient {
   private decryptKey: CryptoKey | null = null;
   private encryptNonce = new Uint8Array(12);
   private decryptNonce = new Uint8Array(12);
-  private inbound = new Uint8Array(0);
+  private inbound: Uint8Array = new Uint8Array(0);
   private pendingLength: number | null = null;
   private saltSeen = false;
   constructor(password: string) { this.masterKey = deriveShadowsocksMasterKey(password); }
