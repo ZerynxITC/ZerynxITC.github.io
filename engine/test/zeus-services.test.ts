@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {
  validateProfile, encodeSubscriptionBase64, decodeSubscriptionBase64, toSingBox, toClashProxy,
  activateOnFirstConnection, addUsage, resetQuota, quotaState, scoreRadarSample, rankRadarSamples,
- chooseFailover, summarizeWorkerMetrics, createBackupEnvelope, validateBackupEnvelope, buildTelegramWebProxyLink
+ chooseFailover, summarizeWorkerMetrics, createBackupEnvelope, validateBackupEnvelope, buildTelegramBotStartLink
 } from "../src/zeus-services.ts";
 
 const vless={id:"p1",name:"Edge DE",protocol:"vless",transport:"websocket",server:"edge.example.com",port:443,uuid:"123e4567-e89b-12d3-a456-426614174000",tls:true,sni:"edge.example.com",path:"/ws",enabled:true};
@@ -40,8 +40,11 @@ test("radar scoring excludes stale, quarantined and failed TLS samples",()=>{
 });
 test("failover chooses a healthy route and resets failures when active is healthy",()=>{
  const routes=[{id:"a",healthy:false,priority:1},{id:"b",healthy:true,priority:2},{id:"c",healthy:true,priority:3}];
- const changed=chooseFailover(routes,{activeId:"a",failures:2,switchedAt:null},500);
+ const changed=chooseFailover(routes,{activeId:"a",failures:1,switchedAt:null},500,2);
  assert.equal(changed.route?.id,"b");
+ const pending=chooseFailover(routes,{activeId:"a",failures:0,switchedAt:null},450,2);
+ assert.equal(pending.route,null);
+ assert.equal(pending.state.failures,1);
  const stable=chooseFailover([{id:"b",healthy:true,priority:2}],changed.state,600);
  assert.equal(stable.state.failures,0);
 });
