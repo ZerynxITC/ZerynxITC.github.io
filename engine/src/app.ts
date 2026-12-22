@@ -466,11 +466,30 @@ async function adminEvents(request: Request, env: Env): Promise<Response> {
     return json({ ok: false, error: "ADMIN_EVENTS_QUERY_FAILED" }, 503);
   }
 }
+async function runAdminRadarProbe(request: Request, env: Env): Promise<Response> {
+  if (!authorized(request, internalToken(env, "admin"))) return json({ ok: false, error: "UNAUTHORIZED" }, 401);
+  const unavailable = dbUnavailable(env); if (unavailable) return unavailable;
+  const limited = await enforceRateLimit(request, env, "admin-radar-probe", 2, 60);
+  if (limited) return limited;
+  const started = Date.now();
+  try {
+    await probeNodes(env);
+    radarFreshUntil = Date.now() + RADAR_CACHE_MS;
+    const result = await env.DB!.prepare(
+      "SELECT COUNT(*) AS total, SUM(CASE WHEN enabled=1 AND status='online' THEN 1 ELSE 0 END) AS online, SUM(CASE WHEN enabled=1 AND status<>'online' THEN 1 ELSE 0 END) AS not_online FROM nodes"
+    ).first<Record<string, number>>();
+    return json({ ok: true, elapsed_ms: Date.now() - started, total: Number(result?.total || 0), online: Number(result?.online || 0), not_online: Number(result?.not_online || 0) });
+  } catch (error) {
+    console.error("ZERYNX_ADMIN_RADAR_PROBE_FAILURE", error instanceof Error ? error.message : String(error));
+    return json({ ok: false, error: "RADAR_PROBE_FAILED" }, 503);
+  }
+}
+
 async function adminNodes(request: Request, env: Env): Promise<Response> {
   if (!authorized(request, internalToken(env, "admin"))) return json({ ok: false, error: "UNAUTHORIZED" }, 401);
   const db = dbUnavailable(env); if (db) return db;
   try {
-    const result = await env.DB!.prepare("SELECT id, name, region, enabled, status, last_check_at, last_latency_ms FROM nodes ORDER BY name LIMIT 40").all<Record<string, unknown>>();
+    const result = await env.DB!.prepare("SELECT id, name, region, endpoint, health_path, enabled, status, last_check_at, last_latency_ms FROM nodes ORDER BY name LIMIT 40").all<Record<string, unknown>>();
     return json({ ok: true, nodes: result.results || [] });
   } catch { return json({ ok: false, error: "ADMIN_NODES_QUERY_FAILED" }, 503); }
 }
@@ -1200,6 +1219,7 @@ async function handle(request: Request, env: Env, ctx?: ExecutionContext): Promi
   const revokeMatch = path.match(/^\/api\/v1\/admin\/subscriptions\/([A-Za-z0-9_-]+)\/revoke$/);
   if (revokeMatch && request.method === "POST") return revokeAdminSubscription(request, env, revokeMatch[1]);
   if (path === "/api/v1/capacity" && request.method === "GET") return capacity(env, ctx);
+  if (path === "/api/v1/admin/radar/probe" && request.method === "POST") return runAdminRadarProbe(request, env);
   if (path === "/api/v1/admin/nodes" && request.method === "POST") return upsertNode(request, env);
   if (path === "/api/v1/admin/connectivity" && request.method === "GET") {
     if (!authorized(request, internalToken(env, "admin"))) return json({ ok: false, error: "UNAUTHORIZED" }, 401);
