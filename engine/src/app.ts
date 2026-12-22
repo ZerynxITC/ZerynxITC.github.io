@@ -1,5 +1,5 @@
 import { adminDashboard } from "./admin-dashboard.ts";
-import { toClashProxy, toSingBox } from "./zeus-services.ts";
+import { toClashProxy, toSingBox } from "./zerynx-services.ts";
 import { probeD1 } from "./d1-health.ts";
 import { readBoundedJson } from "./request-body.ts";
 import { enforceRateLimit } from "./rate-limit.ts";
