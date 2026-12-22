@@ -1,0 +1,37 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+
+const helper = await readFile(new URL("../scripts/replace-worker-on-1101.mjs", import.meta.url), "utf8");
+
+test("1101 replacement is gated by a precise runtime signature", () => {
+  assert.match(helper, /error code:\\s\*1101/);
+  assert.match(helper, /if \(!incident\)/);
+  assert.match(helper, /no DELETE performed/);
+});
+
+test("replacement snapshots settings and dry-runs before the destructive API call", () => {
+  const snapshot = helper.indexOf("const before = await settings(worker)");
+  const dryRun = helper.indexOf("if (!wrangler(configPath, secretFile, true, worker))");
+  const deletion = helper.indexOf('method: "DELETE"');
+  assert.ok(snapshot >= 0 && dryRun > snapshot && deletion > dryRun);
+  assert.match(helper, /Refusing deletion: current settings\/bindings cannot be captured/);
+});
+
+test("replacement verifies deletion, recreates the same Wrangler name, and restores workers.dev", () => {
+  assert.match(helper, /await waitSettings\(worker, false\)/);
+  assert.match(helper, /RECREATE .*attempt/);
+  assert.match(helper, /await waitSettings\(worker, true\)/);
+  assert.match(helper, /binding signature mismatch/i);
+  assert.match(helper, /method: "POST", body: JSON\.stringify\(\{ enabled: true \}\)/);
+});
+
+test("replacement never calls D1 or KV delete endpoints", () => {
+  assert.doesNotMatch(helper, /\/d1\/database[^\n]*DELETE/i);
+  assert.doesNotMatch(helper, /\/storage\/kv\/namespaces[^\n]*DELETE/i);
+});
+
+test("runtime failure after recreation is reported rather than marked repaired", () => {
+  assert.match(helper, /runtime checks still fail/);
+  assert.match(helper, /Root cause remains unresolved/);
+});
