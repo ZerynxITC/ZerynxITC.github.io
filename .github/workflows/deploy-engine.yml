@@ -324,6 +324,7 @@ jobs:
             await writeFile("wrangler." + worker + ".toml", config, { mode: 0o600 });
             console.log("Generated full engine config for", worker);
             ' "$worker"
+            node scripts/replace-worker-on-1101.mjs --config "wrangler.$worker.toml" --secrets-file "$SECRET_FILE" --subdomain "$CF_WORKERS_SUBDOMAIN" --probe-path / --probe-path /api/v1/health
             npx wrangler deploy --config "wrangler.$worker.toml" --secrets-file "$SECRET_FILE"
             node scripts/replace-worker-on-1101.mjs --config "wrangler.$worker.toml" --secrets-file "$SECRET_FILE" --subdomain "$CF_WORKERS_SUBDOMAIN" --probe-path / --probe-path /api/v1/health
 
