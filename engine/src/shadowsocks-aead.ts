@@ -157,3 +157,63 @@ export class ShadowsocksAeadStream {
   }
   close():void{this.closed=true;this.buffer=new Uint8Array(0);this.pendingHeader=new Uint8Array(0);this.masterKey.fill(0);this.decryptNonce.fill(0);this.encryptNonce.fill(0);}
 }
+
+/** Client-side SIP004 codec used by the independent config tester. */
+export class ShadowsocksAeadClient {
+  private readonly masterKey: Uint8Array;
+  private encryptKey: CryptoKey | null = null;
+  private decryptKey: CryptoKey | null = null;
+  private encryptNonce = new Uint8Array(12);
+  private decryptNonce = new Uint8Array(12);
+  private inbound = new Uint8Array(0);
+  private pendingLength: number | null = null;
+  private saltSeen = false;
+  constructor(password: string) { this.masterKey = deriveShadowsocksMasterKey(password); }
+  private async encryptChunks(input: Uint8Array): Promise<Uint8Array> {
+    if (!this.encryptKey) throw new Error("SHADOWSOCKS_CLIENT_NOT_INITIALIZED");
+    const out: Uint8Array[] = [];
+    for (let offset=0; offset<input.length; offset+=MAX_CHUNK) {
+      const chunk=input.subarray(offset,Math.min(input.length,offset+MAX_CHUNK));
+      const len=new Uint8Array([(chunk.length>>>8)&255,chunk.length&255]);
+      out.push(await encryptChunk(this.encryptKey,this.encryptNonce,len));incrementNonce(this.encryptNonce);
+      out.push(await encryptChunk(this.encryptKey,this.encryptNonce,chunk));incrementNonce(this.encryptNonce);
+    }
+    return concat(...out);
+  }
+  async encodeRequest(host: string, port: number, payload: Uint8Array): Promise<Uint8Array> {
+    if (this.encryptKey) throw new Error("SHADOWSOCKS_CLIENT_REQUEST_ALREADY_STARTED");
+    const hostname=host.trim().toLowerCase();
+    if (!hostname || hostname.length>253 || !/^[a-z0-9.-]+$/.test(hostname) || !Number.isInteger(port) || port<1 || port>65535) throw new Error("SHADOWSOCKS_CLIENT_DESTINATION_INVALID");
+    const domain=te.encode(hostname);
+    const address=concat(new Uint8Array([3,domain.length]),domain,new Uint8Array([(port>>>8)&255,port&255]),payload);
+    const salt=crypto.getRandomValues(new Uint8Array(SALT_BYTES));
+    this.encryptKey=await deriveSubkey(this.masterKey,salt);
+    return concat(salt,await this.encryptChunks(address));
+  }
+  async encode(input: Uint8Array): Promise<Uint8Array> { return this.encryptChunks(input); }
+  async decodeResponse(input: Uint8Array): Promise<Uint8Array> {
+    this.inbound=concat(this.inbound,input);
+    if(!this.saltSeen){
+      if(this.inbound.length<SALT_BYTES)return new Uint8Array(0);
+      const salt=this.inbound.slice(0,SALT_BYTES);this.inbound=this.inbound.slice(SALT_BYTES);
+      this.decryptKey=await deriveSubkey(this.masterKey,salt);this.saltSeen=true;
+    }
+    const chunks:Uint8Array[]=[];
+    while(true){
+      if(this.pendingLength===null){
+        if(this.inbound.length<2+TAG_BYTES)break;
+        const lengthBytes=await decryptChunk(this.decryptKey!,this.decryptNonce,this.inbound.slice(0,2+TAG_BYTES));
+        incrementNonce(this.decryptNonce);this.inbound=this.inbound.slice(2+TAG_BYTES);
+        const length=(lengthBytes[0]<<8)|lengthBytes[1];
+        if(length<1||length>MAX_CHUNK)throw new Error("SHADOWSOCKS_INVALID_CHUNK_LENGTH");
+        this.pendingLength=length;
+      }
+      const needed=this.pendingLength+TAG_BYTES;
+      if(this.inbound.length<needed)break;
+      chunks.push(await decryptChunk(this.decryptKey!,this.decryptNonce,this.inbound.slice(0,needed)));
+      incrementNonce(this.decryptNonce);this.inbound=this.inbound.slice(needed);this.pendingLength=null;
+    }
+    return concat(...chunks);
+  }
+  close(): void { this.masterKey.fill(0);this.encryptNonce.fill(0);this.decryptNonce.fill(0);this.inbound=new Uint8Array(0); }
+}
