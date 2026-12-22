@@ -1,3 +1,4 @@
+import { adminDashboard } from "./admin-dashboard.ts";
 import { probeD1 } from "./d1-health.ts";
 import { readBoundedJson } from "./request-body.ts";
 import { enforceRateLimit } from "./rate-limit.ts";
@@ -1212,6 +1213,9 @@ export default {
       const normalizedPath = url.pathname.replace(/\/+$/, "") || "/";
       if (normalizedPath === "/api/v1/ping" && request.method === "GET") {
         return json({ ok: true, probe: "edge-rtt", timestamp: Date.now() }, 200, corsHeaders(request, env));
+      }
+      if ((normalizedPath === "/panel/admin" || normalizedPath === "/panel/admin/") && request.method === "GET") {
+        return adminDashboard();
       }
       // Internal auth credentials are uploaded atomically with the Worker code by the release workflow.
       if (normalizedPath.startsWith("/panel/api/") || normalizedPath.startsWith("/panel/sub/") ||
