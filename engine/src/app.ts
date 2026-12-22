@@ -798,7 +798,8 @@ export async function validateGeneratedConfigs(
   const vlessCount = selected.filter(item => item.protocol.startsWith("vless")).length;
   const trojanCount = selected.filter(item => item.protocol.startsWith("trojan")).length;
   const shadowsocksCount = selected.filter(item => item.protocol.startsWith("shadowsocks")).length;
-  if (selected.length !== 24 || vlessCount !== 8 || trojanCount !== 8 || shadowsocksCount !== 8 || new Set(selected.map(item=>item.uri)).size !== 24) {
+  const expectedCount = ssProfiles.length === 8 ? 24 : 16;
+  if ((ssProfiles.length !== 0 && ssProfiles.length !== 8) || selected.length !== expectedCount || vlessCount !== 8 || trojanCount !== 8 || shadowsocksCount !== ssProfiles.length || new Set(selected.map(item=>item.uri)).size !== expectedCount) {
     throw new Error("CONFIG_VALIDATION_DISTRIBUTION_FAILED");
   }
   return {
