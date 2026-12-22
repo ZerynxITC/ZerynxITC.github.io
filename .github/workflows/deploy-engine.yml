@@ -228,8 +228,7 @@ jobs:
           if (!response.ok && response.status !== 404) throw new Error('Temporary probe cleanup failed: ' + JSON.stringify(payload.errors || response.status));
           NODE
 
-      # Preserve existing Workers during releases; Wrangler updates them in place.
-      - name: Deploy Config Engine Worker in place
+      - name: Deploy Config Engine with guarded 1101 delete/recreate
         if: success()
         id: deploy-main
         working-directory: engine
@@ -238,9 +237,8 @@ jobs:
           set -euo pipefail
           export CLOUDFLARE_API_TOKEN="$CF_API_TOKEN"
           export CLOUDFLARE_ACCOUNT_ID="$CF_ACCOUNT_ID"
-          echo "Wrangler entrypoint: $(grep '^main' wrangler.toml)"
           test -n "$WORKER_INTERNAL_TOKENS_JSON"
-          SECRET_FILE=$(mktemp)
+          SECRET_FILE="$(mktemp)"
           trap 'rm -f "$SECRET_FILE"' EXIT
           node --input-type=module - "$SECRET_FILE" <<'NODE'
           import { writeFile } from "node:fs/promises";
@@ -248,23 +246,12 @@ jobs:
           JSON.parse(secret);
           await writeFile(process.argv[2], JSON.stringify({ INTERNAL_TOKENS_JSON: secret }), { mode: 0o600 });
           NODE
-          deployed=0
-          for attempt in 1 2 3; do
-            echo "Production Worker code+secret deployment attempt $attempt/3"
-            if npx wrangler deploy --config wrangler.toml --secrets-file "$SECRET_FILE"; then
-              deployed=1
-              break
-            fi
-            if [ "$attempt" -lt 3 ]; then
-              wait_seconds=$((attempt * 15))
-              echo "Transient deployment failure; preserving current Worker and retrying in ${wait_seconds}s."
-              sleep "$wait_seconds"
-            fi
-          done
-          if [ "$deployed" -ne 1 ]; then
-            echo "::error::Production Worker code deployment failed after three attempts."
-            exit 1
-          fi
+          # First publish the intended release; if the public probes still show 1101,
+          # the shared lifecycle script snapshots settings, deletes, verifies absence,
+          # recreates the exact same name, restores workers.dev, and verifies bindings.
+          npx wrangler deploy --config wrangler.toml --secrets-file "$SECRET_FILE"
+          node scripts/replace-worker-on-1101.mjs --config wrangler.toml --secrets-file "$SECRET_FILE" \
+            --subdomain "$CF_WORKERS_SUBDOMAIN" --probe-path / --probe-path /api/v1/health
 
       - name: Verify core Worker app root readiness after atomic code and secret deployment
         if: success()
@@ -337,6 +324,7 @@ jobs:
             console.log("Generated full engine config for", worker);
             ' "$worker"
             npx wrangler deploy --config "wrangler.$worker.toml" --secrets-file "$SECRET_FILE"
+            node scripts/replace-worker-on-1101.mjs --config "wrangler.$worker.toml" --secrets-file "$SECRET_FILE" --subdomain "$CF_WORKERS_SUBDOMAIN" --probe-path / --probe-path /api/v1/health
 
             # A successful script upload does not automatically guarantee a workers.dev route.
             # Explicitly enable this replica's workers.dev subdomain before health verification.
