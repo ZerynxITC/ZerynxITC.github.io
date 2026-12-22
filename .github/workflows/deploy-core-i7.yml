@@ -168,6 +168,7 @@ jobs:
             '{TESTER_TOKEN:$tester,INTERNAL_TOKENS_JSON:$internal}' > "$secrets_file"
           chmod 600 "$secrets_file"
           for config in cluster/generated/wrangler.zerynx-core-*.toml; do
+            node scripts/replace-worker-on-1101.mjs --config "$config" --secrets-file "$secrets_file" --subdomain "$CF_WORKERS_SUBDOMAIN" --probe-path /api/v1/ping --probe-path /api/v1/health
             npx wrangler deploy --config "$config" --secrets-file "$secrets_file"
           done
 
