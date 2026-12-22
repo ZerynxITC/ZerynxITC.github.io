@@ -34,9 +34,9 @@ const JSON_HEADERS = { "content-type": "application/json; charset=utf-8", "cache
 const MAX_BODY_BYTES = 16_384;
 const SERVER_PLANS = [
   { server_code: "DE", name: "مسیر اختصاصی ۰۱", quota_gb: 100, capacity: 5, route_id: "route-01", route_path_prefix: "de", protocol: "VLESS + Trojan + Shadowsocks", transport: "WebSocket + TLS", profile_count: 24, validity_days: 7 },
-  { server_code: "GB", name: "مسیر چنددرگاهی ۰۲", quota_gb: 50, capacity: 5, route_id: "route-02", route_path_prefix: "gb", protocol: "VLESS + Trojan", transport: "WebSocket + TLS", profile_count: 16, validity_days: 7 },
-  { server_code: "US", name: "مسیر چنددرگاهی ۰۳", quota_gb: 30, capacity: 10, route_id: "route-03", route_path_prefix: "us", protocol: "VLESS + Trojan", transport: "WebSocket + TLS", profile_count: 16, validity_days: 7 },
-  { server_code: "TR", name: "مسیر چنددرگاهی ۰۴", quota_gb: 15, capacity: 20, route_id: "route-04", route_path_prefix: "tr", protocol: "VLESS + Trojan", transport: "WebSocket + TLS", profile_count: 16, validity_days: 7 }
+  { server_code: "GB", name: "مسیر چنددرگاهی ۰۲", quota_gb: 50, capacity: 5, route_id: "route-02", route_path_prefix: "gb", protocol: "VLESS + Trojan + Shadowsocks", transport: "WebSocket + TLS", profile_count: 24, validity_days: 7 },
+  { server_code: "US", name: "مسیر چنددرگاهی ۰۳", quota_gb: 30, capacity: 10, route_id: "route-03", route_path_prefix: "us", protocol: "VLESS + Trojan + Shadowsocks", transport: "WebSocket + TLS", profile_count: 24, validity_days: 7 },
+  { server_code: "TR", name: "مسیر چنددرگاهی ۰۴", quota_gb: 15, capacity: 20, route_id: "route-04", route_path_prefix: "tr", protocol: "VLESS + Trojan + Shadowsocks", transport: "WebSocket + TLS", profile_count: 24, validity_days: 7 }
 ] as const;
 export function getServerPlanLimits() {
   return SERVER_PLANS.map(({ server_code, capacity }) => ({ server_code, capacity }));
@@ -793,10 +793,11 @@ export async function validateGeneratedConfigs(
     throw new Error("CONFIG_REPLACEMENT_FAILED:" + original.profile_id);
   }));
 
-  const selected = outcomes.map(item => item.config);
+  const selected = [...outcomes.map(item => item.config), ...ssProfiles];
   const vlessCount = selected.filter(item => item.protocol.startsWith("vless")).length;
   const trojanCount = selected.filter(item => item.protocol.startsWith("trojan")).length;
-  if (selected.length !== 16 || vlessCount !== 8 || trojanCount !== 8 || new Set(selected.map(item=>item.uri)).size !== 16) {
+  const shadowsocksCount = selected.filter(item => item.protocol.startsWith("shadowsocks")).length;
+  if (selected.length !== 24 || vlessCount !== 8 || trojanCount !== 8 || shadowsocksCount !== 8 || new Set(selected.map(item=>item.uri)).size !== 24) {
     throw new Error("CONFIG_VALIDATION_DISTRIBUTION_FAILED");
   }
   return {
@@ -1253,7 +1254,7 @@ async function adminCoreI7(request: Request, env: Env): Promise<Response> {
       radar_tasks: { total: CORE_COUNT * 10, ip: CORE_COUNT * 5, dns: CORE_COUNT * 5, radar_workers: WORKER_LAYOUT.filter(worker => worker.role === "radar").length },
       logical_components_per_core: { repositories: 6, engines: 4, gateway_paths: 4, d1_partitions: 3, kv_partitions: 2, optimizers: 2 },
       physical_storage: { d1_databases: 3, kv_namespaces: 2 },
-      subscription_profiles: { total: 16, vless: 8, trojan: 8 },
+      subscription_profiles: { total: 24, vless: 8, trojan: 8, shadowsocks: 8 },
       tester_worker_count: WORKER_LAYOUT.filter(worker => worker.role === "tester").length,
       worker_layout: WORKER_LAYOUT,
       cores: Array.from({ length: CORE_COUNT }, (_, index) => getCoreTopology(index + 1)),
