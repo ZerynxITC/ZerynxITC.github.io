@@ -1094,7 +1094,7 @@ async function subscriptionClientExport(request: Request, env: Env, token: strin
   try {
     const encoded = await feed.text();
     const decoded = atob(encoded.trim());
-    const uris = decoded.split(/\\r?\\n/).map(value => value.trim()).filter(Boolean);
+    const uris = decoded.split(/\r?\n/).map(value => value.trim()).filter(Boolean);
     if (!uris.length || uris.length > 32) return new Response("invalid subscription profile set", { status: 422, headers: { "cache-control": "no-store" } });
     const profiles = uris.map(profileFromUri);
     if (format === "sing-box") {
