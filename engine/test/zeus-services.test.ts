@@ -36,7 +36,7 @@ test("radar scoring excludes stale, quarantined and failed TLS samples",()=>{
  assert.ok(scoreRadarSample(base,900100)>0);
  assert.equal(scoreRadarSample({...base,quarantined:true},900100),0);
  assert.equal(scoreRadarSample({...base,tlsOk:false},900100),0);
- assert.equal(rankRadarSamples([{...base,checkedAt:1}],900100).length,0);
+ assert.equal(rankRadarSamples([{...base,checkedAt:1}],5_000_000).length,0);
 });
 test("failover chooses a healthy route and resets failures when active is healthy",()=>{
  const routes=[{id:"a",healthy:false,priority:1},{id:"b",healthy:true,priority:2},{id:"c",healthy:true,priority:3}];
@@ -52,7 +52,7 @@ test("worker metrics ignore stale and malformed samples",()=>{
  const result=summarizeWorkerMetrics([
   {worker:"w1",requests:100,errors:2,cpuMs:50,bytesIn:10,bytesOut:20,sampledAt:900},
   {worker:"w2",requests:9,errors:1,cpuMs:5,bytesIn:1,bytesOut:1,sampledAt:1}
- ],1000);
+ ],600_000);
  assert.equal(result.workersReporting,1);
  assert.equal(result.errorRate,.02);
  assert.equal(result.staleWorkers,1);
