@@ -19,3 +19,12 @@ test("generated Worker definitions retain the shared D1/KV and service bindings"
   assert.match(generator, /kv\("RATE_LIMIT", realRate\)/);
   assert.match(generator, /kv\("BOT_STATE", realState\)/);
 });
+
+test("all five recovery Worker templates enable runtime observability", async () => {
+  for (const role of ["watchdog", "diagnostician", "repair", "deployment", "validator"]) {
+    const template = await readFile(new URL("../recovery/wrangler." + role + ".toml", import.meta.url), "utf8");
+    assert.match(template, /\[observability\]/, role);
+    assert.match(template, /enabled = true/, role);
+    assert.match(template, /head_sampling_rate = 1\.0/, role);
+  }
+});
