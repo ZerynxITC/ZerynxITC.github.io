@@ -56,8 +56,19 @@ async function cf(path, options = {}) {
   throw new Error(`Cloudflare API retry budget exhausted for ${path}`);
 }
 
+async function listAll(path) {
+  const all = [];
+  for (let page = 1; page <= 20; page++) {
+    const batch = await cf(path + (path.includes("?") ? "&" : "?") + "per_page=100&page=" + page);
+    if (!Array.isArray(batch)) throw new Error("Cloudflare returned an invalid resource list for " + path);
+    all.push(...batch);
+    if (batch.length < 100) return all;
+  }
+  throw new Error("Cloudflare resource listing exceeded the safe 2000-item pagination limit: " + path);
+}
+
 async function ensureD1(name) {
-  const existing = await cf(`/accounts/${accountId}/d1/database?per_page=100`);
+  const existing = await listAll(`/accounts/${accountId}/d1/database`);
   const found = (existing || []).find((item) => item.name === name);
   if (found) return found.uuid;
   if (!allowResourceCreate) throw new Error(`Existing D1 database ${name} was not found. Refusing to create or rebind storage during a repair deployment.`);
@@ -70,7 +81,7 @@ async function ensureD1(name) {
 }
 
 async function ensureKv(title) {
-  const existing = await cf(`/accounts/${accountId}/storage/kv/namespaces?per_page=100`);
+  const existing = await listAll(`/accounts/${accountId}/storage/kv/namespaces`);
   const found = (existing || []).find((item) => item.title === title);
   if (found) return found.id;
   if (!allowResourceCreate) throw new Error(`Existing KV namespace ${title} was not found. Refusing to create or rebind storage during a repair deployment.`);
@@ -89,6 +100,24 @@ const telemetryD1Id = await ensureD1("zerynx-config-telemetry");
 const rateLimitId = await ensureKv("zerynx-config-engine-rate-limit");
 const botStateId = await ensureKv("zerynx-config-engine-state");
 
+const validD1 = value =>
+  /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(value) ||
+  /^[a-f0-9]{32}$/i.test(value);
+const validKv = value => /^[a-f0-9]{32}$/i.test(value);
+for (const [name, id] of [
+  ["zerynx-config-engine", d1Id],
+  ["zerynx-config-radar", radarD1Id],
+  ["zerynx-config-telemetry", telemetryD1Id]
+]) {
+  if (!validD1(id)) throw new Error(`Cloudflare returned an invalid D1 identifier for ${name}`);
+}
+for (const [name, id] of [
+  ["zerynx-config-engine-rate-limit", rateLimitId],
+  ["zerynx-config-engine-state", botStateId]
+]) {
+  if (!validKv(id)) throw new Error(`Cloudflare returned an invalid KV namespace identifier for ${name}`);
+}
+
 const template = await readFile("wrangler.template.toml", "utf8");
 const config = template
   .replaceAll("__D1_DATABASE_ID__", d1Id)
@@ -103,10 +132,8 @@ const config = template
 if (config.includes("__D1_DATABASE_ID__") || config.includes("__RADAR_D1_DATABASE_ID__") || config.includes("__TELEMETRY_D1_DATABASE_ID__") || config.includes("__RATE_LIMIT_KV_ID__") || config.includes("__BOT_STATE_KV_ID__") || config.includes("__WORKERS_SUBDOMAIN__") || config.includes("__NODE_HOST_ALLOWLIST__") || config.includes("__EDGE_WORKER_HOSTS__")) {
   throw new Error("Cloudflare resource placeholders were not fully resolved.");
 }
-await writeFile("wrangler.toml", config, { mode: 0o600 });
-console.log("Verified/provisioned three D1 databases and two KV namespaces; generated wrangler.toml without modifying existing stored data.");
-console.log("Main D1 ID:", d1Id);
-console.log("Radar D1 ID:", radarD1Id);
-console.log("Telemetry D1 ID:", telemetryD1Id);
-console.log("RATE_LIMIT KV ID:", rateLimitId);
-console.log("BOT_STATE KV ID:", botStateId);
+await writeFile("wrangler.toml.tmp", config, { mode: 0o600 });
+const { rename } = await import("node:fs/promises");
+await rename("wrangler.toml.tmp", "wrangler.toml");
+console.log("Cloudflare resource bootstrap verified: 3 D1 databases + 2 KV namespaces.");
+console.log("Resolved all five real Cloudflare IDs into the runner-local wrangler.toml; no IDs or secrets were committed.");
