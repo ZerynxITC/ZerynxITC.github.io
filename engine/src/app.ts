@@ -516,12 +516,12 @@ async function revokeAdminSubscription(request: Request, env: Env, id: string): 
 
 async function setAdminSubscriptionStatus(request: Request, env: Env, id: string): Promise<Response> {
   if (!authorized(request, internalToken(env, "admin"))) return json({ ok: false, error: "UNAUTHORIZED" }, 401);
-  const unavailable = dbUnavailable(env); if (unavailable) return unavailable;
   if (!/^[A-Za-z0-9_-]{16,80}$/.test(id)) return json({ ok: false, error: "INVALID_SUBSCRIPTION_ID" }, 400);
   const body = await readJson(request, env);
   if (!body) return json({ ok: false, error: "INVALID_JSON_OR_BODY_TOO_LARGE" }, 400);
   const next = typeof body.status === "string" ? body.status.trim().toLowerCase() : "";
   if (!["active", "suspended", "revoked"].includes(next)) return json({ ok: false, error: "INVALID_SUBSCRIPTION_STATUS" }, 400);
+  const unavailable = dbUnavailable(env); if (unavailable) return unavailable;
   try {
     const current = await env.DB!.prepare(
       "SELECT id, status, expires_at, unlimited_expiry, quota_bytes, used_bytes FROM subscriptions WHERE id = ? LIMIT 1"
