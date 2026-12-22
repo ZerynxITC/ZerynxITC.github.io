@@ -9,6 +9,10 @@ const recoveryDir = resolve(engine, "recovery", "generated");
 const fail = (message) => { throw new Error("FLEET_PREFLIGHT_FAILED: " + message); };
 validateWorkerLayout();
 
+// Cloudflare D1 IDs are UUIDs; KV namespace IDs are 32-character hex strings.
+const validD1Id = value => /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(value) || /^[a-f0-9]{32}$/i.test(value);
+const validKvId = value => /^[a-f0-9]{32}$/i.test(value);
+
 async function readConfigs(directory, prefix) {
   const files = (await readdir(directory)).filter(name => name.endsWith(".toml")).sort();
   const expected = prefix === "cluster" ? MAIN_WORKERS : RECOVERY_WORKERS;
@@ -24,10 +28,12 @@ async function readConfigs(directory, prefix) {
         source.includes("__TELEMETRY_D1_DATABASE_ID__") || source.includes("__CF_ACCOUNT_ID__")) {
       fail(file + " contains an unresolved provisioning placeholder");
     }
-    if (!/^[a-f0-9]{32}$/i.test((/^database_id\s*=\s*"([^"]+)"\s*$/m.exec(source)?.[1] || "00000000000000000000000000000000")) &&
-        source.includes("database_id")) fail(file + " contains an invalid D1 id");
-    if (!/^[a-f0-9]{32}$/i.test((/^id\s*=\s*"([^"]+)"\s*$/m.exec(source)?.[1] || "00000000000000000000000000000000")) &&
-        source.includes("id =")) fail(file + " contains an invalid KV id");
+    for (const match of source.matchAll(/^database_id\s*=\s*"([^"]+)"\s*$/gm)) {
+      if (!validD1Id(match[1])) fail(file + " contains an invalid D1 id");
+    }
+    for (const match of source.matchAll(/^id\s*=\s*"([^"]+)"\s*$/gm)) {
+      if (!validKvId(match[1])) fail(file + " contains an invalid KV id");
+    }
     try { await access(resolve(dirname(path), main)); }
     catch { fail(file + " references missing entrypoint " + main); }
     output.push({ name, source, file });
