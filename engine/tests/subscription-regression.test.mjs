@@ -36,14 +36,15 @@ test("new subscriptions expose one canonical URL for dashboard navigation and cl
   assert.match(dashboard, /API\+"\/api\/v1\/subscriptions\/"\+encodeURIComponent\(token\)/);
 });
 
-test("new subscriptions generate 16 multi-protocol profiles across Worker and DNS pools", () => {
+test("new subscriptions generate 24 VLESS Trojan and Shadowsocks profiles across Worker and DNS pools", () => {
   assert.match(worker, /const \{ TRANSPORT_PROFILES \} = await import\("\.\/transport-profiles"\)/);
   assert.match(worker, /const \{ resolveWorkerIPv4s \} = await import\("\.\/dns-resolver"\)/);
-  assert.match(worker, /protocols:\["VLESS","Trojan"\]/);
+  assert.match(worker, /protocols:\["VLESS","Trojan","Shadowsocks AES-256-GCM"\]/);
   assert.match(worker, /buildTransportConfigs\(clientUuid, endpoint\.host, \[profile\], 443, route, index, endpoint\.address\)/);
   assert.match(worker, /buildTrojanConfigs\(clientUuid, endpoint\.host, \[profile\], 443, route, index \+ 4, endpoint\.address\)/);
-  assert.match(worker, /selectProfileEndpoint\(targets, index \+ TRANSPORT_PROFILES\.length, endpointRotation \+ 1\)/);
-  assert.match(worker, /selectProfileEndpoint\(targets, index, endpointRotation\)/);
+  assert.match(worker, /buildShadowsocksConfigs\(shadowsocksPassword, endpoint\.host, \[profile\], 443, route, index, endpoint\.address\)/);
+  assert.match(worker, /selectProfileEndpoint\(rankedTargets, index \+ TRANSPORT_PROFILES\.length, endpointRotation \+ 1\)/);
+  assert.match(worker, /selectProfileEndpoint\(rankedTargets, index, endpointRotation\)/);
   assert.match(worker, /generateEdgeTransportProfiles\(clientUuid, rotatedHosts, route, env\.RADAR_DB, 1\)/);
   assert.match(worker, /const routeTargets = String\(route \|\| ""\)\.toLowerCase\(\) === "de" \? hosts\.slice\(0, 1\) : hosts\.slice\(0, 4\)/);
 });
