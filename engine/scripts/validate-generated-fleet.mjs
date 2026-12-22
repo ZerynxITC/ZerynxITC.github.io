@@ -7,11 +7,11 @@ const engine = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const clusterDir = resolve(engine, "cluster", "generated");
 const recoveryDir = resolve(engine, "recovery", "generated");
 const fail = (message) => { throw new Error("FLEET_PREFLIGHT_FAILED: " + message); };
+const validD1 = value =>
+  /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(value) ||
+  /^[a-f0-9]{32}$/i.test(value);
+const validKv = value => /^[a-f0-9]{32}$/i.test(value);
 validateWorkerLayout();
-
-// Cloudflare D1 IDs are UUIDs; KV namespace IDs are 32-character hex strings.
-const validD1Id = value => /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(value) || /^[a-f0-9]{32}$/i.test(value);
-const validKvId = value => /^[a-f0-9]{32}$/i.test(value);
 
 async function readConfigs(directory, prefix) {
   const files = (await readdir(directory)).filter(name => name.endsWith(".toml")).sort();
@@ -24,16 +24,20 @@ async function readConfigs(directory, prefix) {
     const name = /^name\s*=\s*"([^"]+)"\s*$/m.exec(source)?.[1];
     const main = /^main\s*=\s*"([^"]+)"\s*$/m.exec(source)?.[1];
     if (!name || !main) fail(file + " is missing name/main");
-    if (source.includes("__BOT_STATE_KV_ID__") || source.includes("__D1_DATABASE_ID__") ||
-        source.includes("__TELEMETRY_D1_DATABASE_ID__") || source.includes("__CF_ACCOUNT_ID__")) {
-      fail(file + " contains an unresolved provisioning placeholder");
-    }
-    for (const match of source.matchAll(/^database_id\s*=\s*"([^"]+)"\s*$/gm)) {
-      if (!validD1Id(match[1])) fail(file + " contains an invalid D1 id");
-    }
-    for (const match of source.matchAll(/^id\s*=\s*"([^"]+)"\s*$/gm)) {
-      if (!validKvId(match[1])) fail(file + " contains an invalid KV id");
-    }
+    if (/__[A-Z0-9_]+__/.test(source)) fail(file + " contains an unresolved provisioning placeholder");
+    const d1Ids = [...source.matchAll(/^database_id\s*=\s*"([^"]+)"\s*$/gm)].map(match => match[1]);
+    const kvIds = [...source.matchAll(/^id\s*=\s*"([^"]+)"\s*$/gm)].map(match => match[1]);
+    if (d1Ids.some(id => !validD1(id))) fail(file + " contains an invalid D1 ID");
+    if (kvIds.some(id => !validKv(id))) fail(file + " contains an invalid KV ID");
+
+    const expectedD1 = prefix === "cluster"
+      ? (name.startsWith("zerynx-core-") ? 3 : name.startsWith("zerynx-radar-pool-") ? 1 : 0)
+      : (name === "zerynx-recovery-repair" ? 1 : 0);
+    const expectedKv = prefix === "cluster"
+      ? (name.startsWith("zerynx-core-") ? 2 : 0)
+      : 1;
+    if (d1Ids.length !== expectedD1) fail(file + " has " + d1Ids.length + " D1 bindings; expected " + expectedD1);
+    if (kvIds.length !== expectedKv) fail(file + " has " + kvIds.length + " KV bindings; expected " + expectedKv);
     try { await access(resolve(dirname(path), main)); }
     catch { fail(file + " references missing entrypoint " + main); }
     output.push({ name, source, file });
@@ -62,6 +66,8 @@ console.log(JSON.stringify({
   main_workers: cluster.length,
   recovery_workers: recovery.length,
   total_workers: all.length,
+  d1_bindings_validated: all.reduce((n, item) => n + [...item.source.matchAll(/^database_id\s*=/gm)].length, 0),
+  kv_bindings_validated: all.reduce((n, item) => n + [...item.source.matchAll(/^id\s*=/gm)].length, 0),
   service_bindings_validated: true,
   entrypoints_validated: true,
   unresolved_placeholders: 0,
