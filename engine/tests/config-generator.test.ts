@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { buildTransportConfigs, buildTrojanConfigs, validateTransportConfig } from "../src/config-generator.ts";
+import { buildTransportConfigs, buildTrojanConfigs, buildShadowsocksConfigs, validateTransportConfig } from "../src/config-generator.ts";
 import { TRANSPORT_PROFILES } from "../src/transport-profiles.ts";
 
 const uuid = "9d2c7f70-5d7a-4e7a-9e77-4d8c1f2a3b4c";
@@ -73,4 +73,21 @@ test("pins connection to a public IPv4 while preserving the Worker hostname for 
   assert.equal(parsedTrojan.hostname, ip);
   assert.equal(parsedTrojan.searchParams.get("sni"), host);
   assert.equal(parsedTrojan.searchParams.get("host"), host);
+});
+
+
+test("builds Shadowsocks AEAD WebSocket profiles bound to the subscription token", () => {
+  const token = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+  const configs = buildShadowsocksConfigs(token, host, TRANSPORT_PROFILES.slice(0, 4), 443, "de", 0, "104.16.0.1");
+  assert.equal(configs.length, 4);
+  assert.ok(configs.every(item => item.protocol === "shadowsocks-ws-tls"));
+  assert.equal(new Set(configs.map(item => item.uri)).size, 4);
+  for (const item of configs) {
+    const uri = new URL(item.uri);
+    assert.equal(uri.protocol, "ss:");
+    assert.equal(atob(decodeURIComponent(uri.username)), "aes-256-gcm:" + token);
+    const plugin = uri.searchParams.get("plugin") || "";
+    assert.match(plugin, /^v2ray-plugin;tls;host=/);
+    assert.ok(plugin.includes("/api/v1/shadowsocks/" + token + "/" + item.profile_id));
+  }
 });
