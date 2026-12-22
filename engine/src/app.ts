@@ -580,7 +580,10 @@ async function getRadarCachedIPs(db: D1Database | undefined, host: string): Prom
   }
 }
 
-async function generateEdgeTransportProfiles(clientUuid: string, hosts: string[], route: string, radarDb?: D1Database) {
+async function generateEdgeTransportProfiles(clientUuid: string, hosts: string[], route: string, radarDb?: D1Database, endpointRotation = 0) {
+  if (!Number.isSafeInteger(endpointRotation) || endpointRotation < 0 || endpointRotation > 64) {
+    throw new TypeError("INVALID_ENDPOINT_ROTATION");
+  }
   const { TRANSPORT_PROFILES } = await import("./transport-profiles");
   const { buildTransportConfigs, buildTrojanConfigs } = await import("./config-generator");
   const { selectProfileEndpoint } = await import("./endpoint-selector");
@@ -604,11 +607,11 @@ async function generateEdgeTransportProfiles(clientUuid: string, hosts: string[]
   if (!targets.length) throw new Error("NO_HEALTHY_EDGE_TARGETS");
 
   const vless = TRANSPORT_PROFILES.map((profile, index) => {
-    const endpoint = selectProfileEndpoint(targets, index, 0);
+    const endpoint = selectProfileEndpoint(targets, index, endpointRotation);
     return buildTransportConfigs(clientUuid, endpoint.host, [profile], 443, route, index, endpoint.address)[0];
   });
   const trojan = TRANSPORT_PROFILES.map((profile, index) => {
-    const endpoint = selectProfileEndpoint(targets, index + TRANSPORT_PROFILES.length, 1);
+    const endpoint = selectProfileEndpoint(targets, index + TRANSPORT_PROFILES.length, endpointRotation + 1);
     return buildTrojanConfigs(clientUuid, endpoint.host, [profile], 443, route, index + 4, endpoint.address)[0];
   });
   const generated = [...vless, ...trojan];
@@ -628,7 +631,7 @@ export async function validateGeneratedConfigs(
   route: string,
   env: Env,
   subscriptionId: string,
-  alternateFactory?: (clientUuid: string, hosts: string[], route: string, radarDb?: D1Database) => Promise<GeneratedTransportConfig[]>
+  alternateFactory?: (clientUuid: string, hosts: string[], route: string, radarDb?: D1Database, endpointRotation?: number) => Promise<GeneratedTransportConfig[]>
 ): Promise<{ configs: GeneratedTransportConfig[]; summary: Record<string, number | boolean> }> {
   if (env.CONFIG_TESTING_REQUIRED !== "true") {
     return { configs, summary: { required: false, tested: 0, verified: 0, replaced: 0, kept_after_two_timeouts: 0 } };
@@ -670,8 +673,8 @@ export async function validateGeneratedConfigs(
     if (!alternatePromise) {
       const rotatedHosts = hosts.length > 1 ? [...hosts.slice(1), hosts[0]] : hosts;
       alternatePromise = alternateFactory
-        ? alternateFactory(clientUuid, rotatedHosts, route, env.RADAR_DB)
-        : generateEdgeTransportProfiles(clientUuid, rotatedHosts, route, env.RADAR_DB);
+        ? alternateFactory(clientUuid, rotatedHosts, route, env.RADAR_DB, 1)
+        : generateEdgeTransportProfiles(clientUuid, rotatedHosts, route, env.RADAR_DB, 1);
     }
     return alternatePromise;
   };
