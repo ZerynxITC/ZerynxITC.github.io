@@ -527,6 +527,7 @@ async function setAdminSubscriptionStatus(request: Request, env: Env, id: string
       "SELECT id, status, expires_at, unlimited_expiry, quota_bytes, used_bytes FROM subscriptions WHERE id = ? LIMIT 1"
     ).bind(id).first<Record<string, unknown>>();
     if (!current) return json({ ok: false, error: "SUBSCRIPTION_NOT_FOUND" }, 404);
+    if (next === "active" && current.status === "revoked") return json({ ok: false, error: "REVOKED_CREDENTIALS_REMOVED" }, 409);
     if (next === "active") {
       const expiryValid = Number(current.unlimited_expiry || 0) === 1 || Date.parse(String(current.expires_at || "")) > Date.now();
       const quotaValid = current.quota_bytes === null || Number(current.used_bytes || 0) < Number(current.quota_bytes);
