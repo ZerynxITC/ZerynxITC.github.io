@@ -46,7 +46,7 @@ test("tester validates Shadowsocks AEAD credentials and the complete 24-profile 
  assert.equal(ss.profile_id,"de-balanced");
  assert.equal(ss.uuid,token);
  const lines=[...profiles.map(p=>makeUri("vless",p)),...profiles.map(p=>makeUri("trojan",p)),...profiles.map(p=>makeShadowsocks(p))];
- const report=validateConfigFeed(btoa(lines.join("\\n")),engineHost,allowed);
+ const report=validateConfigFeed(btoa(lines.join("\n")),engineHost,allowed);
  assert.equal(report.count,24);
  assert.equal(report.vless_count,8);
  assert.equal(report.trojan_count,8);
