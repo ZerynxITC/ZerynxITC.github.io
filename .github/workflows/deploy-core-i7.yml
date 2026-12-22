@@ -74,6 +74,10 @@ jobs:
           admin="$(openssl rand -hex 32)"
           usage="$(openssl rand -hex 32)"
           internal_json="$(jq -cn --arg admin "$admin" --arg usage "$usage" '{admin:$admin,usage:$usage}')"
+          # Mask generated credentials before Actions emits step environment details.
+          for secret in "$tester" "$radar" "$cluster" "$recovery" "$admin" "$usage" "$internal_json"; do
+            echo "::add-mask::$secret"
+          done
           {
             echo "CF_ACCOUNT_ID=$account_id"
             echo "CF_WORKERS_SUBDOMAIN=$subdomain"
