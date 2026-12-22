@@ -1,0 +1,198 @@
+name: ZERYNX CORE i7 — Guarded Fleet Deployment
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirm_deploy:
+        description: "Explicitly authorize deployment of the 25-Worker CORE i7 fleet"
+        required: true
+        default: false
+        type: boolean
+      bootstrap_resources:
+        description: "Create missing D1/KV resources (leave off when resources already exist)"
+        required: true
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+
+concurrency:
+  group: zerynx-core-i7-cloudflare-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: ${{ inputs.confirm_deploy == true }}
+    runs-on: ubuntu-latest
+    environment: cloudflare-production
+    timeout-minutes: 60
+    env:
+      CF_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CF_ACCOUNT_ID: ${{ vars.CF_ACCOUNT_ID }}
+      CF_WORKERS_SUBDOMAIN: ${{ vars.CF_WORKERS_SUBDOMAIN }}
+      CF_ALLOW_RESOURCE_CREATE: ${{ inputs.bootstrap_resources }}
+      TESTER_TOKEN: ${{ secrets.CORE_TESTER_TOKEN }}
+      RADAR_TOKEN: ${{ secrets.CORE_RADAR_TOKEN }}
+      CLUSTER_INTERNAL_TOKEN: ${{ secrets.CORE_CLUSTER_INTERNAL_TOKEN }}
+      RECOVERY_TOKEN: ${{ secrets.CORE_RECOVERY_TOKEN }}
+      INTERNAL_TOKENS_JSON: ${{ secrets.CORE_INTERNAL_TOKENS_JSON }}
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: engine/package-lock.json
+
+      - name: Validate deployment credentials without printing them
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "${#CF_API_TOKEN}" -ge 32 || { echo "::error::Missing/short CLOUDFLARE_API_TOKEN"; exit 1; }
+          [[ "$CF_ACCOUNT_ID" =~ ^[a-fA-F0-9]{32}$ ]] || { echo "::error::Set repository variable CF_ACCOUNT_ID"; exit 1; }
+          [[ "$CF_WORKERS_SUBDOMAIN" =~ ^[a-zA-Z0-9-]{3,63}$ ]] || { echo "::error::Set repository variable CF_WORKERS_SUBDOMAIN"; exit 1; }
+          for name in TESTER_TOKEN RADAR_TOKEN CLUSTER_INTERNAL_TOKEN RECOVERY_TOKEN; do
+            value="${!name}"
+            test "${#value}" -ge 32 || { echo "::error::Missing/short $name secret"; exit 1; }
+          done
+          printf '%s' "$INTERNAL_TOKENS_JSON" | jq -e '
+            type == "object" and
+            (.admin | type == "string" and length >= 32) and
+            (.usage | type == "string" and length >= 32)
+          ' >/dev/null || { echo "::error::CORE_INTERNAL_TOKENS_JSON must contain admin and usage tokens (32+ characters each)"; exit 1; }
+
+      - name: Install and verify engine
+        working-directory: engine
+        run: |
+          npm ci --no-audit --no-fund
+          npm run typecheck
+          npm test
+
+      - name: Verify or explicitly bootstrap three D1 and two KV resources
+        working-directory: engine
+        run: node scripts/provision-cloudflare.mjs
+
+      - name: Generate and validate the 25-Worker fleet
+        working-directory: engine
+        run: |
+          node --experimental-strip-types cluster/generate-configs.mjs
+          npm run validate:fleet
+
+      - name: Dry-run bundle all 25 Workers before touching production
+        working-directory: engine
+        shell: bash
+        run: |
+          set -euo pipefail
+          for config in cluster/generated/*.toml recovery/generated/*.toml; do
+            worker="$(basename "$config" .toml)"
+            npx wrangler deploy --dry-run --outdir "/tmp/$worker" --config "$config"
+          done
+
+      - name: Apply D1 migrations to the three shared databases
+        working-directory: engine
+        run: |
+          npx wrangler d1 migrations apply DB --remote --config cluster/generated/wrangler.zerynx-core-01.toml
+          npx wrangler d1 migrations apply RADAR_DB --remote --config cluster/generated/wrangler.zerynx-radar-pool-01.toml
+          npx wrangler d1 migrations apply DB --remote --config recovery/generated/wrangler.zerynx-recovery-repair.toml
+
+      - name: Deploy tester, radar and optimizer dependencies
+        working-directory: engine
+        shell: bash
+        run: |
+          set -euo pipefail
+          make_secret_file() {
+            local output="$1"
+            shift
+            jq -n "$@" > "$output"
+            chmod 600 "$output"
+          }
+          tester_file="$(mktemp)"
+          radar_file="$(mktemp)"
+          optimizer_file="$(mktemp)"
+          trap 'rm -f "$tester_file" "$radar_file" "$optimizer_file"' EXIT
+          make_secret_file "$tester_file" --arg token "$TESTER_TOKEN" '{PROBE_TOKEN:$token}'
+          make_secret_file "$radar_file" --arg token "$RADAR_TOKEN" '{INTERNAL_TOKEN:$token}'
+          make_secret_file "$optimizer_file" --arg token "$CLUSTER_INTERNAL_TOKEN" '{INTERNAL_TOKEN:$token}'
+          for config in cluster/generated/wrangler.zerynx-config-tester-*.toml; do
+            npx wrangler deploy --config "$config" --secrets-file "$tester_file"
+          done
+          for config in cluster/generated/wrangler.zerynx-radar-pool-*.toml; do
+            npx wrangler deploy --config "$config" --secrets-file "$radar_file"
+          done
+          npx wrangler deploy --config cluster/generated/wrangler.zerynx-optimizer-01.toml --secrets-file "$optimizer_file"
+
+      - name: Deploy seven core Workers
+        working-directory: engine
+        shell: bash
+        run: |
+          set -euo pipefail
+          secrets_file="$(mktemp)"
+          trap 'rm -f "$secrets_file"' EXIT
+          jq -n --arg tester "$TESTER_TOKEN" --arg internal "$INTERNAL_TOKENS_JSON"             '{TESTER_TOKEN:$tester,INTERNAL_TOKENS_JSON:$internal}' > "$secrets_file"
+          chmod 600 "$secrets_file"
+          for config in cluster/generated/wrangler.zerynx-core-*.toml; do
+            npx wrangler deploy --config "$config" --secrets-file "$secrets_file"
+          done
+
+      - name: Deploy coordinator, gateways and subscription delivery
+        working-directory: engine
+        shell: bash
+        run: |
+          set -euo pipefail
+          coordinator_file="$(mktemp)"
+          trap 'rm -f "$coordinator_file"' EXIT
+          jq -n --arg cluster "$CLUSTER_INTERNAL_TOKEN" --arg radar "$RADAR_TOKEN" --arg tester "$TESTER_TOKEN"             '{CLUSTER_INTERNAL_TOKEN:$cluster,RADAR_TOKEN:$radar,TESTER_TOKEN:$tester}' > "$coordinator_file"
+          chmod 600 "$coordinator_file"
+          npx wrangler deploy --config cluster/generated/wrangler.zerynx-coordinator-01.toml --secrets-file "$coordinator_file"
+          for config in cluster/generated/wrangler.zerynx-gateway-*.toml cluster/generated/wrangler.zerynx-subscription-*.toml; do
+            npx wrangler deploy --config "$config"
+          done
+
+      - name: Deploy guarded recovery plane (automatic repair remains disabled)
+        working-directory: engine
+        shell: bash
+        run: |
+          set -euo pipefail
+          recovery_file="$(mktemp)"
+          deployment_file="$(mktemp)"
+          trap 'rm -f "$recovery_file" "$deployment_file"' EXIT
+          jq -n --arg token "$RECOVERY_TOKEN" '{RECOVERY_TOKEN:$token}' > "$recovery_file"
+          jq -n --arg token "$RECOVERY_TOKEN" --arg cf "$CF_API_TOKEN"             '{RECOVERY_TOKEN:$token,CLOUDFLARE_API_TOKEN:$cf}' > "$deployment_file"
+          chmod 600 "$recovery_file" "$deployment_file"
+          npx wrangler deploy --config recovery/generated/wrangler.zerynx-recovery-validator.toml --secrets-file "$recovery_file"
+          npx wrangler deploy --config recovery/generated/wrangler.zerynx-recovery-diagnostician.toml --secrets-file "$recovery_file"
+          npx wrangler deploy --config recovery/generated/wrangler.zerynx-recovery-deployment.toml --secrets-file "$deployment_file"
+          npx wrangler deploy --config recovery/generated/wrangler.zerynx-recovery-repair.toml --secrets-file "$recovery_file"
+          npx wrangler deploy --config recovery/generated/wrangler.zerynx-recovery-watchdog.toml --secrets-file "$recovery_file"
+
+      - name: Verify health of the deployed 25-Worker fleet
+        working-directory: engine
+        shell: bash
+        run: |
+          set -euo pipefail
+          for config in cluster/generated/*.toml recovery/generated/*.toml; do
+            worker="$(sed -n 's/^name = "\([^"]*\)"/\1/p' "$config" | head -n1)"
+            path="/health"
+            [[ "$worker" == zerynx-core-* ]] && path="/api/v1/health"
+            url="https://$worker.$CF_WORKERS_SUBDOMAIN.workers.dev$path"
+            ok=false
+            for attempt in 1 2 3 4 5 6; do
+              status="$(curl -sS --max-time 12 -o /tmp/zerynx-health -w '%{http_code}' "$url" || true)"
+              if [[ "$status" == "200" ]] && jq -e '.ok == true' /tmp/zerynx-health >/dev/null 2>&1; then
+                ok=true
+                break
+              fi
+              sleep 3
+            done
+            echo "$worker health: $status"
+            if [[ "$ok" != true ]]; then
+              cat /tmp/zerynx-health || true
+              echo "::error::$worker failed its health check"
+              exit 1
+            fi
+          done
+          echo "All 25 Workers passed their health endpoint checks."
+          echo "::notice::Recovery auto-repair remains disabled until known-good Worker version IDs are recorded and validated."
