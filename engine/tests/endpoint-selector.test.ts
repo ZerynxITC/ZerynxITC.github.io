@@ -29,3 +29,11 @@ test("rejects empty or invalid endpoint selection inputs", () => {
   assert.throws(() => selectProfileEndpoint([], 0), /NO_PROFILE_HOST_TARGETS/);
   assert.throws(() => selectProfileEndpoint(targets, -1), /INVALID_PROFILE_INDEX/);
 });
+
+test("single-gateway recovery rotation selects a different DNS IP for replacement configs", () => {
+  const isolated = [{ host: "edge-only.workers.dev", addresses: ["104.16.8.1", "104.16.8.2", "104.16.8.3"] }];
+  const first = selectProfileEndpoint(isolated, 0, 0);
+  const replacement = selectProfileEndpoint(isolated, 0, 1);
+  assert.equal(first.host, replacement.host);
+  assert.notEqual(first.address, replacement.address);
+});
