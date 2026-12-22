@@ -741,8 +741,8 @@ export async function validateGeneratedConfigs(
     if (!alternatePromise) {
       const rotatedHosts = hosts.length > 1 ? [...hosts.slice(1), hosts[0]] : hosts;
       alternatePromise = alternateFactory
-        ? alternateFactory(clientUuid, rotatedHosts, route, env.RADAR_DB, 1)
-        : generateEdgeTransportProfiles(clientUuid, rotatedHosts, route, env.RADAR_DB, 1);
+        ? alternateFactory(clientUuid, rotatedHosts, route, env.RADAR_DB, 1, shadowsocksPassword)
+        : generateEdgeTransportProfiles(clientUuid, rotatedHosts, route, env.RADAR_DB, 1, shadowsocksPassword);
     }
     return alternatePromise;
   };
@@ -869,7 +869,7 @@ async function createSubscription(request: Request, env: Env, publicRequest = fa
   let generatedConfigs = baseConfigs;
   let validationSummary: Record<string, number | boolean> = { required: false, tested: 0, verified: 0, replaced: 0, kept_after_two_timeouts: 0 };
   try {
-    const validation = await validateGeneratedConfigs(baseConfigs, clientUuid, hosts, serverCode.toLowerCase(), env, id);
+    const validation = await validateGeneratedConfigs(baseConfigs, clientUuid, hosts, serverCode.toLowerCase(), env, id, undefined, shadowsocksPassword);
     generatedConfigs = validation.configs;
     validationSummary = validation.summary;
   } catch (error) {
