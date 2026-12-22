@@ -18,6 +18,7 @@ export interface SubscriptionProfile {
   sni?: string;
   path?: string;
   serviceName?: string;
+  method?: string;
   enabled: boolean;
 }
 
@@ -28,7 +29,7 @@ export function validateProfile(p: SubscriptionProfile): SubscriptionProfile {
   if (p.protocol === "vless" && !p.uuid) throw new Error("VLESS_UUID_REQUIRED");
   if (p.protocol === "trojan" && !p.password) throw new Error("TROJAN_PASSWORD_REQUIRED");
   if (p.protocol === "vmess" && !p.uuid) throw new Error("VMESS_UUID_REQUIRED");
-  if (p.protocol === "shadowsocks" && !p.password) throw new Error("SHADOWSOCKS_PASSWORD_REQUIRED");
+  if (p.protocol === "shadowsocks" && (!p.password || (p.method || "aes-256-gcm") !== "aes-256-gcm")) throw new Error("SHADOWSOCKS_AES_256_GCM_REQUIRED");
   if (p.sni && !/^(?=.{1,253}$)[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?$/i.test(p.sni)) throw new Error("PROFILE_INVALID_SNI");
   return { ...p, server: p.server.trim().toLowerCase(), sni: p.sni?.trim().toLowerCase() };
 }
@@ -49,6 +50,7 @@ export function decodeSubscriptionBase64(value: string): string {
 export function toSingBox(profile: SubscriptionProfile): Record<string, unknown> {
   const p = validateProfile(profile);
   assertRuntimeSupported(p.protocol, p.transport);
+  if (p.protocol === "shadowsocks") return { type: "shadowsocks", ...common, method: "aes-256-gcm", password: p.password };
   if (p.protocol !== "vless" && p.protocol !== "trojan") throw new Error("SINGBOX_PROTOCOL_NOT_ENABLED");
   const tls = p.tls ? { enabled: true, server_name: p.sni || p.server, utls: { enabled: true, fingerprint: "chrome" } } : { enabled: false };
   const common = { tag: p.id, server: p.server, server_port: p.port, tls, transport: p.transport === "websocket" ? { type: "ws", path: p.path || "/" } : undefined };
@@ -59,6 +61,10 @@ export function toSingBox(profile: SubscriptionProfile): Record<string, unknown>
 export function toClashProxy(profile: SubscriptionProfile): Record<string, unknown> {
   const p = validateProfile(profile);
   assertRuntimeSupported(p.protocol, p.transport);
+  if (p.protocol === "shadowsocks") return {
+    name: p.name, type: "ss", server: p.server, port: p.port, cipher: "aes-256-gcm", password: p.password,
+    udp: false, plugin: "v2ray-plugin", "plugin-opts": { mode: "websocket", tls: p.tls, host: p.sni || p.server, path: p.path || "/" }
+  };
   if (p.protocol !== "vless" && p.protocol !== "trojan") throw new Error("CLASH_PROTOCOL_NOT_ENABLED");
   return {
     name: p.name, type: p.protocol, server: p.server, port: p.port,
