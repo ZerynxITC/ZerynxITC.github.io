@@ -1193,7 +1193,9 @@ async function handle(request: Request, env: Env, ctx?: ExecutionContext): Promi
   if (path === "/api/v1/admin/subscriptions" && request.method === "GET") return adminSubscriptions(request, env);
   if (path === "/api/v1/admin/nodes" && request.method === "GET") return adminNodes(request, env);
   if (path === "/api/v1/admin/events" && request.method === "GET") return adminEvents(request, env);
-  const statusMatch = path.match(/^\\/api\\/v1\\/admin\\/subscriptions\\/([A-Za-z0-9_-]+)\\/status$/);\n  if (statusMatch && request.method === "POST") return setAdminSubscriptionStatus(request, env, statusMatch[1]);\n  const revokeMatch = path.match(/^\/api\/v1\/admin\/subscriptions\/([A-Za-z0-9_-]+)\/revoke$/);
+  const statusMatch = path.match(/^\/api\/v1\/admin\/subscriptions\/([A-Za-z0-9_-]+)\/status$/);
+  if (statusMatch && request.method === "POST") return setAdminSubscriptionStatus(request, env, statusMatch[1]);
+  const revokeMatch = path.match(/^\/api\/v1\/admin\/subscriptions\/([A-Za-z0-9_-]+)\/revoke$/);
   if (revokeMatch && request.method === "POST") return revokeAdminSubscription(request, env, revokeMatch[1]);
   if (path === "/api/v1/capacity" && request.method === "GET") return capacity(env, ctx);
   if (path === "/api/v1/admin/nodes" && request.method === "POST") return upsertNode(request, env);
