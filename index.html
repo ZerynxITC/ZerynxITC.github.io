@@ -67,6 +67,22 @@ body{background:radial-gradient(ellipse at 78% 7%,#5269c33a,transparent 34%),rad
 @media(max-width:850px){.hero{padding:70px 0 58px}.heroGrid{gap:30px}.courseGrid{grid-template-columns:1fr}.course{grid-template-columns:auto minmax(0,1fr) auto}}
 @media(max-width:620px){.hero{padding:54px 0 42px}.orbit{width:245px}.core{width:116px;height:116px;border-radius:30px}.core span{font-size:4.2rem}.core small{font-size:.44rem;bottom:12px}.course{grid-template-columns:auto minmax(0,1fr);gap:12px;padding:15px}.course-cta{grid-column:2;justify-self:start}.brand-story{border-radius:22px}.card{border-radius:21px}}
 @media(prefers-reduced-motion:reduce){.orbit{animation:none}.card,.course,.btn,.reveal{transition:none}}
+
+/* HERO VISUAL FIX — remove record-like orbital rings; make the Z mark the hero */
+.heroVisual{min-height:390px;filter:drop-shadow(0 30px 55px #0008)}
+.orbit{width:min(390px,88vw);aspect-ratio:1;border:0;border-radius:0;background:none;box-shadow:none;transform:none;animation:none;position:relative}
+.orbit:before,.orbit:after{content:"";position:absolute;inset:50%;width:265px;height:265px;border:1px solid #79caff35;border-radius:34px;transform:translate(-50%,-50%) rotate(45deg);background:linear-gradient(145deg,#6daeff08,#6d7cff02);box-shadow:0 0 45px #648aff12;animation:frameDrift 9s ease-in-out infinite}
+.orbit:after{width:215px;height:215px;border-color:#8d83ff45;border-radius:27px;transform:translate(-50%,-50%) rotate(45deg) scale(.94);animation:frameDrift 9s ease-in-out infinite reverse}
+.core{position:absolute;inset:50% auto auto 50%;width:174px;height:174px;border-radius:42px;display:grid;place-items:center;gap:0;background:linear-gradient(145deg,#d4ffff 0%,#72d4ff 35%,#7774ff 76%,#9c78ff 100%);color:#071020;transform:translate(-50%,-50%) perspective(700px) rotateX(13deg) rotateY(-17deg) rotateZ(-7deg);box-shadow:inset 0 3px 5px #fff,inset 0 -18px 26px #263b9b88,8px 18px 0 -5px #293a8a,13px 24px 28px -8px #000b,0 0 55px #6a9dff70;animation:markFloat 6s ease-in-out infinite}
+.core:before{inset:7px;border:1px solid #ffffff80;border-radius:34px}
+.core span{font-size:6.4rem;color:#071020;background:none;filter:none;text-shadow:0 3px 0 #ffffff60;transform:skew(-8deg) translateY(-3px)}
+.core small{bottom:17px;color:#14224e;font-size:.5rem;letter-spacing:2.5px;text-shadow:none;transform:none}
+@keyframes markFloat{0%,100%{translate:0 0;rotate:0deg}50%{translate:0 -10px;rotate:1deg}}
+@keyframes frameDrift{0%,100%{opacity:.7}50%{opacity:1}}
+@media(max-width:850px){.heroVisual{min-height:320px}.orbit{width:320px}}
+@media(max-width:620px){.heroVisual{min-height:285px}.orbit{width:270px}.orbit:before{width:205px;height:205px;border-radius:27px}.orbit:after{width:165px;height:165px;border-radius:22px}.core{width:132px;height:132px;border-radius:33px}.core:before{border-radius:26px}.core span{font-size:4.9rem}.core small{bottom:12px;font-size:.42rem}}
+@media(prefers-reduced-motion:reduce){.core,.orbit:before,.orbit:after{animation:none}}
+
 </style></head>
 <body>
 <header class="top"><div class="wrap nav"><a class="brand" href="#home"><span class="logo" aria-hidden="true"><svg viewBox="0 0 64 64" focusable="false"><path d="M12 13h40v9L25 43h27v9H12v-9l27-21H12z"/></svg></span><span>ZERYNX</span></a><nav class="links" aria-label="ناوبری اصلی"><a href="#about">درباره</a><a href="#services">پروژه‌ها</a><a href="/config.html">کانفیگ رایگان</a><a href="/subscription.html">ساب من</a><a href="#courses">دوره‌ها</a><a href="#collaboration">همکاری</a></nav><a class="btn" href="https://t.me/Zerynx_Support_Bot" target="_blank" rel="noopener"><i class="bi bi-telegram"></i> پشتیبانی</a><button class="menu" id="menu" aria-label="منو" aria-expanded="false"><i class="bi bi-list"></i></button></div><nav class="mobile" id="mobile"><a href="#about">درباره</a><a href="#services">پروژه‌ها</a><a href="/config.html">کانفیگ رایگان</a><a href="/subscription.html">ساب من</a><a href="#courses">دوره‌ها</a><a href="/terms.html">شرایط استفاده</a><a href="#collaboration">همکاری</a></nav></header>
