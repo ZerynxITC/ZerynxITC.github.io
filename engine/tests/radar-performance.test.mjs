@@ -181,8 +181,8 @@ test("backup gateways deploy the full engine with shared D1/KV and their own wor
 
 test("core Worker binds its internal secret atomically with the Worker code", async () => {
   const workflow = await readFile(new URL("../../.github/workflows/deploy-engine.yml", import.meta.url), "utf8");
-  const start = workflow.indexOf("Deploy Config Engine Worker in place");
-  const end = workflow.indexOf("Verify core Worker after atomic code and secret deployment", start);
+  const start = workflow.indexOf("Deploy Config Engine with guarded 1101 delete/recreate");
+  const end = workflow.indexOf("Verify core Worker app root readiness after atomic code and secret deployment", start);
   const deploy = workflow.slice(start, end);
   assert.match(deploy, /wrangler deploy --config wrangler\.toml --secrets-file/);
   assert.doesNotMatch(deploy, /wrangler secret put INTERNAL_TOKENS_JSON/);
