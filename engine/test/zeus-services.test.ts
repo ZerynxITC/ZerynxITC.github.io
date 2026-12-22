@@ -62,7 +62,7 @@ test("backup schema is checked before restore",()=>{
  assert.deepEqual(validateBackupEnvelope(backup).payload,{users:[]});
  assert.throws(()=>validateBackupEnvelope({schema:"v0"}),/BACKUP_SCHEMA_MISMATCH/);
 });
-test("Telegram proxy link rejects non-HTTPS targets",()=>{
- assert.match(buildTelegramWebProxyLink("@my_test_bot","https://proxy.example.com/"),/^https:\/\/t\.me\//);
- assert.throws(()=>buildTelegramWebProxyLink("my_test_bot","http://proxy.example.com"),/HTTPS_PROXY_URL_REQUIRED/);
+test("Telegram bot start link rejects non-HTTPS targets",()=>{
+ assert.match(buildTelegramBotStartLink("@my_test_bot","https://proxy.example.com/"),/^https:\/\/t\.me\//);
+ assert.throws(()=>buildTelegramBotStartLink("my_test_bot","http://proxy.example.com"),/HTTPS_PAYLOAD_URL_REQUIRED/);
 });
