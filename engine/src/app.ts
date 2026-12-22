@@ -705,7 +705,12 @@ export async function validateGeneratedConfigs(
     if (replacementResult.kind === "timeout") {
       const retry = await runTest(replacement, testerIndex);
       if (retry.kind === "pass") return { config: replacement, verified: true, replaced: true, timeoutKept: false };
-      if (retry.kind === "timeout") return { config: replacement, verified: false, replaced: true, timeoutKept: true };
+      if (retry.kind === "timeout") {
+        const third = await runTest(replacement, testerIndex);
+        if (third.kind === "pass") return { config: replacement, verified: true, replaced: true, timeoutKept: false };
+        if (third.kind === "timeout") return { config: replacement, verified: false, replaced: true, timeoutKept: true };
+        if (third.kind === "infra") throw new Error("CONFIG_TESTER_INFRASTRUCTURE_FAILURE:" + (third.error || "unknown"));
+      }
       if (retry.kind === "infra") throw new Error("CONFIG_TESTER_INFRASTRUCTURE_FAILURE:" + (retry.error || "unknown"));
     }
     if (replacementResult.kind === "infra") throw new Error("CONFIG_TESTER_INFRASTRUCTURE_FAILURE:" + (replacementResult.error || "unknown"));
