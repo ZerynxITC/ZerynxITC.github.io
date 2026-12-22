@@ -4,7 +4,7 @@ import {
  validateProfile, encodeSubscriptionBase64, decodeSubscriptionBase64, toSingBox, toClashProxy,
  activateOnFirstConnection, addUsage, resetQuota, quotaState, scoreRadarSample, rankRadarSamples,
  chooseFailover, summarizeWorkerMetrics, createBackupEnvelope, validateBackupEnvelope, buildTelegramBotStartLink
-} from "../src/zeus-services.ts";
+} from "../src/zerynx-services.ts";
 
 const vless={id:"p1",name:"Edge DE",protocol:"vless",transport:"websocket",server:"edge.example.com",port:443,uuid:"123e4567-e89b-12d3-a456-426614174000",tls:true,sni:"edge.example.com",path:"/ws",enabled:true};
 test("subscription profile validation and supported exports",()=>{
