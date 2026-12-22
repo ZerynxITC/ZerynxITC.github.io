@@ -61,6 +61,7 @@ jobs:
           trap 'rm -f "$SECRETS_FILE"' EXIT
           jq -n --arg internal "$WORKER_INTERNAL_TOKENS_JSON" '{INTERNAL_TOKENS_JSON:$internal}' > "$SECRETS_FILE"
           chmod 600 "$SECRETS_FILE"
+          node scripts/replace-worker-on-1101.mjs --config wrangler.toml --secrets-file "$SECRETS_FILE" --subdomain "$CF_WORKERS_SUBDOMAIN" --probe-path / --probe-path /api/v1/health
           npx wrangler deploy --config wrangler.toml --secrets-file "$SECRETS_FILE"
           node scripts/replace-worker-on-1101.mjs --config wrangler.toml --secrets-file "$SECRETS_FILE" --subdomain "$CF_WORKERS_SUBDOMAIN" --probe-path / --probe-path /api/v1/health
       - name: Reconcile the four logical Edge records in D1 (no schema changes)
