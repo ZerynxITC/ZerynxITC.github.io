@@ -1185,9 +1185,14 @@ async function adminCoreI7(request: Request, env: Env): Promise<Response> {
       main_worker_count: MAIN_WORKER_COUNT,
       recovery_worker_count: RECOVERY_WORKER_COUNT,
       logical_core_count: CORE_COUNT,
+      radar_tasks: { total: CORE_COUNT * 10, ip: CORE_COUNT * 5, dns: CORE_COUNT * 5, radar_workers: WORKER_LAYOUT.filter(worker => worker.role === "radar").length },
+      logical_components_per_core: { repositories: 6, engines: 4, gateway_paths: 4, d1_partitions: 3, kv_partitions: 2, optimizers: 2 },
+      physical_storage: { d1_databases: 3, kv_namespaces: 2 },
+      subscription_profiles: { total: 16, vless: 8, trojan: 8 },
+      tester_worker_count: WORKER_LAYOUT.filter(worker => worker.role === "tester").length,
       worker_layout: WORKER_LAYOUT,
       cores: Array.from({ length: CORE_COUNT }, (_, index) => getCoreTopology(index + 1)),
-      storage_note: "D1/KV entries are logical per-core partitions; physical resource provisioning requires a separate quota and consistency review.",
+      storage_note: "Seven logical cores share exactly three physical D1 databases and two physical KV namespaces; logical partitions are not extra Cloudflare resources.",
       production_mutation: false
     });
   } catch (error) {
