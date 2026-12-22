@@ -48,3 +48,19 @@ test("subscription replaces a rejected profile with the same protocol and profil
  assert.equal(result.configs[0].uri,alternates[0].uri);
  assert.equal(result.summary.replaced,1);
 });
+
+test("subscription accepts a config that succeeds on the third timeout retry",async()=>{
+ const configs=configSet(),attempts=new Map(),{env,calls}=envWithTester(async(body)=>{
+  if(body.config!==configs[0].uri)return Response.json({ok:true});
+  const count=(attempts.get(body.config)||0)+1;attempts.set(body.config,count);
+  return count<3
+   ? Response.json({ok:false,timeout:true,error:"VLESS_TCP_RESPONSE_TIMEOUT"},{status:422})
+   : Response.json({ok:true});
+ });
+ const result=await validateGeneratedConfigs(configs,"client-uuid",["edge-1.workers.dev"],"de",env,"sub-third-pass");
+ assert.equal(result.configs[0].uri,configs[0].uri);
+ assert.equal(result.summary.verified,16);
+ assert.equal(result.summary.kept_after_two_timeouts,0);
+ assert.equal(result.summary.tested,18);
+ assert.equal(calls.reduce((a,b)=>a+b,0),18);
+});
