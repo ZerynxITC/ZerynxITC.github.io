@@ -396,7 +396,7 @@ jobs:
           NODE
 
       - name: Inspect core Worker route, current version and known stable version
-        if: failure() && steps.verify-core-atomic.outcome == 'failure'
+        if: failure() && (steps.deploy-main.outcome == 'failure' || steps.verify-core-atomic.outcome == 'failure')
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ env.CF_ACCOUNT_ID }}
@@ -466,7 +466,7 @@ jobs:
           rm -f "$LOG_FILE" "$BODY_FILE"
 
       - name: Collect Cloudflare runtime exception details for all four Workers
-        if: failure() && (steps.verify-core-atomic.outcome == 'failure' || steps.verify-core-postsecret.outcome == 'failure' || steps.verify-engine-replicas.outcome == 'failure')
+        if: failure() && (steps.deploy-main.outcome == 'failure' || steps.verify-core-atomic.outcome == 'failure' || steps.verify-core-postsecret.outcome == 'failure' || steps.verify-engine-replicas.outcome == 'failure')
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ env.CF_ACCOUNT_ID }}
