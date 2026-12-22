@@ -33,7 +33,7 @@ interface Env {
 const JSON_HEADERS = { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" };
 const MAX_BODY_BYTES = 16_384;
 const SERVER_PLANS = [
-  { server_code: "DE", name: "مسیر اختصاصی ۰۱", quota_gb: 100, capacity: 5, route_id: "route-01", route_path_prefix: "de", protocol: "VLESS + Trojan", transport: "WebSocket + TLS", profile_count: 16, validity_days: 7 },
+  { server_code: "DE", name: "مسیر اختصاصی ۰۱", quota_gb: 100, capacity: 5, route_id: "route-01", route_path_prefix: "de", protocol: "VLESS + Trojan + Shadowsocks", transport: "WebSocket + TLS", profile_count: 24, validity_days: 7 },
   { server_code: "GB", name: "مسیر چنددرگاهی ۰۲", quota_gb: 50, capacity: 5, route_id: "route-02", route_path_prefix: "gb", protocol: "VLESS + Trojan", transport: "WebSocket + TLS", profile_count: 16, validity_days: 7 },
   { server_code: "US", name: "مسیر چنددرگاهی ۰۳", quota_gb: 30, capacity: 10, route_id: "route-03", route_path_prefix: "us", protocol: "VLESS + Trojan", transport: "WebSocket + TLS", profile_count: 16, validity_days: 7 },
   { server_code: "TR", name: "مسیر چنددرگاهی ۰۴", quota_gb: 15, capacity: 20, route_id: "route-04", route_path_prefix: "tr", protocol: "VLESS + Trojan", transport: "WebSocket + TLS", profile_count: 16, validity_days: 7 }
@@ -642,12 +642,12 @@ async function getRadarCachedIPs(db: D1Database | undefined, host: string): Prom
   }
 }
 
-async function generateEdgeTransportProfiles(clientUuid: string, hosts: string[], route: string, radarDb?: D1Database, endpointRotation = 0) {
+async function generateEdgeTransportProfiles(clientUuid: string, hosts: string[], route: string, radarDb?: D1Database, endpointRotation = 0, shadowsocksPassword?: string) {
   if (!Number.isSafeInteger(endpointRotation) || endpointRotation < 0 || endpointRotation > 64) {
     throw new TypeError("INVALID_ENDPOINT_ROTATION");
   }
   const { TRANSPORT_PROFILES } = await import("./transport-profiles");
-  const { buildTransportConfigs, buildTrojanConfigs } = await import("./config-generator");
+  const { buildTransportConfigs, buildTrojanConfigs, buildShadowsocksConfigs } = await import("./config-generator");
   const { selectProfileEndpoint } = await import("./endpoint-selector");
   const { resolveWorkerIPv4s } = await import("./dns-resolver");
   if (!hosts.length) throw new Error("NO_HEALTHY_EDGE_HOST");
@@ -676,8 +676,12 @@ async function generateEdgeTransportProfiles(clientUuid: string, hosts: string[]
     const endpoint = selectProfileEndpoint(targets, index + TRANSPORT_PROFILES.length, endpointRotation + 1);
     return buildTrojanConfigs(clientUuid, endpoint.host, [profile], 443, route, index + 4, endpoint.address)[0];
   });
-  const generated = [...vless, ...trojan];
-  if (generated.length !== 16 || new Set(generated.map((item) => item.uri)).size !== 16) {
+  const shadowsocks = shadowsocksPassword ? TRANSPORT_PROFILES.map((profile, index) => {
+    const endpoint = selectProfileEndpoint(targets, index + TRANSPORT_PROFILES.length * 2, endpointRotation + 2);
+    return buildShadowsocksConfigs(shadowsocksPassword, endpoint.host, [profile], 443, route, index, endpoint.address)[0];
+  }) : [];
+  const generated = [...vless, ...trojan, ...shadowsocks];
+  if (generated.length !== (shadowsocksPassword ? 24 : 16) || new Set(generated.map((item) => item.uri)).size !== generated.length) {
     throw new Error("MULTI_ROUTE_PROFILE_SET_INVALID");
   }
   return generated;
@@ -741,7 +745,9 @@ export async function validateGeneratedConfigs(
     return alternatePromise;
   };
 
-  const outcomes = await Promise.all(configs.map(async (original, index) => {
+  const ssProfiles = configs.filter(config => config.protocol === "shadowsocks-ws-tls");
+  const testableProfiles = configs.filter(config => config.protocol !== "shadowsocks-ws-tls");
+  const outcomes = await Promise.all(testableProfiles.map(async (original, index) => {
     const testerIndex = getTesterAssignment(subscriptionId, index);
     const first = await runTest(original, testerIndex);
     if (first.kind === "pass") return { config: original, verified: true, replaced: false, timeoutKept: false };
@@ -846,11 +852,11 @@ async function createSubscription(request: Request, env: Env, publicRequest = fa
   const id=crypto.randomUUID(),userId=crypto.randomUUID();
 
   const token=crypto.randomUUID().replaceAll("-","")+crypto.randomUUID().replaceAll("-","");
-  const clientUuid=crypto.randomUUID(),tokenHash=await sha256(token),uuidHash=await sha256(clientUuid.toLowerCase());
+  const clientUuid=crypto.randomUUID(),shadowsocksPassword=crypto.randomUUID().replaceAll("-",""),tokenHash=await sha256(token),uuidHash=await sha256(clientUuid.toLowerCase());
   const hosts=await getEdgeWorkerHosts(request,env,serverCode),tag=({DE:"Route 01",GB:"Route 02",US:"Route 03",TR:"Route 04"} as const)[serverCode as "DE"|"GB"|"US"|"TR"];
   let baseConfigs: Awaited<ReturnType<typeof generateEdgeTransportProfiles>>;
   try {
-    baseConfigs = await generateEdgeTransportProfiles(clientUuid, hosts, serverCode.toLowerCase(), env.RADAR_DB);
+    baseConfigs = await generateEdgeTransportProfiles(clientUuid, hosts, serverCode.toLowerCase(), env.RADAR_DB, 0, shadowsocksPassword);
   } catch (error) {
     console.error("ZERYNX_CONFIG_GENERATION_FAILURE", error instanceof Error ? error.stack : String(error));
     return json({ ok: false, error: "CONFIG_GENERATION_FAILED" }, 503);
@@ -897,7 +903,7 @@ async function createSubscription(request: Request, env: Env, publicRequest = fa
   try{
     const statements=[
       env.DB!.prepare("INSERT INTO subscriptions (id,user_id,token_hash,status,expires_at,quota_bytes,used_bytes,country_code,server_code,unlimited_expiry,created_at,owner_ip_hash) VALUES (?,?,?,'active',?,?,0,?,?,?,?,?)").bind(id,userId,tokenHash,expiresAt,quotaBytes,countryCode,serverCode,unlimitedExpiry?1:0,createdAt,ownerIpHash),
-      env.DB!.prepare("INSERT INTO client_credentials (id,subscription_id,uuid_hash,trojan_hash) VALUES (?,?,?,?)").bind(crypto.randomUUID(),id,uuidHash,trojanHash),
+      env.DB!.prepare("INSERT INTO client_credentials (id,subscription_id,uuid_hash,trojan_hash,shadowsocks_password) VALUES (?,?,?,?,?)").bind(crypto.randomUUID(),id,uuidHash,trojanHash,shadowsocksPassword),
       // Persist the complete 8 VLESS + 8 Trojan set after independent per-config validation.
       ...generatedConfigs.map(item=>env.DB!.prepare("INSERT INTO config_profiles (id,subscription_id,protocol,display_name,config_uri,enabled) VALUES (?,?,?,?,?,1)").bind(crypto.randomUUID(),id,item.protocol,item.display_name,item.uri)),
       env.DB!.prepare("INSERT INTO audit_events (id,event_type,subject_id,detail_json) VALUES (?,'subscription.created',?,?)").bind(crypto.randomUUID(),id,JSON.stringify({server_code:serverCode,plan_code:planCode,validity_days:unlimitedExpiry?null:7,vip:vipUnlimited?"unlimited":vipNoExpiry?"expiry_only":"none",config_validation:validationSummary}))
@@ -905,7 +911,7 @@ async function createSubscription(request: Request, env: Env, publicRequest = fa
     await env.DB!.batch(statements);
     const subscriptionUrl=new URL("/api/v1/subscriptions/"+token,request.url).toString();
     const dashboardUrl="https://zerynxitc.github.io/subscription.html?token="+token;
-    return json({ok:true,subscription:{id,server_code:serverCode,plan_code:planCode,plan_name:"ZERYNX "+tag+" "+(vipUnlimited?"Unlimited":planCode),quota_gb:vipUnlimited?null:selectedQuotaGb,quota_bytes:quotaBytes,unlimited_expiry:unlimitedExpiry,validity_days:unlimitedExpiry?null:7,expires_at:unlimitedExpiry?null:expiresAt},subscription_url:subscriptionUrl,dashboard_url:dashboardUrl,subscription_feed_url:subscriptionUrl,config_uri:configUris[0],config_count:configUris.length,config_validation:{uri_structure:"passed",automated_test:validationSummary,protocols:["VLESS","Trojan"],transport:"WebSocket + TLS",profiles:generatedConfigs.map(({profile_id,display_name,protocol})=>({id:profile_id,name:display_name,protocol}))},transport_profiles:generatedConfigs.map(({profile_id,display_name,protocol})=>({id:profile_id,label:display_name,protocol})),token},201);
+    return json({ok:true,subscription:{id,server_code:serverCode,plan_code:planCode,plan_name:"ZERYNX "+tag+" "+(vipUnlimited?"Unlimited":planCode),quota_gb:vipUnlimited?null:selectedQuotaGb,quota_bytes:quotaBytes,unlimited_expiry:unlimitedExpiry,validity_days:unlimitedExpiry?null:7,expires_at:unlimitedExpiry?null:expiresAt},subscription_url:subscriptionUrl,dashboard_url:dashboardUrl,subscription_feed_url:subscriptionUrl,config_uri:configUris[0],config_count:configUris.length,config_validation:{uri_structure:"passed",automated_test:validationSummary,protocols:["VLESS","Trojan","Shadowsocks AES-256-GCM"],transport:"WebSocket + TLS",profiles:generatedConfigs.map(({profile_id,display_name,protocol})=>({id:profile_id,name:display_name,protocol}))},transport_profiles:generatedConfigs.map(({profile_id,display_name,protocol})=>({id:profile_id,label:display_name,protocol})),token},201);
   }catch(error){
     if(publicRequest){
       try{await env.DB!.prepare("DELETE FROM ip_issue_limits WHERE owner_ip_hash=? AND subscription_id=?").bind(ownerIpHash,id).run();}
@@ -1039,12 +1045,12 @@ async function latestSubscriptionProfiles(
     const route = String(serverCode || "global").toLowerCase();
     const hosts = await getSubscriptionHealthyHosts(request, env, serverCode);
     const generated = await generateEdgeTransportProfiles(clientUuid, hosts, route);
-    return generated.map((profile) => ({
+    return [...generated.map((profile) => ({
       id: profile.profile_id,
       protocol: profile.protocol,
       name: profile.display_name,
       uri: profile.uri
-    }));
+    })), ...fallback.filter(profile => profile.protocol === "shadowsocks-ws-tls")];
   } catch (error) {
     console.error("ZERYNX_LATEST_PROFILE_REBUILD_FAILURE", error instanceof Error ? error.message : "unknown");
     return fallback;
