@@ -93,6 +93,7 @@ test("each server plan advertises twenty-four validated subscription profiles", 
   assert.equal((source.match(/profile_count: 24/g) || []).length, 4);
   assert.match(source, /buildTransportConfigs\(clientUuid, endpoint\.host, \[profile\], 443, route, index, endpoint\.address\)/);
   assert.match(source, /buildTrojanConfigs\(clientUuid, endpoint\.host, \[profile\], 443, route, index \+ 4, endpoint\.address\)/);
+  assert.match(source, /buildShadowsocksConfigs\(shadowsocksPassword, endpoint\.host, \[profile\], 443, route, index, endpoint\.address\)/);
 });
 
 
