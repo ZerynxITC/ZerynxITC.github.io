@@ -318,7 +318,7 @@ async function adminOverview(request: Request, env: Env): Promise<Response> {
   try {
     const now = new Date().toISOString();
     const recentCutoff = new Date(Date.now() - 5 * 60 * 1000).toISOString();
-    const [totals, byServer, nodes, profiles, recentActivity] = await Promise.all([
+    const [totals, byServer, nodes, profiles, recentActivity, sessions] = await Promise.all([
       env.DB!.prepare(
         "SELECT COUNT(*) AS total, " +
         "SUM(CASE WHEN status='active' AND expires_at>? AND (quota_bytes IS NULL OR used_bytes<quota_bytes) THEN 1 ELSE 0 END) AS active, " +
@@ -345,7 +345,8 @@ async function adminOverview(request: Request, env: Env): Promise<Response> {
         "expires_at, quota_bytes, used_bytes, last_usage_at, " +
         "CASE WHEN last_usage_at>=? THEN 1 ELSE 0 END AS recently_active_5m " +
         "FROM subscriptions ORDER BY COALESCE(last_usage_at, created_at) DESC LIMIT 50"
-      ).bind(recentCutoff).all<Record<string, unknown>>()
+      ).bind(recentCutoff).all<Record<string, unknown>>(),
+      env.DB!.prepare("SELECT COUNT(*) AS active FROM active_sessions WHERE last_seen_at >= ?").bind(new Date(Date.now() - 90_000).toISOString()).first<Record<string, number>>()
     ]);
     const t = totals || {};
     const n = nodes || {};
@@ -362,6 +363,7 @@ async function adminOverview(request: Request, env: Env): Promise<Response> {
         finite_quota_bytes: Number(t.finite_quota_bytes || 0)
       },
       profiles: { enabled: Number(profiles?.total || 0) },
+      sessions: { active: Number(sessions?.active || 0) },
       nodes: {
         configured: Number(n.configured || 0),
         online: Number(n.online || 0)
