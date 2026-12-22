@@ -84,23 +84,29 @@ async function ensureKv(title) {
 
 // Provision sequentially to avoid bursts that trigger Cloudflare account rate limits.
 const d1Id = await ensureD1("zerynx-config-engine");
+const radarD1Id = await ensureD1("zerynx-config-radar");
+const telemetryD1Id = await ensureD1("zerynx-config-telemetry");
 const rateLimitId = await ensureKv("zerynx-config-engine-rate-limit");
 const botStateId = await ensureKv("zerynx-config-engine-state");
 
 const template = await readFile("wrangler.template.toml", "utf8");
 const config = template
   .replaceAll("__D1_DATABASE_ID__", d1Id)
+  .replaceAll("__RADAR_D1_DATABASE_ID__", radarD1Id)
+  .replaceAll("__TELEMETRY_D1_DATABASE_ID__", telemetryD1Id)
   .replaceAll("__RATE_LIMIT_KV_ID__", rateLimitId)
   .replaceAll("__BOT_STATE_KV_ID__", botStateId)
    .replaceAll("__WORKERS_SUBDOMAIN__", workersSubdomain)
   .replaceAll("__NODE_HOST_ALLOWLIST__", ["zerynx-engine-prod-v2", "zerynx-edge-canary-01", "zerynx-edge-replacement-02", "zerynx-edge-replacement-03", "zerynx-edge-replacement-04"].map((name) => `${name}.${workersSubdomain}.workers.dev`).join(","))
   .replaceAll("__EDGE_WORKER_HOSTS__", ["zerynx-edge-canary-01", "zerynx-edge-replacement-02", "zerynx-edge-replacement-03", "zerynx-edge-replacement-04"].map((name) => `${name}.${workersSubdomain}.workers.dev`).join(","));
 
-if (config.includes("__D1_DATABASE_ID__") || config.includes("__RATE_LIMIT_KV_ID__") || config.includes("__BOT_STATE_KV_ID__") || config.includes("__WORKERS_SUBDOMAIN__") || config.includes("__NODE_HOST_ALLOWLIST__") || config.includes("__EDGE_WORKER_HOSTS__")) {
+if (config.includes("__D1_DATABASE_ID__") || config.includes("__RADAR_D1_DATABASE_ID__") || config.includes("__TELEMETRY_D1_DATABASE_ID__") || config.includes("__RATE_LIMIT_KV_ID__") || config.includes("__BOT_STATE_KV_ID__") || config.includes("__WORKERS_SUBDOMAIN__") || config.includes("__NODE_HOST_ALLOWLIST__") || config.includes("__EDGE_WORKER_HOSTS__")) {
   throw new Error("Cloudflare resource placeholders were not fully resolved.");
 }
 await writeFile("wrangler.toml", config, { mode: 0o600 });
-console.log("Verified/provisioned D1 and two KV namespaces; generated wrangler.toml without modifying existing stored data.");
-console.log("D1 ID:", d1Id);
+console.log("Verified/provisioned three D1 databases and two KV namespaces; generated wrangler.toml without modifying existing stored data.");
+console.log("Main D1 ID:", d1Id);
+console.log("Radar D1 ID:", radarD1Id);
+console.log("Telemetry D1 ID:", telemetryD1Id);
 console.log("RATE_LIMIT KV ID:", rateLimitId);
 console.log("BOT_STATE KV ID:", botStateId);

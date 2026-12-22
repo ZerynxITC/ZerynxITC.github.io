@@ -1,0 +1,23 @@
+name = "zerynx-recovery-repair"
+main = "worker.ts"
+compatibility_date = "2026-12-01"
+workers_dev = true
+
+[vars]
+RECOVERY_ROLE = "repair"
+WORKER_NAME = "zerynx-recovery-repair"
+AUTO_REPAIR_ENABLED = "false"
+
+[[services]]
+binding = "DEPLOYMENT"
+service = "zerynx-recovery-deployment"
+
+[[kv_namespaces]]
+binding = "RECOVERY_STATE"
+id = "__BOT_STATE_KV_ID__"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "zerynx-config-telemetry"
+database_id = "__TELEMETRY_D1_DATABASE_ID__"
+migrations_dir = "../migrations"

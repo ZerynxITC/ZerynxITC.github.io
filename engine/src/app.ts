@@ -1,9 +1,19 @@
 import { probeD1 } from "./d1-health.ts";
 import { readBoundedJson } from "./request-body.ts";
 import { enforceRateLimit } from "./rate-limit.ts";
+import { WORKER_LAYOUT, getCoreTopology, validateWorkerLayout, getTesterAssignment, rankCandidatesDual, CORE_COUNT, MAIN_WORKER_COUNT, RECOVERY_WORKER_COUNT, TOTAL_WORKER_COUNT } from "./core-i7.ts";
 // @ts-ignore -- vendored JavaScript Worker source is bundled with Wrangler.
+interface InternalWorkerBinding { fetch(request: Request): Promise<Response>; }
 interface Env {
   DB?: D1Database;
+  RADAR_DB?: D1Database;
+  TELEMETRY_DB?: D1Database;
+  TESTER_01?: InternalWorkerBinding;
+  TESTER_02?: InternalWorkerBinding;
+  TESTER_03?: InternalWorkerBinding;
+  TESTER_TOKEN?: string;
+  CONFIG_TESTING_REQUIRED?: string;
+  CORE_ID?: string;
   APP_ENV?: string;
   ALLOWED_ORIGINS?: string;
   INTERNAL_TOKENS_JSON?: string;
@@ -102,8 +112,23 @@ function dbUnavailable(env: Env): Response | null {
   return env.DB ? null : json({ ok: false, error: "DATABASE_NOT_CONFIGURED" }, 503);
 }
 
+async function probeAuxiliaryD1(db?: D1Database): Promise<boolean> {
+  if (!db) return false;
+  try {
+    await db.prepare("SELECT 1 AS ok").first();
+    return true;
+  } catch { return false; }
+}
+
 async function health(env: Env): Promise<Response> {
-  return probeD1(env.DB);
+  if (!env.DB) return probeD1(env.DB);
+  const [main, radarOk, telemetryOk] = await Promise.all([
+    probeD1(env.DB),
+    probeAuxiliaryD1(env.RADAR_DB),
+    probeAuxiliaryD1(env.TELEMETRY_DB)
+  ]);
+  const ok = main.ok && radarOk && telemetryOk;
+  return json({ ok, status: ok ? "ready" : "temporarily_unavailable", databases: { main: main.ok, radar: radarOk, telemetry: telemetryOk } }, ok ? 200 : 503);
 }
 
 const EDGE_NODE_INDEX: Record<string, number> = { DE: 0, GB: 1, US: 2, TR: 3 };
@@ -145,7 +170,7 @@ async function probeNodes(env: Env): Promise<void> {
       let endpoint = String(node.endpoint || "");
       if (String(node.region || "") === "shared-cloudflare-edge") {
         const routeIndex = EDGE_NODE_INDEX[String(node.id || "").toUpperCase()];
-        const mappedHost = routeIndex === undefined ? "" : edgeHosts[routeIndex] || "";
+        const mappedHost = routeIndex === undefined || edgeHosts.length === 0 ? "" : edgeHosts[routeIndex % edgeHosts.length] || "";
         if (mappedHost) endpoint = "https://" + mappedHost;
       }
       const base = new URL(endpoint);
@@ -527,7 +552,38 @@ async function getEdgeWorkerHosts(request: Request, env: Env, preferredRoute = "
   }
 }
 
-async function generateEdgeTransportProfiles(clientUuid: string, hosts: string[], route: string) {
+async function getRadarCachedIPs(db: D1Database | undefined, host: string): Promise<string[]> {
+  if (!db) return [];
+  try {
+    const rows = await db.prepare(
+      "SELECT payload_json FROM radar_results WHERE host = ? AND radar_kind = 'ip' AND checked_at > ? ORDER BY checked_at DESC LIMIT 35"
+    ).bind(host, Date.now() - 5 * 60 * 1000).all<{ payload_json: string }>();
+    const candidates: Array<{value:string;evidence:{latencyMs:number;successRate:number;freshnessSeconds:number;sampleCount:number;quarantined:boolean}}> = [];
+    for (const row of rows.results || []) {
+      try {
+        const parsed = JSON.parse(row.payload_json) as { checked_at?:string; results?: Array<{ip?:string;latency_ms?:number;success_rate?:number;freshness_seconds?:number;sample_count?:number;quarantined?:boolean}> };
+        const checkedAt=Date.parse(String(parsed.checked_at||""));
+        const freshnessSeconds=Number.isFinite(checkedAt)?Math.max(0,(Date.now()-checkedAt)/1000):300;
+        for (const item of parsed.results || []) {
+          if (typeof item.ip === "string") candidates.push({value:item.ip,evidence:{
+            latencyMs:Number(item.latency_ms),successRate:Number(item.success_rate??0),
+            freshnessSeconds:Number(item.freshness_seconds??freshnessSeconds),sampleCount:Number(item.sample_count??1),
+            quarantined:Boolean(item.quarantined)
+          }});
+        }
+      } catch { /* Ignore malformed radar rows and fall back to live DNS. */ }
+    }
+    return [...new Set(rankCandidatesDual(candidates).slice(0,12).map(item=>item.value))];
+  } catch (error) {
+    console.warn("ZERYNX_RADAR_D1_READ_FAILURE", error instanceof Error ? error.message : "unknown");
+    return [];
+  }
+}
+
+async function generateEdgeTransportProfiles(clientUuid: string, hosts: string[], route: string, radarDb?: D1Database, endpointRotation = 0) {
+  if (!Number.isSafeInteger(endpointRotation) || endpointRotation < 0 || endpointRotation > 64) {
+    throw new TypeError("INVALID_ENDPOINT_ROTATION");
+  }
   const { TRANSPORT_PROFILES } = await import("./transport-profiles");
   const { buildTransportConfigs, buildTrojanConfigs } = await import("./config-generator");
   const { selectProfileEndpoint } = await import("./endpoint-selector");
@@ -537,21 +593,25 @@ async function generateEdgeTransportProfiles(clientUuid: string, hosts: string[]
   // Route 01 is deliberately isolated on its own Worker hostname/IP pool.
   // Routes 02-04 distribute profiles across every freshly healthy gateway.
   const routeTargets = String(route || "").toLowerCase() === "de" ? hosts.slice(0, 1) : hosts.slice(0, 4);
-  const targets = await Promise.all(routeTargets.map(async (host) => ({
+  const targets = await Promise.all(routeTargets.map(async (host) => {
+    const radarAddresses = await getRadarCachedIPs(radarDb, host);
+    return {
     host,
-    addresses: await resolveWorkerIPv4s(host).catch((error) => {
+    addresses: radarAddresses.length
+      ? radarAddresses
+      : await resolveWorkerIPv4s(host).catch((error) => {
       console.warn("ZERYNX_DNS_POOL_FALLBACK", host, error instanceof Error ? error.message : "unknown");
       return [];
     })
-  })));
+  }; }));
   if (!targets.length) throw new Error("NO_HEALTHY_EDGE_TARGETS");
 
   const vless = TRANSPORT_PROFILES.map((profile, index) => {
-    const endpoint = selectProfileEndpoint(targets, index, 0);
+    const endpoint = selectProfileEndpoint(targets, index, endpointRotation);
     return buildTransportConfigs(clientUuid, endpoint.host, [profile], 443, route, index, endpoint.address)[0];
   });
   const trojan = TRANSPORT_PROFILES.map((profile, index) => {
-    const endpoint = selectProfileEndpoint(targets, index + TRANSPORT_PROFILES.length, 1);
+    const endpoint = selectProfileEndpoint(targets, index + TRANSPORT_PROFILES.length, endpointRotation + 1);
     return buildTrojanConfigs(clientUuid, endpoint.host, [profile], 443, route, index + 4, endpoint.address)[0];
   });
   const generated = [...vless, ...trojan];
@@ -559,6 +619,128 @@ async function generateEdgeTransportProfiles(clientUuid: string, hosts: string[]
     throw new Error("MULTI_ROUTE_PROFILE_SET_INVALID");
   }
   return generated;
+}
+
+type GeneratedTransportConfig = Awaited<ReturnType<typeof generateEdgeTransportProfiles>>[number];
+type ConfigTestResult = { kind: "pass" | "timeout" | "reject" | "infra"; error?: string };
+
+export async function validateGeneratedConfigs(
+  configs: GeneratedTransportConfig[],
+  clientUuid: string,
+  hosts: string[],
+  route: string,
+  env: Env,
+  subscriptionId: string,
+  alternateFactory?: (clientUuid: string, hosts: string[], route: string, radarDb?: D1Database, endpointRotation?: number) => Promise<GeneratedTransportConfig[]>
+): Promise<{ configs: GeneratedTransportConfig[]; summary: Record<string, number | boolean> }> {
+  if (env.CONFIG_TESTING_REQUIRED !== "true") {
+    return { configs, summary: { required: false, tested: 0, verified: 0, replaced: 0, kept_after_two_timeouts: 0 } };
+  }
+  const testers = [env.TESTER_01, env.TESTER_02, env.TESTER_03];
+  const token = String(env.TESTER_TOKEN || "");
+  if (testers.some(tester => !tester) || token.length < 32) throw new Error("CONFIG_TESTERS_UNAVAILABLE");
+
+  let testAttempts = 0;
+  const runTest = async (config: GeneratedTransportConfig, testerIndex: number): Promise<ConfigTestResult> => {
+    testAttempts++;
+    const tester = testers[testerIndex];
+    if (!tester) return { kind: "infra", error: "TESTER_BINDING_UNAVAILABLE" };
+    try {
+      const response = await tester.fetch(new Request("https://internal/probe/config", {
+        method: "POST",
+        headers: { "content-type": "application/json", authorization: "Bearer " + token },
+        body: JSON.stringify({ config: config.uri }),
+        signal: AbortSignal.timeout(12_000)
+      }));
+      const payload = await response.json().catch(() => ({})) as Record<string, unknown>;
+      if (response.ok && payload.ok === true) return { kind: "pass" };
+      const message = String(payload.error || "CONFIG_TEST_REJECTED");
+      if (payload.timeout === true || /TIMEOUT/i.test(message)) return { kind: "timeout", error: message };
+      if (response.status >= 500) return { kind: "infra", error: message };
+      return { kind: "reject", error: message };
+    } catch (error) {
+      const name = error instanceof Error ? error.name : "";
+      const message = error instanceof Error ? error.message.slice(0,160) : "TESTER_REQUEST_FAILED";
+      if (name === "TimeoutError" || name === "AbortError" || /TIMEOUT|timed out/i.test(message)) {
+        return { kind: "timeout", error: message };
+      }
+      return { kind: "infra", error: message };
+    }
+  };
+
+  let alternatePromise: Promise<GeneratedTransportConfig[]> | null = null;
+  const getAlternates = () => {
+    if (!alternatePromise) {
+      const rotatedHosts = hosts.length > 1 ? [...hosts.slice(1), hosts[0]] : hosts;
+      alternatePromise = alternateFactory
+        ? alternateFactory(clientUuid, rotatedHosts, route, env.RADAR_DB, 1)
+        : generateEdgeTransportProfiles(clientUuid, rotatedHosts, route, env.RADAR_DB, 1);
+    }
+    return alternatePromise;
+  };
+
+  const outcomes = await Promise.all(configs.map(async (original, index) => {
+    const testerIndex = getTesterAssignment(subscriptionId, index);
+    const first = await runTest(original, testerIndex);
+    if (first.kind === "pass") return { config: original, verified: true, replaced: false, timeoutKept: false };
+    if (first.kind === "infra") throw new Error("CONFIG_TESTER_INFRASTRUCTURE_FAILURE:" + (first.error || "unknown"));
+
+    if (first.kind === "timeout") {
+      const second = await runTest(original, testerIndex);
+      if (second.kind === "pass") return { config: original, verified: true, replaced: false, timeoutKept: false };
+      if (second.kind === "infra") throw new Error("CONFIG_TESTER_INFRASTRUCTURE_FAILURE:" + (second.error || "unknown"));
+      if (second.kind === "timeout") {
+        // A third independent attempt prevents transient network stalls from being mistaken for invalid configs.
+        const third = await runTest(original, testerIndex);
+        if (third.kind === "pass") return { config: original, verified: true, replaced: false, timeoutKept: false };
+        if (third.kind === "infra") throw new Error("CONFIG_TESTER_INFRASTRUCTURE_FAILURE:" + (third.error || "unknown"));
+        if (third.kind === "timeout") {
+          // After three consecutive timeouts, retain the original URI as unverified per policy.
+          return { config: original, verified: false, replaced: false, timeoutKept: true };
+        }
+      }
+    }
+
+    const alternates = await getAlternates();
+    const replacement = alternates.find(candidate =>
+      candidate.protocol === original.protocol &&
+      candidate.profile_id === original.profile_id &&
+      candidate.uri !== original.uri
+    );
+    if (!replacement) throw new Error("CONFIG_REPLACEMENT_UNAVAILABLE:" + original.profile_id);
+    const replacementResult = await runTest(replacement, testerIndex);
+    if (replacementResult.kind === "pass") return { config: replacement, verified: true, replaced: true, timeoutKept: false };
+    if (replacementResult.kind === "timeout") {
+      const retry = await runTest(replacement, testerIndex);
+      if (retry.kind === "pass") return { config: replacement, verified: true, replaced: true, timeoutKept: false };
+      if (retry.kind === "timeout") {
+        const third = await runTest(replacement, testerIndex);
+        if (third.kind === "pass") return { config: replacement, verified: true, replaced: true, timeoutKept: false };
+        if (third.kind === "timeout") return { config: replacement, verified: false, replaced: true, timeoutKept: true };
+        if (third.kind === "infra") throw new Error("CONFIG_TESTER_INFRASTRUCTURE_FAILURE:" + (third.error || "unknown"));
+      }
+      if (retry.kind === "infra") throw new Error("CONFIG_TESTER_INFRASTRUCTURE_FAILURE:" + (retry.error || "unknown"));
+    }
+    if (replacementResult.kind === "infra") throw new Error("CONFIG_TESTER_INFRASTRUCTURE_FAILURE:" + (replacementResult.error || "unknown"));
+    throw new Error("CONFIG_REPLACEMENT_FAILED:" + original.profile_id);
+  }));
+
+  const selected = outcomes.map(item => item.config);
+  const vlessCount = selected.filter(item => item.protocol.startsWith("vless")).length;
+  const trojanCount = selected.filter(item => item.protocol.startsWith("trojan")).length;
+  if (selected.length !== 16 || vlessCount !== 8 || trojanCount !== 8 || new Set(selected.map(item=>item.uri)).size !== 16) {
+    throw new Error("CONFIG_VALIDATION_DISTRIBUTION_FAILED");
+  }
+  return {
+    configs: selected,
+    summary: {
+      required: true,
+      tested: testAttempts,
+      verified: outcomes.filter(item=>item.verified).length,
+      replaced: outcomes.filter(item=>item.replaced).length,
+      kept_after_two_timeouts: outcomes.filter(item=>item.timeoutKept).length
+    }
+  };
 }
 
 async function createSubscription(request: Request, env: Env, publicRequest = false, ctx?: ExecutionContext): Promise<Response> {
@@ -606,14 +788,23 @@ async function createSubscription(request: Request, env: Env, publicRequest = fa
   const hosts=await getEdgeWorkerHosts(request,env,serverCode),tag=({DE:"Route 01",GB:"Route 02",US:"Route 03",TR:"Route 04"} as const)[serverCode as "DE"|"GB"|"US"|"TR"];
   let baseConfigs: Awaited<ReturnType<typeof generateEdgeTransportProfiles>>;
   try {
-    baseConfigs = await generateEdgeTransportProfiles(clientUuid, hosts, serverCode.toLowerCase());
+    baseConfigs = await generateEdgeTransportProfiles(clientUuid, hosts, serverCode.toLowerCase(), env.RADAR_DB);
   } catch (error) {
     console.error("ZERYNX_CONFIG_GENERATION_FAILURE", error instanceof Error ? error.stack : String(error));
     return json({ ok: false, error: "CONFIG_GENERATION_FAILED" }, 503);
   }
   const { sha224Hex } = await import("./sha224");
   const trojanHash=sha224Hex(clientUuid);
-  const generatedConfigs = baseConfigs;
+  let generatedConfigs = baseConfigs;
+  let validationSummary: Record<string, number | boolean> = { required: false, tested: 0, verified: 0, replaced: 0, kept_after_two_timeouts: 0 };
+  try {
+    const validation = await validateGeneratedConfigs(baseConfigs, clientUuid, hosts, serverCode.toLowerCase(), env, id);
+    generatedConfigs = validation.configs;
+    validationSummary = validation.summary;
+  } catch (error) {
+    console.error("ZERYNX_CONFIG_TESTING_FAILURE", error instanceof Error ? error.message : "unknown");
+    return json({ ok: false, error: "CONFIG_VALIDATION_FAILED", diagnostic_id: request.headers.get("cf-ray") || crypto.randomUUID() }, 503);
+  }
   const configUris=generatedConfigs.map((item)=>item.uri);
   if(publicRequest){
     try{
@@ -645,14 +836,14 @@ async function createSubscription(request: Request, env: Env, publicRequest = fa
     const statements=[
       env.DB!.prepare("INSERT INTO subscriptions (id,user_id,token_hash,status,expires_at,quota_bytes,used_bytes,country_code,server_code,unlimited_expiry,created_at,owner_ip_hash) VALUES (?,?,?,'active',?,?,0,?,?,?,?,?)").bind(id,userId,tokenHash,expiresAt,quotaBytes,countryCode,serverCode,unlimitedExpiry?1:0,createdAt,ownerIpHash),
       env.DB!.prepare("INSERT INTO client_credentials (id,subscription_id,uuid_hash,trojan_hash) VALUES (?,?,?,?)").bind(crypto.randomUUID(),id,uuidHash,trojanHash),
-      // Persist exactly one selected VLESS profile. Keep the Trojan credential hash for backward-compatible direct Trojan access and protocol smoke tests.
-      ...baseConfigs.map(item=>env.DB!.prepare("INSERT INTO config_profiles (id,subscription_id,protocol,display_name,config_uri,enabled) VALUES (?,?,?,?,?,1)").bind(crypto.randomUUID(),id,item.protocol,item.display_name,item.uri)),
-      env.DB!.prepare("INSERT INTO audit_events (id,event_type,subject_id,detail_json) VALUES (?,'subscription.created',?,?)").bind(crypto.randomUUID(),id,JSON.stringify({server_code:serverCode,plan_code:planCode,validity_days:unlimitedExpiry?null:7,vip:vipUnlimited?"unlimited":vipNoExpiry?"expiry_only":"none"}))
+      // Persist the complete 8 VLESS + 8 Trojan set after independent per-config validation.
+      ...generatedConfigs.map(item=>env.DB!.prepare("INSERT INTO config_profiles (id,subscription_id,protocol,display_name,config_uri,enabled) VALUES (?,?,?,?,?,1)").bind(crypto.randomUUID(),id,item.protocol,item.display_name,item.uri)),
+      env.DB!.prepare("INSERT INTO audit_events (id,event_type,subject_id,detail_json) VALUES (?,'subscription.created',?,?)").bind(crypto.randomUUID(),id,JSON.stringify({server_code:serverCode,plan_code:planCode,validity_days:unlimitedExpiry?null:7,vip:vipUnlimited?"unlimited":vipNoExpiry?"expiry_only":"none",config_validation:validationSummary}))
     ];
     await env.DB!.batch(statements);
     const subscriptionUrl=new URL("/api/v1/subscriptions/"+token,request.url).toString();
     const dashboardUrl="https://zerynxitc.github.io/subscription.html?token="+token;
-    return json({ok:true,subscription:{id,server_code:serverCode,plan_code:planCode,plan_name:"ZERYNX "+tag+" "+(vipUnlimited?"Unlimited":planCode),quota_gb:vipUnlimited?null:selectedQuotaGb,quota_bytes:quotaBytes,unlimited_expiry:unlimitedExpiry,validity_days:unlimitedExpiry?null:7,expires_at:unlimitedExpiry?null:expiresAt},subscription_url:subscriptionUrl,dashboard_url:dashboardUrl,subscription_feed_url:subscriptionUrl,config_uri:configUris[0],config_count:configUris.length,config_validation:{uri_structure:"passed",protocols:["VLESS","Trojan"],transport:"WebSocket + TLS",profiles:generatedConfigs.map(({profile_id,display_name,protocol})=>({id:profile_id,name:display_name,protocol}))},transport_profiles:generatedConfigs.map(({profile_id,display_name,protocol})=>({id:profile_id,label:display_name,protocol})),token},201);
+    return json({ok:true,subscription:{id,server_code:serverCode,plan_code:planCode,plan_name:"ZERYNX "+tag+" "+(vipUnlimited?"Unlimited":planCode),quota_gb:vipUnlimited?null:selectedQuotaGb,quota_bytes:quotaBytes,unlimited_expiry:unlimitedExpiry,validity_days:unlimitedExpiry?null:7,expires_at:unlimitedExpiry?null:expiresAt},subscription_url:subscriptionUrl,dashboard_url:dashboardUrl,subscription_feed_url:subscriptionUrl,config_uri:configUris[0],config_count:configUris.length,config_validation:{uri_structure:"passed",automated_test:validationSummary,protocols:["VLESS","Trojan"],transport:"WebSocket + TLS",profiles:generatedConfigs.map(({profile_id,display_name,protocol})=>({id:profile_id,name:display_name,protocol}))},transport_profiles:generatedConfigs.map(({profile_id,display_name,protocol})=>({id:profile_id,label:display_name,protocol})),token},201);
   }catch(error){
     if(publicRequest){
       try{await env.DB!.prepare("DELETE FROM ip_issue_limits WHERE owner_ip_hash=? AND subscription_id=?").bind(ownerIpHash,id).run();}
@@ -922,6 +1113,29 @@ async function validateVip(request: Request, env: Env): Promise<Response> {
   if(digest==="1f6a138f8629fe94feff829a4f3037c850b0260b2dbc13262816bf37926caf9e")return json({ok:true,type:"expiry_only"});
   return json({ok:false,error:"INVALID_VIP_CODE"},400);
 }
+async function adminCoreI7(request: Request, env: Env): Promise<Response> {
+  if (!authorized(request, internalToken(env, "admin"))) return json({ ok: false, error: "UNAUTHORIZED" }, 401);
+  try {
+    validateWorkerLayout();
+    return json({
+      ok: true,
+      system: "ZERYNX CORE i7 multi ultra",
+      status: "design_ready_not_deployed",
+      worker_count: TOTAL_WORKER_COUNT,
+      main_worker_count: MAIN_WORKER_COUNT,
+      recovery_worker_count: RECOVERY_WORKER_COUNT,
+      logical_core_count: CORE_COUNT,
+      worker_layout: WORKER_LAYOUT,
+      cores: Array.from({ length: CORE_COUNT }, (_, index) => getCoreTopology(index + 1)),
+      storage_note: "D1/KV entries are logical per-core partitions; physical resource provisioning requires a separate quota and consistency review.",
+      production_mutation: false
+    });
+  } catch (error) {
+    console.error("ZERYNX_CORE_I7_MANIFEST_FAILURE", error instanceof Error ? error.message : "unknown");
+    return json({ ok: false, error: "CORE_I7_MANIFEST_UNAVAILABLE" }, 503);
+  }
+}
+
 async function handle(request: Request, env: Env, ctx?: ExecutionContext): Promise<Response> {
   const url = new URL(request.url);
   const path = url.pathname.replace(/\/+$/, "") || "/";
@@ -936,6 +1150,7 @@ async function handle(request: Request, env: Env, ctx?: ExecutionContext): Promi
   if (path === "/api/v1/health" && request.method === "GET") return health(env);
   if (path === "/api/v1/radar" && request.method === "GET") return radar(env, ctx);
   if (path === "/api/v1/admin/overview" && request.method === "GET") return adminOverview(request, env);
+  if (path === "/api/v1/admin/core-i7" && request.method === "GET") return adminCoreI7(request, env);
   if (path === "/api/v1/admin/subscriptions" && request.method === "GET") return adminSubscriptions(request, env);
   if (path === "/api/v1/admin/nodes" && request.method === "GET") return adminNodes(request, env);
   if (path === "/api/v1/admin/events" && request.method === "GET") return adminEvents(request, env);

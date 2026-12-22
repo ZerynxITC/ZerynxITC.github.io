@@ -1,3 +1,5 @@
+import { isPublicIPv4 } from "./dns-resolver.ts";
+import { sha224Hex } from "./sha224.ts";
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const TOKEN_RE = /^[A-Za-z0-9_-]{24,160}$/;
 const PROFILE_IDS = new Set(["balanced", "low-latency", "stable", "mobile", "compatibility", "low-overhead", "reconnect", "fallback"]);
@@ -5,6 +7,7 @@ const PROFILE_IDS = new Set(["balanced", "low-latency", "stable", "mobile", "com
 interface ProbeEnv {
   ENGINE_BASE_URL?: string;
   PROBE_TOKEN?: string;
+  EDGE_HOST_ALLOWLIST?: string;
 }
 
 function constantTimeEqual(left: string, right: string): boolean {
@@ -54,37 +57,77 @@ export function normalizeEngineBase(value: string): URL {
   return base;
 }
 
-export function validateConfigFeed(encodedFeed: string, engineHost: string) {
+const ROUTE_PREFIXES = ["de", "gb", "us", "tr", "global"] as const;
+type ValidatedProfile = { protocol: "vless" | "trojan"; profile_id: string; uuid: string; host: string; connect_address: string; port: number; uri: string };
+
+export function parseProbeHostAllowlist(raw: string | undefined, engineHost: string): Set<string> {
+  let hosts: string[] = [];
+  try {
+    const parsed: unknown = JSON.parse(raw || "[]");
+    if (Array.isArray(parsed)) hosts = parsed.filter((item): item is string => typeof item === "string");
+  } catch {
+    hosts = String(raw || "").split(",").map(item => item.trim()).filter(Boolean);
+  }
+  return new Set([engineHost.toLowerCase(), ...hosts.map(host => host.toLowerCase())]);
+}
+
+export function validateConfigUri(line: string, engineHost: string, allowedHosts = new Set([engineHost.toLowerCase()])): ValidatedProfile {
+  const uri = new URL(String(line || "").trim());
+  const protocol = uri.protocol === "vless:" ? "vless" : uri.protocol === "trojan:" ? "trojan" : null;
+  const uuid = uri.username.toLowerCase();
+  const host = String(uri.searchParams.get("host") || "").toLowerCase();
+  const sni = String(uri.searchParams.get("sni") || "").toLowerCase();
+  const pathValue = uri.searchParams.get("path") || "";
+  const validCredential = protocol === "vless" ? UUID_RE.test(uuid) : (UUID_RE.test(uuid) || /^[0-9a-f]{56}$/.test(uuid));
+  if (!protocol || !validCredential || Number(uri.port) !== 443 || !allowedHosts.has(host) ||
+      sni !== host || uri.searchParams.get("security") !== "tls" || uri.searchParams.get("type") !== "ws" ||
+      (!isPublicIPv4(uri.hostname) && !allowedHosts.has(uri.hostname.toLowerCase())) ||
+      uri.username === "" || (uri.password !== "" && uri.password !== null)) {
+    throw new TypeError("INVALID_CONFIG_ENDPOINT_HEADER");
+  }
+  const allowedParams = protocol === "vless"
+    ? new Set(["encryption","security","sni","fp","alpn","type","host","path"])
+    : new Set(["security","sni","fp","alpn","type","host","path"]);
+  if ([...uri.searchParams.keys()].some(key => !allowedParams.has(key))) throw new TypeError("INVALID_CONFIG_PARAMETERS");
+  if (protocol === "vless" && uri.searchParams.get("encryption") !== "none") throw new TypeError("INVALID_VLESS_ENCRYPTION");
+  if (uri.searchParams.get("fp") && uri.searchParams.get("fp") !== "chrome") throw new TypeError("INVALID_TLS_FINGERPRINT");
+  if (uri.searchParams.get("alpn") && uri.searchParams.get("alpn") !== "http/1.1") throw new TypeError("INVALID_ALPN");
+  const inner = new URL(pathValue, "https://" + host);
+  if (inner.origin !== "https://" + host || inner.hash || inner.username || inner.password) throw new TypeError("INVALID_CONFIG_PATH");
+  const expectedPrefix = protocol === "vless" ? "/api/v1/connect/" : "/api/v1/trojan/";
+  let profileId = "";
+  if (protocol === "vless" && inner.pathname === "/api/v1/connect" &&
+      [...inner.searchParams.keys()].length === 1 && inner.searchParams.has("profile")) {
+    profileId = inner.searchParams.get("profile") || "";
+  } else {
+    if (inner.search || !inner.pathname.startsWith(expectedPrefix)) throw new TypeError("INVALID_CONFIG_PATH");
+    profileId = inner.pathname.slice(expectedPrefix.length);
+  }
+  const routePrefix = ROUTE_PREFIXES.find(prefix => profileId.startsWith(prefix + "-"));
+  const baseProfile = routePrefix ? profileId.slice(routePrefix.length + 1) : profileId;
+  if (!PROFILE_IDS.has(baseProfile) || (routePrefix === undefined && inner.pathname !== "/api/v1/connect")) {
+    throw new TypeError("INVALID_CONFIG_PROFILE_ID");
+  }
+  return { protocol, profile_id: profileId, uuid, host, connect_address: uri.hostname.toLowerCase(), port: Number(uri.port), uri: line };
+}
+
+export function validateConfigFeed(encodedFeed: string, engineHost: string, allowedHosts = new Set([engineHost.toLowerCase()])) {
   const decoded = atob(String(encodedFeed || "").trim());
   const lines = decoded.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
-  if (!lines.length || lines.length > 8) throw new TypeError("INVALID_PROFILE_COUNT");
-  const profiles: Array<{ profile_id: string; uuid: string; host: string; port: number; uri: string }> = [];
-  const warnings: string[] = [];
-  const seen = new Set<string>();
-  for (const line of lines) {
-    const uri = new URL(line);
-    const uuid = uri.username.toLowerCase();
-    if (uri.protocol !== "vless:" || !UUID_RE.test(uuid) || uri.hostname !== engineHost.toLowerCase() ||
-        Number(uri.port) !== 443 || uri.searchParams.get("encryption") !== "none" ||
-        uri.searchParams.get("security") !== "tls" || uri.searchParams.get("sni") !== engineHost.toLowerCase() ||
-        uri.searchParams.get("type") !== "ws" || uri.searchParams.get("host") !== engineHost.toLowerCase() ||
-        (uri.searchParams.get("fp") && uri.searchParams.get("fp") !== "chrome") ||
-        (uri.searchParams.get("alpn") && uri.searchParams.get("alpn") !== "http/1.1")) {
-      throw new TypeError("INVALID_VLESS_PROFILE_HEADER");
-    }
-    const inner = new URL(uri.searchParams.get("path") || "", "https://" + engineHost);
-    const profileId = inner.searchParams.get("profile") || "";
-    if (inner.origin !== "https://" + engineHost.toLowerCase() || inner.pathname !== "/api/v1/connect" ||
-        !PROFILE_IDS.has(profileId) || [...inner.searchParams.keys()].some((key) => key !== "profile")) {
-      throw new TypeError("INVALID_VLESS_PROFILE_PATH");
-    }
-    if (!uri.searchParams.get("fp") || !uri.searchParams.get("alpn")) warnings.push(profileId + ":legacy_client_hints_missing");
-    const key = uuid + ":" + profileId;
-    if (seen.has(key)) throw new TypeError("DUPLICATE_VLESS_PROFILE");
-    seen.add(key);
-    profiles.push({ profile_id: profileId, uuid, host: uri.hostname, port: Number(uri.port), uri: line });
+  if (lines.length < 1 || lines.length > 16) throw new TypeError("INVALID_PROFILE_COUNT");
+  const profiles = lines.map(line => validateConfigUri(line, engineHost, allowedHosts));
+  const vless = profiles.filter(profile => profile.protocol === "vless");
+  const trojan = profiles.filter(profile => profile.protocol === "trojan");
+  if ((lines.length === 16 && (vless.length !== 8 || trojan.length !== 8)) ||
+      (lines.length < 16 && (vless.length !== lines.length || trojan.length !== 0))) {
+    throw new TypeError("INVALID_PROTOCOL_DISTRIBUTION");
   }
-  return { valid: true as const, count: profiles.length, profiles, warnings };
+  for (const group of [vless, trojan]) {
+    if (new Set(group.map(profile => profile.profile_id)).size !== group.length) throw new TypeError("DUPLICATE_PROTOCOL_PROFILE");
+  }
+  const warnings = profiles.filter(profile => !new URL(profile.uri).searchParams.get("fp") || !new URL(profile.uri).searchParams.get("alpn"))
+    .map(profile => profile.profile_id + ":legacy_client_hints_missing");
+  return { valid: true as const, count: profiles.length, vless_count: vless.length, trojan_count: trojan.length, profiles, warnings };
 }
 
 export function buildVlessProbePacket(uuid: string, targetHost = "example.com"): Uint8Array {
@@ -119,8 +162,8 @@ export function buildVlessProbePacket(uuid: string, targetHost = "example.com"):
 
 async function testVlessTunnel(uri: string, targetHost: string, timeoutMs = 4000): Promise<{ ok: true; status_line: string; latency_ms: number }> {
   const config = new URL(uri);
-  const inner = new URL(config.searchParams.get("path") || "", "https://" + config.hostname);
-  const endpoint = new URL(inner.pathname + inner.search, "https://" + config.hostname);
+  const endpointHost = String(config.searchParams.get("host") || "");
+  const endpoint = new URL(config.searchParams.get("path") || "", "https://" + endpointHost);
   const started = Date.now();
   const handshakeAbort = new AbortController();
   const handshakeTimer = setTimeout(() => handshakeAbort.abort(), 5000);
@@ -182,6 +225,79 @@ async function testVlessTunnel(uri: string, targetHost: string, timeoutMs = 4000
   }
 }
 
+export function buildTrojanProbePacket(credential: string, targetHost = "example.com"): Uint8Array {
+  const normalizedCredential = String(credential || "").toLowerCase();
+  const authHash = /^[0-9a-f]{56}$/.test(normalizedCredential)
+    ? normalizedCredential
+    : UUID_RE.test(normalizedCredential) ? sha224Hex(normalizedCredential) : "";
+  if (!authHash) throw new TypeError("INVALID_PROBE_CREDENTIAL");
+  const hostname = String(targetHost || "").trim().toLowerCase();
+  if (hostname.length > 253 || !/^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)*[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(hostname) ||
+      hostname === "localhost" || hostname.endsWith(".local") || /^\d{1,3}(?:\.\d{1,3}){3}$/.test(hostname)) {
+    throw new TypeError("INVALID_PROBE_TARGET");
+  }
+  const auth = new TextEncoder().encode(authHash + "\r\n");
+  const domain = new TextEncoder().encode(hostname);
+  const payload = new TextEncoder().encode("HEAD / HTTP/1.1\r\nHost: " + hostname + "\r\nConnection: close\r\n\r\n");
+  const packet = new Uint8Array(auth.length + 1 + 1 + 1 + domain.length + 2 + 2 + payload.length);
+  let offset = 0;
+  packet.set(auth, offset); offset += auth.length;
+  packet[offset++] = 1; packet[offset++] = 3; packet[offset++] = domain.length;
+  packet.set(domain, offset); offset += domain.length;
+  packet[offset++] = 0; packet[offset++] = 80; packet[offset++] = 13; packet[offset++] = 10;
+  packet.set(payload, offset);
+  return packet;
+}
+
+async function testTrojanTunnel(uri: string, targetHost: string, timeoutMs = 4000): Promise<{ ok: true; status_line: string; latency_ms: number }> {
+  const config = new URL(uri);
+  const endpointHost = String(config.searchParams.get("host") || "");
+  const endpoint = new URL(config.searchParams.get("path") || "", "https://" + endpointHost);
+  const started = Date.now();
+  const response = await fetch(endpoint.toString(), {
+    method: "GET",
+    headers: { Upgrade: "websocket", "User-Agent": "ZERYNX-Radar-Probe/1.0 (+https://github.com/ZerynxITC/ZerynxITC.github.io)" },
+    redirect: "error",
+    signal: AbortSignal.timeout(5000)
+  });
+  const socket = (response as Response & { webSocket?: WebSocket | null }).webSocket;
+  if (response.status !== 101 || !socket) throw new Error("TROJAN_WEBSOCKET_HANDSHAKE_FAILED_" + response.status);
+  socket.binaryType = "arraybuffer";
+  socket.accept({ allowHalfOpen: true });
+  try {
+    const statusPromise = new Promise<string>((resolve, reject) => {
+      let received = new Uint8Array(0), settled = false;
+      const finish = (error?: Error, value?: string) => {
+        if (settled) return;
+        settled = true; clearTimeout(timer);
+        if (error) reject(error); else resolve(value || "");
+      };
+      const timer = setTimeout(() => finish(new Error("TROJAN_TCP_RESPONSE_TIMEOUT")), timeoutMs);
+      socket.addEventListener("message", async (event: MessageEvent) => {
+        try {
+          const chunk = typeof event.data === "string" ? new TextEncoder().encode(event.data) :
+            event.data instanceof ArrayBuffer ? new Uint8Array(event.data) : new Uint8Array(await (event.data as Blob).arrayBuffer());
+          const combined = new Uint8Array(received.length + chunk.length);
+          combined.set(received); combined.set(chunk, received.length); received = combined;
+          const match = new TextDecoder().decode(received).match(/HTTP\/1\.[01] \d{3} [^\r\n]*/);
+          if (match) finish(undefined, match[0]);
+          else if (received.length > 8192) finish(new Error("TROJAN_TCP_RESPONSE_INVALID"));
+        } catch { finish(new Error("TROJAN_TCP_RESPONSE_INVALID")); }
+      });
+      socket.addEventListener("error", () => finish(new Error("TROJAN_WEBSOCKET_ERROR")));
+      socket.addEventListener("close", () => finish(new Error("TROJAN_WEBSOCKET_CLOSED_BEFORE_HTTP_RESPONSE")));
+    });
+    socket.send(buildTrojanProbePacket(config.username, targetHost));
+    const statusLine = await statusPromise;
+    socket.close(1000);
+    return { ok: true, status_line: statusLine, latency_ms: Date.now() - started };
+  } catch (error) {
+    try { socket.close(1011); } catch {}
+    throw error;
+  }
+}
+
+
 async function safeFetch(url: URL, timeoutMs = 5000): Promise<Response> {
   return fetch(url.toString(), {
     method: "GET",
@@ -195,9 +311,10 @@ export default {
   async fetch(request: Request, env: ProbeEnv): Promise<Response> {
     const url = new URL(request.url);
     if (request.method === "GET" && url.pathname === "/health") {
-      return json({ ok: true, service: "ZERYNX Config Probe", status: "ready", tunnel_tested: false });
+      const ready = String(env.PROBE_TOKEN || "").length >= 32 && Boolean(env.ENGINE_BASE_URL);
+      return json({ ok: ready, service: "ZERYNX Config Probe", status: ready ? "ready" : "configuration_missing", tunnel_tested: false }, ready ? 200 : 503);
     }
-    if (request.method !== "POST" || url.pathname !== "/probe") return json({ ok: false, error: "NOT_FOUND" }, 404);
+    if (request.method !== "POST" || !["/probe", "/probe/config"].includes(url.pathname)) return json({ ok: false, error: "NOT_FOUND" }, 404);
     const secret = String(env.PROBE_TOKEN || "");
     const auth = request.headers.get("Authorization") || "";
     if (secret.length < 32) return json({ ok: false, error: "PROBE_TOKEN_NOT_CONFIGURED" }, 503);
@@ -211,6 +328,22 @@ export default {
       if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return json({ ok: false, error: "INVALID_JSON" }, 400);
       body = parsed as Record<string, unknown>;
     } catch { return json({ ok: false, error: "INVALID_JSON" }, 400); }
+    const baseForAllowlist = normalizeEngineBase(env.ENGINE_BASE_URL);
+    const allowedHosts = parseProbeHostAllowlist(env.EDGE_HOST_ALLOWLIST, baseForAllowlist.hostname);
+    if (url.pathname === "/probe/config") {
+      const configLine = typeof body.config === "string" ? body.config.trim() : "";
+      if (!configLine || configLine.length > 2048) return json({ ok: false, error: "INVALID_CONFIG" }, 400);
+      try {
+        const profile = validateConfigUri(configLine, baseForAllowlist.hostname, allowedHosts);
+        const result = profile.protocol === "vless"
+          ? await testVlessTunnel(profile.uri, "example.com", 4000)
+          : await testTrojanTunnel(profile.uri, "example.com", 4000);
+        return json({ ok: result.ok, protocol: profile.protocol, profile_id: profile.profile_id, connect_address: profile.connect_address, status_line: result.status_line, latency_ms: result.latency_ms });
+      } catch (error) {
+        const message = error instanceof Error ? error.message : "CONFIG_TEST_FAILED";
+        return json({ ok: false, error: message, timeout: /TIMEOUT/i.test(message) }, 422);
+      }
+    }
     const token = typeof body.subscription_token === "string" ? body.subscription_token.trim() : "";
     if (!TOKEN_RE.test(token)) return json({ ok: false, error: "INVALID_SUBSCRIPTION_TOKEN" }, 400);
     let base: URL;
@@ -226,12 +359,14 @@ export default {
       if (health.ok !== true) return json({ ok: false, stage: "engine_health", error: "ENGINE_UNHEALTHY" }, 502);
       if (!feedResponse.ok) return json({ ok: false, stage: "subscription_feed", http_status: feedResponse.status, error: feedResponse.status === 410 ? "SUBSCRIPTION_INACTIVE" : "FEED_UNAVAILABLE" }, 422);
       const feed = await feedResponse.text();
-      const report = validateConfigFeed(feed, base.hostname);
+      const report = validateConfigFeed(feed, base.hostname, allowedHosts);
       const targets = ["www.youtube.com", "google.com", "telegram.org"];
       const checks: Array<{ target: string; ok: boolean; status_line?: string; latency_ms?: number; error?: string }> = [];
       for (const target of targets) {
         try {
-          const result = await testVlessTunnel(report.profiles[0].uri, target, 4000);
+          const firstVless = report.profiles.find(profile => profile.protocol === "vless");
+          if (!firstVless) throw new Error("VLESS_PROFILE_MISSING");
+          const result = await testVlessTunnel(firstVless.uri, target, 4000);
           checks.push({ target, ...result });
         } catch (error) {
           checks.push({ target, ok: false, error: error instanceof Error ? error.message : "TARGET_PROBE_FAILED" });
@@ -243,7 +378,7 @@ export default {
         stage: "vless_multi_service_probe_completed",
         engine: { status: "healthy", data_plane: health.data_plane || "unknown" },
         configs: report,
-        tunnel_test: { profile_id: report.profiles[0].profile_id, transport: "VLESS WebSocket/TCP", targets: checks, reachable, total: checks.length },
+        tunnel_test: { profile_id: report.profiles.find(profile => profile.protocol === "vless")?.profile_id || "unknown", transport: "VLESS WebSocket/TCP", targets: checks, reachable, total: checks.length },
         tunnel_tested: true,
         note: "Checks are bounded HTTP HEAD reachability tests through the VLESS TCP tunnel. They do not measure video throughput, Telegram media delivery, UDP/QUIC, or guarantee access from every client ISP. Probe traffic is counted against the subscription."
       });

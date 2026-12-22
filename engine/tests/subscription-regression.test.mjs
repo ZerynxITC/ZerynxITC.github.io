@@ -42,7 +42,9 @@ test("new subscriptions generate 16 multi-protocol profiles across Worker and DN
   assert.match(worker, /protocols:\["VLESS","Trojan"\]/);
   assert.match(worker, /buildTransportConfigs\(clientUuid, endpoint\.host, \[profile\], 443, route, index, endpoint\.address\)/);
   assert.match(worker, /buildTrojanConfigs\(clientUuid, endpoint\.host, \[profile\], 443, route, index \+ 4, endpoint\.address\)/);
-  assert.match(worker, /selectProfileEndpoint\(targets, index \+ TRANSPORT_PROFILES\.length, 1\)/);
+  assert.match(worker, /selectProfileEndpoint\(targets, index \+ TRANSPORT_PROFILES\.length, endpointRotation \+ 1\)/);
+  assert.match(worker, /selectProfileEndpoint\(targets, index, endpointRotation\)/);
+  assert.match(worker, /generateEdgeTransportProfiles\(clientUuid, rotatedHosts, route, env\.RADAR_DB, 1\)/);
   assert.match(worker, /const routeTargets = String\(route \|\| ""\)\.toLowerCase\(\) === "de" \? hosts\.slice\(0, 1\) : hosts\.slice\(0, 4\)/);
 });
 

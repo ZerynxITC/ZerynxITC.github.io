@@ -2,7 +2,7 @@ name: ZERYNX Engine — CI only
 
 on:
   push:
-    branches: [main, "rebuild/**", "fix/**"]
+    branches: [main, "rebuild/**", "fix/**", "feature/zerynx-core-i7-multi-ultra-v2"]
     paths:
       - "engine/**"
       - "config.html"
@@ -55,3 +55,17 @@ jobs:
           done
       - name: Isolated v1 core Worker tests
         run: node --test engine/rebuild-v1/worker-01-core-v1/tests/*.test.mjs
+      - name: Generate and dry-run all 25 CORE i7 Workers (no deployment)
+        working-directory: engine
+        shell: bash
+        run: |
+          set -euo pipefail
+          node --experimental-strip-types cluster/generate-configs.mjs --ci
+          count=$(find cluster/generated recovery/generated -name '*.toml' | wc -l)
+          test "$count" -eq 25
+          npm run validate:fleet
+          for config in cluster/generated/*.toml recovery/generated/*.toml; do
+            worker_name="$(basename "$config" .toml)"
+            echo "Bundling $worker_name"
+            npx wrangler deploy --dry-run --outdir "/tmp/$worker_name" --config "$config"
+          done

@@ -1,0 +1,24 @@
+name = "zerynx-recovery-watchdog"
+main = "worker.ts"
+compatibility_date = "2026-12-01"
+workers_dev = true
+
+[vars]
+RECOVERY_ROLE = "watchdog"
+WORKER_NAME = "zerynx-recovery-watchdog"
+AUTO_REPAIR_ENABLED = "false"
+
+[triggers]
+crons = ["* * * * *"]
+
+[[services]]
+binding = "DIAGNOSTIC"
+service = "zerynx-recovery-diagnostician"
+
+[[services]]
+binding = "REPAIR"
+service = "zerynx-recovery-repair"
+
+[[kv_namespaces]]
+binding = "RECOVERY_STATE"
+id = "__BOT_STATE_KV_ID__"

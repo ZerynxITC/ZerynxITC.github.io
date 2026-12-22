@@ -1,0 +1,138 @@
+import { readFile, writeFile, mkdir, rm } from "node:fs/promises";
+import { existsSync } from "node:fs";
+import { resolve, dirname } from "node:path";
+import { fileURLToPath } from "node:url";
+import { MAIN_WORKERS, RECOVERY_WORKERS, WORKER_LAYOUT } from "../src/core-i7.ts";
+
+const here = dirname(fileURLToPath(import.meta.url));
+const engine = resolve(here, "..");
+const ci = process.argv.includes("--ci");
+const templatePath = resolve(engine, "wrangler.template.toml");
+const provisionedPath = resolve(engine, "wrangler.toml");
+const sourcePath = !ci && existsSync(provisionedPath) ? provisionedPath : templatePath;
+const source = await readFile(sourcePath, "utf8");
+
+function bindingValue(binding, field) {
+  const pattern = field === "database_id"
+    ? new RegExp('binding\\s*=\\s*"' + binding + '"[\\s\\S]*?database_id\\s*=\\s*"([^"]+)"')
+    : new RegExp('binding\\s*=\\s*"' + binding + '"[\\s\\S]*?id\\s*=\\s*"([^"]+)"');
+  return pattern.exec(source)?.[1] || "";
+}
+const d1Id = bindingValue("DB", "database_id");
+const radarD1Id = bindingValue("RADAR_DB", "database_id");
+const telemetryD1Id = bindingValue("TELEMETRY_DB", "database_id");
+const rateId = bindingValue("RATE_LIMIT", "id");
+const stateId = bindingValue("BOT_STATE", "id");
+const baseLine = source.split(String.fromCharCode(10)).find(line => line.trim().startsWith("WORKER_BASE_URL")) || "";
+const baseValue = baseLine ? baseLine.slice(baseLine.indexOf("=") + 1).trim().replace(/^"|"$/g, "") : "";
+let baseSubdomain = "";
+try { baseSubdomain = new URL(baseValue).hostname.split(".")[1] || ""; } catch {}
+const validBaseSubdomain = /^[a-z0-9-]{3,63}$/.test(baseSubdomain) ? baseSubdomain : "";
+const subdomain = process.env.CF_WORKERS_SUBDOMAIN || validBaseSubdomain || (ci ? "zerynx-ci" : "");
+const accountId = process.env.CF_ACCOUNT_ID || (ci ? "00000000000000000000000000000000" : "");
+const resolveId = (value, label) => {
+  if (value && !value.startsWith("__")) return value;
+  if (ci) return "00000000000000000000000000000000";
+  throw new Error("Missing provisioned " + label + "; run the Cloudflare resource preflight first.");
+};
+const realD1 = resolveId(d1Id, "main D1 ID");
+const realRadarD1 = resolveId(radarD1Id, "radar D1 ID");
+const realTelemetryD1 = resolveId(telemetryD1Id, "telemetry D1 ID");
+const realRate = resolveId(rateId, "RATE_LIMIT KV ID");
+const realState = resolveId(stateId, "BOT_STATE KV ID");
+if (!/^[a-z0-9-]{3,63}$/.test(subdomain)) throw new Error("Invalid workers.dev subdomain");
+if (!/^[a-f0-9]{32}$/i.test(accountId)) throw new Error("Missing/invalid CF_ACCOUNT_ID");
+
+const gatewayHosts = ["zerynx-gateway-01", "zerynx-gateway-02"].map(name => name + "." + subdomain + ".workers.dev");
+const coordinatorHost = "zerynx-coordinator-01." + subdomain + ".workers.dev";
+const targetList = WORKER_LAYOUT.map(worker => ({ name: worker.name, url: "https://" + worker.name + "." + subdomain + ".workers.dev" }));
+const toml = value => JSON.stringify(String(value));
+const service = (binding, name) => `[[services]]\nbinding = ${toml(binding)}\nservice = ${toml(name)}\n`;
+const kv = (binding, id) => `[[kv_namespaces]]\nbinding = ${toml(binding)}\nid = ${toml(id)}\n`;
+const d1 = `[[d1_databases]]\nbinding = "DB"\ndatabase_name = "zerynx-config-engine"\ndatabase_id = ${toml(realD1)}\nmigrations_dir = "../../migrations"\n`;
+const radarD1 = `[[d1_databases]]\nbinding = "RADAR_DB"\ndatabase_name = "zerynx-config-radar"\ndatabase_id = ${toml(realRadarD1)}\nmigrations_dir = "../../radar/migrations"\n`;
+const telemetryD1 = `[[d1_databases]]\nbinding = "TELEMETRY_DB"\ndatabase_name = "zerynx-config-telemetry"\ndatabase_id = ${toml(realTelemetryD1)}\nmigrations_dir = "../../recovery/migrations"\n`;
+const common = (name, main, vars, extra = "", publicWorker = true) =>
+  `name = ${toml(name)}\nmain = ${toml(main)}\ncompatibility_date = "2026-12-01"\nworkers_dev = ${publicWorker}\n\n[vars]\n${vars}\n\n${extra}`;
+
+const generatedCluster = resolve(here, "generated");
+const generatedRecovery = resolve(engine, "recovery", "generated");
+await rm(generatedCluster, { recursive: true, force: true });
+await rm(generatedRecovery, { recursive: true, force: true });
+await mkdir(generatedCluster, { recursive: true });
+await mkdir(generatedRecovery, { recursive: true });
+
+const clusterFiles = [];
+for (const worker of MAIN_WORKERS) {
+  let config = "";
+  if (worker.role === "core") {
+    const coreId = String(worker.core).padStart(2, "0");
+    const vars = [
+      'APP_ENV = "staging"',
+      'ALLOWED_ORIGINS = "https://zerynxitc.github.io"',
+      `NODE_HOST_ALLOWLIST = ${toml(gatewayHosts.join(","))}`,
+      `WORKER_BASE_URL = ${toml("https://" + coordinatorHost)}`,
+      `EDGE_WORKER_HOSTS = ${toml(gatewayHosts.join(","))}`,
+      'MAX_REQUEST_BODY_BYTES = "16384"',
+      'RADAR_MAX_NODES = "4"',
+      'RADAR_TIMEOUT_MS = "1200"',
+      `CORE_ID = ${toml(coreId)}`,
+      'CONFIG_TESTING_REQUIRED = "true"'
+    ].join("\n");
+    const extras = d1 + radarD1 + telemetryD1 + kv("RATE_LIMIT", realRate) + kv("BOT_STATE", realState) +
+      [1,2,3].map(i => service("TESTER_0" + i, "zerynx-config-tester-0" + i)).join("");
+    config = common(worker.name, "../../src/app.ts", vars, extras, true);
+  } else if (worker.role === "radar") {
+    const pool = Number(worker.name.slice(-2));
+    const vars = [`RADAR_POOL_ID = ${toml(pool)}`, `RADAR_HOST_ALLOWLIST = ${toml(JSON.stringify(gatewayHosts))}`].join("\n");
+    config = common(worker.name, "../radar-worker.ts", vars, radarD1, true);
+  } else if (worker.role === "tester") {
+    const vars = [`ENGINE_BASE_URL = ${toml("https://" + coordinatorHost)}`, `EDGE_HOST_ALLOWLIST = ${toml(JSON.stringify(gatewayHosts))}`].join("\n");
+    config = common(worker.name, "../../src/config-probe.ts", vars, "", true);
+  } else if (worker.role === "gateway") {
+    config = common(worker.name, "../../src/edge-gateway.ts", "", service("CORE", "zerynx-coordinator-01"), true);
+  } else if (worker.role === "subscription") {
+    config = common(worker.name, "../subscription-worker.ts", "", service("CORE", "zerynx-coordinator-01"), true);
+  } else if (worker.role === "optimizer") {
+    config = common(worker.name, "../optimizer-worker.ts", "", "", true);
+  } else if (worker.role === "coordinator") {
+    const vars = [
+      `RADAR_HOSTS_JSON = ${toml(JSON.stringify(gatewayHosts))}`
+    ].join("\n");
+    const bindings = [
+      ...Array.from({length:7},(_,i)=>service("CORE_0"+(i+1),"zerynx-core-0"+(i+1))),
+      ...Array.from({length:4},(_,i)=>service("RADAR_0"+(i+1),"zerynx-radar-pool-0"+(i+1))),
+      ...Array.from({length:3},(_,i)=>service("TESTER_0"+(i+1),"zerynx-config-tester-0"+(i+1))),
+      service("OPTIMIZER","zerynx-optimizer-01")
+    ].join("");
+    config = common(worker.name, "../coordinator-worker.ts", vars, bindings + '[triggers]\ncrons = ["* * * * *"]\n', true);
+  }
+  const path = resolve(generatedCluster, "wrangler." + worker.name + ".toml");
+  await writeFile(path, config);
+  clusterFiles.push(path);
+}
+
+const targetsToml = toml(JSON.stringify(targetList));
+for (const worker of RECOVERY_WORKERS) {
+  const role = worker.role;
+  const template = await readFile(resolve(engine, "recovery", "wrangler." + role + ".toml"), "utf8");
+  let config = template
+    .replace('main = "worker.ts"', 'main = "../worker.ts"')
+    .replaceAll("__BOT_STATE_KV_ID__", realState)
+    .replaceAll("__D1_DATABASE_ID__", realD1)
+    .replaceAll("__TELEMETRY_D1_DATABASE_ID__", realTelemetryD1)
+    .replaceAll("__CF_ACCOUNT_ID__", accountId);
+  if (["watchdog","diagnostician","validator"].includes(role)) {
+    config = config.replace('WORKER_NAME = "' + worker.name + '"', 'WORKER_NAME = "' + worker.name + '"\nTARGET_WORKERS_JSON = ' + targetsToml);
+  }
+  const path = resolve(generatedRecovery, "wrangler." + worker.name + ".toml");
+  await writeFile(path, config);
+}
+console.log(JSON.stringify({
+  main_workers: clusterFiles.length,
+  recovery_workers: RECOVERY_WORKERS.length,
+  total_workers: clusterFiles.length + RECOVERY_WORKERS.length,
+  targets: targetList.length,
+  subdomain,
+  output: ["engine/cluster/generated", "engine/recovery/generated"]
+}, null, 2));

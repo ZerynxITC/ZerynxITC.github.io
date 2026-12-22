@@ -31,3 +31,15 @@ id = "__RATE_LIMIT_KV_ID__"
 [[kv_namespaces]]
 binding = "BOT_STATE"
 id = "__BOT_STATE_KV_ID__"
+
+[[d1_databases]]
+binding = "RADAR_DB"
+database_name = "zerynx-config-radar"
+database_id = "__RADAR_D1_DATABASE_ID__"
+migrations_dir = "radar/migrations"
+
+[[d1_databases]]
+binding = "TELEMETRY_DB"
+database_name = "zerynx-config-telemetry"
+database_id = "__TELEMETRY_D1_DATABASE_ID__"
+migrations_dir = "recovery/migrations"
