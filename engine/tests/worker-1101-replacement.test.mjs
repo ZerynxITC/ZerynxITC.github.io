@@ -33,5 +33,5 @@ test("replacement never calls D1 or KV delete endpoints", () => {
 
 test("runtime failure after recreation is reported rather than marked repaired", () => {
   assert.match(helper, /runtime checks still fail/);
-  assert.match(helper, /Root cause remains unresolved/);
+  assert.match(helper, /root cause remains unresolved/i);
 });
