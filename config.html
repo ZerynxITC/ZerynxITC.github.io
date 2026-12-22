@@ -2,8 +2,8 @@
 <html lang="fa" dir="rtl">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#080d19"><meta name="description" content="کانفیگ رایگان زرینیکس (ZERYNX IT)؛ ساخت لینک اشتراک و بررسی مسیرهای اتصال VLESS و Trojan. راهنمای کانفیگ رایگان و فیلترشکن؛ سرعت به شرایط شبکه وابسته است."><meta name="robots" content="index,follow,max-image-preview:large"><meta name="author" content="ZERYNX">
-<link rel="canonical" href="https://zerynxitc.github.io/config.html"><meta property="og:type" content="website"><meta property="og:locale" content="fa_IR"><meta property="og:site_name" content="ZERYNX | زرینیکس"><meta property="og:title" content="کانفیگ رایگان زرینیکس | فیلترشکن و اشتراک ZERYNX IT"><meta property="og:description" content="مرکز رسمی کانفیگ رایگان زرینیکس؛ بررسی وضعیت مسیرها و ساخت لینک اشتراک VLESS و Trojan."><meta property="og:url" content="https://zerynxitc.github.io/config.html"><meta name="twitter:card" content="summary"><meta name="twitter:title" content="کانفیگ رایگان زرینیکس | ZERYNX IT"><meta name="twitter:description" content="مرکز رسمی ساخت کانفیگ رایگان زرینیکس آی‌تی."><link rel="icon" href="/favicon.svg">
+<meta name="theme-color" content="#080d19"><meta name="keywords" content="کانفیگ رایگان, کانفیگ رایگان زرینیکس, کانفیگ, فیلترشکن رایگان, قندشکن, فیلتر شکن, کانفیگ VLESS, کانفیگ Trojan, اشتراک VLESS, اشتراک Trojan, ZERYNX, زرینیکس آی تی"><meta name="description" content="کانفیگ رایگان زرینیکس (ZERYNX IT)؛ ساخت لینک اشتراک و بررسی مسیرهای اتصال VLESS و Trojan. راهنمای کانفیگ رایگان و فیلترشکن؛ سرعت به شرایط شبکه وابسته است."><meta name="robots" content="index,follow,max-image-preview:large"><meta name="author" content="ZERYNX">
+<link rel="canonical" href="https://zerynxitc.github.io/config.html"><meta property="og:type" content="website"><meta property="og:locale" content="fa_IR"><meta property="og:site_name" content="ZERYNX | زرینیکس"><meta property="og:title" content="کانفیگ رایگان زرینیکس | فیلترشکن و اشتراک ZERYNX IT"><meta property="og:description" content="مرکز رسمی کانفیگ رایگان زرینیکس؛ بررسی وضعیت مسیرها و ساخت لینک اشتراک VLESS و Trojan."><meta property="og:url" content="https://zerynxitc.github.io/config.html"><meta name="twitter:card" content="summary"><meta name="twitter:title" content="کانفیگ رایگان زرینیکس | ZERYNX IT"><meta name="twitter:description" content="مرکز رسمی ساخت کانفیگ رایگان زرینیکس آی‌تی."><link rel="icon" type="image/svg+xml" href="/favicon.svg?v=6"><link rel="apple-touch-icon" href="/favicon.svg?v=6">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
 <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.rtl.min.css" rel="stylesheet">
@@ -33,20 +33,44 @@
 /* ZERYNX live build terminal */
 .build-overlay{position:fixed;inset:0;z-index:3000;display:grid;place-items:center;padding:16px;background:#020611c9;backdrop-filter:blur(14px);animation:buildFade .2s ease}.build-overlay[hidden]{display:none}.build-dialog{width:min(620px,100%);max-height:min(82vh,760px);overflow:auto;border:1px solid #536e9a88;border-radius:22px;padding:20px;background:radial-gradient(ellipse at 90% 0%,#6b8fff20,transparent 45%),linear-gradient(145deg,#111e34,#080f1d);box-shadow:0 30px 100px #000b;animation:buildPop .28s cubic-bezier(.2,.8,.2,1)}.build-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}.build-kicker{display:flex;align-items:center;gap:8px;color:var(--cyan);font-size:.7rem;font-weight:900;letter-spacing:1.2px}.build-head h3{font-size:1.25rem;font-weight:900;margin:6px 0 15px}.build-close{width:36px;height:36px;border-radius:11px;border:1px solid var(--line);background:#ffffff08;color:var(--text)}.build-progress-meta{display:flex;justify-content:space-between;color:var(--muted);font-size:.78rem;margin-bottom:8px}.build-progress-meta strong{color:var(--cyan)}.build-progress{height:8px;border-radius:30px;background:#ffffff16;overflow:hidden}.build-progress span{display:block;width:0;height:100%;border-radius:30px;background:linear-gradient(90deg,var(--cyan),var(--violet));box-shadow:0 0 18px #6de0ed88;transition:width .35s ease}.terminal-window{margin-top:16px;border:1px solid #263c50;border-radius:14px;overflow:hidden;background:#050b12}.terminal-top{height:35px;display:flex;align-items:center;gap:6px;padding:0 12px;background:#101b27;border-bottom:1px solid #243749}.terminal-top>span{width:8px;height:8px;border-radius:50%;background:#ff718b}.terminal-top>span:nth-child(2){background:#ffc76b}.terminal-top>span:nth-child(3){background:#62e2b6}.terminal-top b{margin-inline-start:8px;color:#8da5b8;font:600 .68rem ui-monospace,monospace}.terminal-top em{margin-inline-start:auto;color:var(--green);font:800 .63rem ui-monospace,monospace;font-style:normal}.terminal-log{height:210px;overflow:auto;padding:12px;color:#b9d4c6;font:500 .72rem/1.85 ui-monospace,SFMono-Regular,Consolas,monospace;direction:ltr;text-align:left;overflow-wrap:anywhere}.terminal-line{display:block}.terminal-line:before{content:'› ';color:var(--cyan)}.terminal-line.error{color:#ff9aaa}.terminal-line.success{color:#72e8bd}.terminal-line.info{color:#a7c7ff}.build-failure{margin-top:12px;border:1px solid #ff819966;background:#ff819914;color:#ffdce3;border-radius:12px;padding:12px;font-size:.82rem}.build-failure[hidden]{display:none}.build-actions{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-top:14px}.build-actions button[hidden]{display:none}@keyframes buildFade{from{opacity:0}to{opacity:1}}@keyframes buildPop{from{opacity:0;transform:translateY(12px) scale(.98)}to{opacity:1;transform:none}}@media(prefers-reduced-motion:reduce){.build-overlay,.build-dialog{animation:none}.build-progress span{transition:none}}
 .engine-signature{display:flex;justify-content:center;gap:8px;flex-wrap:wrap;margin:10px auto 16px}.engine-signature span{border:1px solid #405879;border-radius:999px;background:#ffffff08;padding:4px 11px;color:#c7d9f4;font-size:.67rem;font-weight:900;letter-spacing:.7px}.page-head .eyebrow{letter-spacing:1px}
+
+/* Premium config-center finish */
+.brand-mark svg{width:88%;height:88%;fill:#071326;filter:drop-shadow(0 2px 1px #fff5)}
+body{background:radial-gradient(ellipse at 82% 0%,#4e66ba42,transparent 37%),radial-gradient(ellipse at 2% 48%,#008f9c26,transparent 32%),linear-gradient(145deg,#070b16,#0b1325 55%,#080d19);background-attachment:fixed}
+.site-nav{background:#080d19d9;box-shadow:0 12px 36px #0004}
+.brand-mark{position:relative;overflow:hidden;border-radius:16px;background:linear-gradient(145deg,#b8ffff,#68c6ff 42%,#806dff);box-shadow:inset 0 2px 4px #fff9,0 8px 24px #638dff55}
+.brand-mark:after{content:"";position:absolute;inset:4px;border:1px solid #ffffff80;border-radius:12px;pointer-events:none}
+.page-head{padding-top:54px;padding-bottom:34px}
+.page-head h1{text-shadow:0 10px 38px #6c8cff25}
+.config-intro{max-width:850px;margin:12px auto 18px;color:#b9c8df;font-size:.95rem;line-height:2}
+.config-intro strong{color:#eaf5ff}
+.section-shell{border-radius:28px;background:linear-gradient(145deg,#172641ed,#0c1425f5);box-shadow:0 24px 70px #0005,inset 0 1px #ffffff0d;padding:clamp(18px,3vw,30px)}
+.server-card{border-radius:25px;background:radial-gradient(ellipse at 50% -10%,#6c8dce36,transparent 58%),linear-gradient(155deg,#1b2b49,#10192c);box-shadow:0 17px 38px #0004,inset 0 1px #ffffff12;transition:transform .35s cubic-bezier(.2,.8,.2,1),border-color .35s,box-shadow .35s}
+.server-card:hover{transform:translateY(-7px) perspective(800px) rotateX(1deg);box-shadow:0 26px 55px #0005,0 0 28px #6de0ed12}
+.server-icon{border-radius:16px;background:linear-gradient(145deg,#24486a,#172541);box-shadow:inset 0 1px #ffffff18,0 9px 18px #0003}
+.build-btn,.copy-btn{border-radius:14px;box-shadow:0 10px 24px #6d8cff2b;transition:transform .25s,filter .25s,box-shadow .25s}
+.build-btn:not(:disabled):hover,.copy-btn:hover{transform:translateY(-2px);filter:brightness(1.08);box-shadow:0 15px 30px #6d8cff44}
+.radar-status{border-radius:18px;background:linear-gradient(110deg,#182d4b,#101d36);box-shadow:0 14px 34px #0003,inset 0 1px #ffffff12}
+.seo-copy{border-radius:25px;background:linear-gradient(145deg,#172641,#0c1425);box-shadow:0 18px 45px #0004}
+.seo-faq details{transition:background .25s,border-color .25s}
+.seo-faq details[open]{background:#ffffff09;border-color:#6de0ed66}
+.build-dialog{border-radius:26px;box-shadow:0 35px 110px #000c,inset 0 1px #ffffff10}
+@media(max-width:575.98px){.page-head{padding-top:34px}.section-shell{border-radius:21px}.server-card{border-radius:21px}}
+@media(prefers-reduced-motion:reduce){.server-card,.build-btn,.copy-btn{transition:none}}
 </style>
 </head>
 <body>
 <header class="site-nav sticky-top"><div class="container-fluid px-3 px-xl-4 h-100 d-flex align-items-center justify-content-between">
-<a class="brand text-decoration-none text-white" href="/"><span class="brand-mark">Z</span><span>ZERYNX</span></a>
+<a class="brand text-decoration-none text-white" href="/"><span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 64 64" focusable="false"><path d="M10 11h44v10L25 43h29v10H10V43l29-22H10z"/></svg></span><span>ZERYNX</span></a>
 <a class="back" href="/"><i class="bi bi-arrow-right"></i> بازگشت به سایت</a>
 </div></header>
 <main class="container-fluid px-3 px-xl-4" style="max-width:1600px">
 <section class="page-head text-center">
 <div class="eyebrow">ZERYNX CONFIG CENTER · MULTI LOCATION CORE</div>
 <div class="engine-signature" aria-label="Multi Location engine capabilities"><span>4 INDEPENDENT WORKERS</span><span>16 PROFILES</span><span>VLESS + TROJAN</span></div>
-<h1>ساخت <span class="gradient">کانفیگ رایگان زرینیکس</span></h1>
-<p class="section-sub mb-3">مرکز رسمی کانفیگ رایگان ZERYNX IT؛ مسیر موردنظرت را انتخاب کن و وضعیت سرویس را پیش از ساخت اشتراک ببین.</p>
-<div class="engine-state justify-content-center"><span class="dot off" id="healthDot"></span><span id="healthText">در حال اتصال به موتور…</span></div>
+<h1>مرکز <span class="gradient">کانفیگ رایگان زرینیکس</span></h1>
+<p class="section-sub mb-3">مرجع رسمی کانفیگ رایگان و اشتراک فیلترشکن ZERYNX؛ مسیر اتصال را بررسی کن و در صورت فعال بودن ظرفیت، اشتراک VLESS یا Trojan بساز.</p>
+<p class="config-intro">برای جست‌وجوهایی مثل <strong>کانفیگ رایگان</strong>، <strong>کانفیگ</strong>، <strong>فیلترشکن رایگان</strong> و حتی عبارت رایج <strong>قندشکن</strong>، این صفحه مرکز رسمی سرویس زرینیکس است. وضعیت مسیرها و ظرفیت صدور اشتراک ممکن است با شرایط شبکه تغییر کند.</p><div class="engine-state justify-content-center"><span class="dot off" id="healthDot"></span><span id="healthText">در حال اتصال به موتور…</span></div>
 </section>
 <section class="section-shell">
 <div class="d-flex flex-wrap justify-content-between align-items-end gap-2">
