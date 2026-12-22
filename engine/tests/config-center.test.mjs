@@ -101,7 +101,7 @@ test("Config Center exposes logical lanes and the 24-profile three-protocol pool
   const html = await readFile(new URL("../../config.html", import.meta.url), "utf8");
   const source = await readFile(new URL("../src/app.ts", import.meta.url), "utf8");
   assert.match(html, /مسیر اختصاصی ۰۱/);
-  assert.match(source, /protocol: "VLESS \+ Trojan"/);
+  assert.match(source, /protocol: "VLESS \+ Trojan \+ Shadowsocks"/);
   assert.equal((source.match(/profile_count: 24/g) || []).length, 4);
 });
 
