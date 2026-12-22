@@ -29,3 +29,18 @@ Run from this directory:
 - `npm test`
 
 No Cloudflare deployment is performed by these commands.
+
+
+## Added service primitives
+
+`src/zeus-services.ts` contains validated subscription profile conversion (only
+for protocol/transport combinations already marked runtime-supported), Base64
+UTF-8 subscription encoding, first-connect quota activation/reset/accounting,
+radar evidence scoring, thresholded failover decisions, Worker metric summaries,
+versioned backup envelope validation, and Telegram bot start-link construction.
+
+These are control-plane primitives and require explicit route, D1/KV persistence,
+and UI integration before they become live product features. QR rendering,
+actual VMess/Shadowsocks cryptography, gRPC/HTTPUpgrade/XHTTP data planes,
+Cloudflare telemetry ingestion, and Telegram WebProxy session forwarding are
+not claimed as complete by this module.
