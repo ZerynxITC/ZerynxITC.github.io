@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 
 const workflow = await readFile(new URL("../../.github/workflows/deploy-core-i7.yml", import.meta.url), "utf8");
+const provision = await readFile(new URL("../scripts/provision-cloudflare.mjs", import.meta.url), "utf8");
 
 test("CORE i7 production deployment is manual-only and requires explicit confirmation", () => {
   assert.match(workflow, /workflow_dispatch:/);
@@ -31,9 +32,10 @@ test("CORE i7 deploy uses dependency order and leaves recovery repair disabled",
   assert.match(workflow, /CLOUDFLARE_API_TOKEN/);
 });
 
-test("missing D1/KV resources are bootstrapped by default and existing resources are reused", () => {
-  const bootstrap = workflow.slice(workflow.indexOf("bootstrap_resources:"), workflow.indexOf("permissions:"));
-  assert.match(bootstrap, /default: true/);
-  assert.match(workflow, /CF_ALLOW_RESOURCE_CREATE:/);
-  assert.match(workflow, /Verify or bootstrap exactly three D1 and two KV resources/);
+test("existing D1/KV resources are reused and only missing resources are created", () => {
+  assert.match(workflow, /CF_ALLOW_RESOURCE_CREATE: "true"/);
+  assert.match(workflow, /Reuse existing or create missing D1\/KV resources/);
+  assert.match(provision, /const found = \(existing \|\| \[\]\)\.find\(\(item\) => item\.name === name\);[\s\S]*?if \(found\) return found\.uuid;[\s\S]*?if \(!allowResourceCreate\)/);
+  assert.match(provision, /const found = \(existing \|\| \[\]\)\.find\(\(item\) => item\.title === title\);[\s\S]*?if \(found\) return found\.id;[\s\S]*?if \(!allowResourceCreate\)/);
+  assert.match(provision, /POST/);
 });
