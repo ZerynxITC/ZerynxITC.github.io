@@ -656,7 +656,12 @@ export async function validateGeneratedConfigs(
       if (response.status >= 500) return { kind: "infra", error: message };
       return { kind: "reject", error: message };
     } catch (error) {
-      return { kind: "infra", error: error instanceof Error ? error.message.slice(0,160) : "TESTER_REQUEST_FAILED" };
+      const name = error instanceof Error ? error.name : "";
+      const message = error instanceof Error ? error.message.slice(0,160) : "TESTER_REQUEST_FAILED";
+      if (name === "TimeoutError" || name === "AbortError" || /TIMEOUT|timed out/i.test(message)) {
+        return { kind: "timeout", error: message };
+      }
+      return { kind: "infra", error: message };
     }
   };
 
