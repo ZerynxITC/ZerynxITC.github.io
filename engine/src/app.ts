@@ -1,5 +1,3 @@
-import { adminDashboard } from "./admin-dashboard.ts";
-import { toClashProxy, toSingBox } from "./zerynx-services.ts";
 import { probeD1 } from "./d1-health.ts";
 import { readBoundedJson } from "./request-body.ts";
 import { enforceRateLimit } from "./rate-limit.ts";
@@ -123,14 +121,28 @@ async function probeAuxiliaryD1(db?: D1Database): Promise<boolean> {
 }
 
 async function health(env: Env): Promise<Response> {
-  if (!env.DB) return probeD1(env.DB);
-  const [main, radarOk, telemetryOk] = await Promise.all([
-    probeD1(env.DB),
-    probeAuxiliaryD1(env.RADAR_DB),
-    probeAuxiliaryD1(env.TELEMETRY_DB)
-  ]);
-  const ok = main.ok && radarOk && telemetryOk;
-  return json({ ok, status: ok ? "ready" : "temporarily_unavailable", databases: { main: main.ok, radar: radarOk, telemetry: telemetryOk } }, ok ? 200 : 503);
+  // Health probes must never allow one failing D1 binding to escape as a Worker
+  // runtime exception (1101). Probe each binding independently and degrade to 503.
+  try {
+    const results = await Promise.allSettled([
+      probeD1(env.DB),
+      probeAuxiliaryD1(env.RADAR_DB),
+      probeAuxiliaryD1(env.TELEMETRY_DB)
+    ]);
+    const main = results[0].status === "fulfilled" ? results[0].value : null;
+    const radarOk = results[1].status === "fulfilled" && results[1].value === true;
+    const telemetryOk = results[2].status === "fulfilled" && results[2].value === true;
+    const mainOk = Boolean(main?.ok);
+    const ok = mainOk && radarOk && telemetryOk;
+    if (!main) console.error("ZERYNX_HEALTH_MAIN_PROBE_REJECTED");
+    if (results[1].status === "rejected") console.error("ZERYNX_HEALTH_RADAR_PROBE_REJECTED");
+    if (results[2].status === "rejected") console.error("ZERYNX_HEALTH_TELEMETRY_PROBE_REJECTED");
+    return json({ ok, status: ok ? "ready" : "temporarily_unavailable",
+      databases: { main: mainOk, radar: radarOk, telemetry: telemetryOk } }, ok ? 200 : 503);
+  } catch (error) {
+    console.error("ZERYNX_HEALTH_HANDLER_FAILURE", error instanceof Error ? error.message : "unknown");
+    return json({ ok: false, status: "temporarily_unavailable" }, 503);
+  }
 }
 
 const EDGE_NODE_INDEX: Record<string, number> = { DE: 0, GB: 1, US: 2, TR: 3 };
@@ -1113,6 +1125,7 @@ async function subscriptionClientExport(request: Request, env: Env, token: strin
     if (!uris.length || uris.length > 32) return new Response("invalid subscription profile set", { status: 422, headers: { "cache-control": "no-store" } });
     const profiles = uris.map(profileFromUri);
     if (format === "sing-box") {
+      const { toSingBox } = await import("./zerynx-services.ts");
       const outbounds = profiles.map(profile => toSingBox(profile));
       outbounds.push({ type: "direct", tag: "direct" });
       outbounds.push({ type: "block", tag: "block" });
@@ -1120,6 +1133,7 @@ async function subscriptionClientExport(request: Request, env: Env, token: strin
         headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store", "profile-title": "ZERYNX Sing-box" }
       });
     }
+    const { toClashProxy } = await import("./zerynx-services.ts");
     const proxies = profiles.map(profile => toClashProxy(profile));
     const names = proxies.map(proxy => String(proxy.name));
     const document = { "mixed-port": 7890, "allow-lan": false, mode: "rule", "log-level": "info", proxies,
@@ -1354,6 +1368,7 @@ export default {
         return json({ ok: true, probe: "edge-rtt", timestamp: Date.now() }, 200, corsHeaders(request, env));
       }
       if ((normalizedPath === "/panel/admin" || normalizedPath === "/panel/admin/") && request.method === "GET") {
+        const { adminDashboard } = await import("./admin-dashboard.ts");
         return adminDashboard();
       }
       // Internal auth credentials are uploaded atomically with the Worker code by the release workflow.
