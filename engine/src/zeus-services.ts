@@ -65,7 +65,7 @@ export function toClashProxy(profile: SubscriptionProfile): Record<string, unkno
     uuid: p.protocol === "vless" ? p.uuid : undefined,
     password: p.protocol === "trojan" ? p.password : undefined,
     tls: p.tls, servername: p.sni || p.server,
-    network: "ws", ws-opts: { path: p.path || "/", headers: { Host: p.sni || p.server } }
+    network: "ws", "ws-opts": { path: p.path || "/", headers: { Host: p.sni || p.server } }
   };
 }
 
