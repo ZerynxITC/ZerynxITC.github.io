@@ -204,7 +204,7 @@ jobs:
           npx wrangler deploy --config recovery/generated/wrangler.zerynx-recovery-repair.toml --secrets-file "$recovery_file"
           npx wrangler deploy --config recovery/generated/wrangler.zerynx-recovery-watchdog.toml --secrets-file "$recovery_file"
 
-      - name: Replace only Core Workers returning Cloudflare 1101 (same names)
+      - name: Delete and recreate only Core Workers confirmed with Cloudflare 1101 (same names)
         working-directory: engine
         shell: bash
         run: |
@@ -214,50 +214,13 @@ jobs:
           jq -n --arg tester "$TESTER_TOKEN" --arg internal "$INTERNAL_TOKENS_JSON" \
             '{TESTER_TOKEN:$tester,INTERNAL_TOKENS_JSON:$internal}' > "$secrets_file"
           chmod 600 "$secrets_file"
-
           for config in cluster/generated/wrangler.zerynx-core-*.toml; do
-            worker="$(sed -n 's/^name = "\([^"]*\)"/\1/p' "$config" | head -n1)"
-            base="https://$worker.$CF_WORKERS_SUBDOMAIN.workers.dev"
-            ping_body="$(mktemp)"
-            health_body="$(mktemp)"
-            trap 'rm -f "$secrets_file" "$ping_body" "$health_body"' EXIT
-            ping_status="$(curl -sS --max-time 12 -o "$ping_body" -w '%{http_code}' "$base/api/v1/ping" || true)"
-            health_status="$(curl -sS --max-time 12 -o "$health_body" -w '%{http_code}' "$base/api/v1/health" || true)"
-            if grep -Eqi '(^|[^0-9])1101([^0-9]|$)' "$ping_body" "$health_body"; then
-              echo "::warning::$worker returned Cloudflare 1101; redeploying the script in place while preserving its name."
-              # Do not DELETE the production Worker. Wrangler deploy updates the
-              # existing script in place under the same name and avoids a destructive
-              # delete/recreate window (and the separate Workers Scripts:Delete permission).
-              echo "$worker returned 1101; updating the existing script in place with Wrangler."
-              deploy_ok=false
-              for attempt in 1 2 3; do
-                if npx wrangler deploy --config "$config" --secrets-file "$secrets_file"; then
-                  deploy_ok=true
-                  break
-                fi
-                echo "::warning::In-place redeploy of $worker failed on attempt $attempt."
-                sleep $((attempt * 5))
-              done
-              if [[ "$deploy_ok" != true ]]; then
-                echo "::error::In-place redeploy failed for $worker; existing Worker was not explicitly deleted."
-                exit 1
-              fi
-              sleep 3
-              new_ping_status="$(curl -sS --max-time 12 -o "$ping_body" -w '%{http_code}' "$base/api/v1/ping" || true)"
-              new_health_status="$(curl -sS --max-time 12 -o "$health_body" -w '%{http_code}' "$base/api/v1/health" || true)"
-              echo "$worker replacement ping: $new_ping_status"
-              echo "$worker replacement health: $new_health_status"
-              if [[ "$new_ping_status" != "200" ]] || ! jq -e '.ok == true' "$ping_body" >/dev/null 2>&1 ||
-                 [[ "$new_health_status" != "200" ]] || ! jq -e '.ok == true' "$health_body" >/dev/null 2>&1; then
-                echo "::error::$worker replacement did not pass both ping and health checks."
-                cat "$ping_body" "$health_body"
-                exit 1
-              fi
-              echo "PASS: $worker was redeployed in place with the same name and passed post-redeploy checks."
-            else
-              echo "$worker has no 1101 signature (ping=$ping_status, health=$health_status); no deletion performed."
-            fi
-            rm -f "$ping_body" "$health_body"
+            node scripts/replace-worker-on-1101.mjs \
+              --config "$config" \
+              --secrets-file "$secrets_file" \
+              --subdomain "$CF_WORKERS_SUBDOMAIN" \
+              --probe-path /api/v1/ping \
+              --probe-path /api/v1/health
           done
 
       - name: Verify health of the deployed 25-Worker fleet
