@@ -40,16 +40,19 @@ test("existing D1/KV resources are reused and only missing resources are created
   assert.match(provision, /POST/);
 });
 
-test("only Core Workers returning Cloudflare 1101 are deleted and recreated with the same config/name", () => {
+test("only Core Workers returning Cloudflare 1101 are safely redeployed in place", () => {
   const replacement = workflow.indexOf("Replace only Core Workers returning Cloudflare 1101 (same names)");
   const health = workflow.indexOf("Verify health of the deployed 25-Worker fleet");
   assert.ok(replacement >= 0 && health > replacement);
   const section = workflow.slice(replacement, health);
   assert.match(section, /cluster\/generated\/wrangler\.zerynx-core-\*\.toml/);
   assert.match(section, /grep -Eqi .*1101/);
-  assert.match(section, /workers\/scripts\/\$worker/);
   assert.match(section, /npx wrangler deploy --config "\$config" --secrets-file "\$secrets_file"/);
+  assert.match(section, /for attempt in 1 2 3/);
   assert.match(section, /replacement ping/);
   assert.match(section, /replacement health/);
+  assert.match(section, /replacement did not pass both ping and health checks/);
+  assert.doesNotMatch(section, /curl[^\n]*-X DELETE/);
+  assert.doesNotMatch(section, /workers\/scripts\/\$worker/);
   assert.doesNotMatch(section, /zerynx-subscription-/);
 });
