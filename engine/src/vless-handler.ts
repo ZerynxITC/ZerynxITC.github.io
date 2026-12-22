@@ -76,7 +76,9 @@ export async function handleVlessWebSocket(request: Request, env: VlessEnv, prot
   let sessionId: string | null = null;
   const accessCheckMs = Math.max(1000, Math.min(10000, Number(env.ACCESS_RECHECK_MS) || 3000));
   const requestUrl = new URL(request.url);
-  const pathProfile = requestUrl.pathname.match(protocol === "vless" ? /^\/api\/v1\/connect\/([a-z0-9-]+)$/ : protocol === "trojan" ? /^\/api\/v1\/trojan\/([a-z0-9-]+)$/ : /^\/api\/v1\/shadowsocks\/([a-z0-9-]+)$/)?.[1] || null;
+  const shadowsocksRoute = protocol === "shadowsocks" ? requestUrl.pathname.match(/^\/api\/v1\/shadowsocks\/([A-Za-z0-9_-]{24,160})\/([a-z0-9-]+)$/) : null;
+  const pathProfile = protocol === "shadowsocks" ? shadowsocksRoute?.[2] || null : requestUrl.pathname.match(protocol === "vless" ? /^\/api\/v1\/connect\/([a-z0-9-]+)$/ : /^\/api\/v1\/trojan\/([a-z0-9-]+)$/)?.[1] || null;
+  const shadowsocksToken = shadowsocksRoute?.[1] || null;
   const requestedProfile = pathProfile ? pathProfile.replace(/^(?:de|gb|us|tr|global)-/, "") : requestUrl.searchParams.get("profile");
   const transportProfile = getTransportProfile(requestedProfile);
   const configuredHandshake = Number(env.HANDSHAKE_TIMEOUT_MS || transportProfile.handshakeTimeoutMs);
@@ -288,10 +290,10 @@ export async function handleVlessWebSocket(request: Request, env: VlessEnv, prot
         let destination: { hostname: string; port: number; payload: Uint8Array };
         if (protocol === "shadowsocks") {
           if (!shadowsocks) {
-            if (!pathProfile) throw new Error("SHADOWSOCKS_PROFILE_REQUIRED");
-            shadowsocksAuthRow = await env.DB!.prepare("SELECT c.subscription_id,c.shadowsocks_password,s.quota_bytes,s.expires_at,s.unlimited_expiry FROM client_credentials c JOIN subscriptions s ON s.id=c.subscription_id WHERE c.subscription_id=? AND c.shadowsocks_password IS NOT NULL AND s.status='active' AND s.expires_at>? AND (s.quota_bytes IS NULL OR s.used_bytes<s.quota_bytes) LIMIT 1").bind(pathProfile,new Date().toISOString()).first<Record<string,unknown>>();
+            if (!pathProfile || !shadowsocksToken) throw new Error("SHADOWSOCKS_PROFILE_REQUIRED");
+            shadowsocksAuthRow = await env.DB!.prepare("SELECT s.id AS subscription_id,s.quota_bytes,s.expires_at,s.unlimited_expiry FROM subscriptions s WHERE s.token_hash=? AND s.status='active' AND s.expires_at>? AND (s.quota_bytes IS NULL OR s.used_bytes<s.quota_bytes) LIMIT 1").bind(await sha256(shadowsocksToken),new Date().toISOString()).first<Record<string,unknown>>();
             if (!shadowsocksAuthRow) throw new Error("SHADOWSOCKS_AUTH_OR_SUBSCRIPTION_INVALID");
-            shadowsocks = new ShadowsocksAeadStream(String(shadowsocksAuthRow.shadowsocks_password));
+            shadowsocks = new ShadowsocksAeadStream(shadowsocksToken);
           }
           const decoded = await shadowsocks.push(bytes);
           if (!decoded) return;
