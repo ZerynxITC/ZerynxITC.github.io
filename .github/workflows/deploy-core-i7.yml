@@ -9,9 +9,9 @@ on:
         default: true
         type: boolean
       bootstrap_resources:
-        description: "Create missing D1/KV resources; existing resources are always reused"
+        description: "Reuse existing D1/KV only. Never create missing resources."
         required: true
-        default: true
+        default: false
         type: boolean
 
 permissions:
