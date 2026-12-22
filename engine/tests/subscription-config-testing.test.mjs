@@ -15,6 +15,17 @@ function envWithTester(handler){
  return {env:{CONFIG_TESTING_REQUIRED:"true",TESTER_TOKEN:"a-test-secret-longer-than-thirty-two-characters",TESTER_01:make(0),TESTER_02:make(1),TESTER_03:make(2)},calls};
 }
 
+test("new subscription validation tests all 24 VLESS Trojan and Shadowsocks profiles",async()=>{
+ const configs=[...configSet(),...Array.from({length:8},(_,index)=>({protocol:"shadowsocks-ws-tls",profile_id:"de-profile-"+index,uri:"ss://profile-"+index}))];
+ const {env,calls}=envWithTester(async()=>Response.json({ok:true}));
+ const result=await validateGeneratedConfigs(configs,"client-uuid",["edge-1.workers.dev","edge-2.workers.dev"],"de",env,"sub-24",undefined,"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef");
+ assert.equal(result.configs.length,24);
+ assert.equal(result.summary.tested,24);
+ assert.equal(result.summary.verified,24);
+ assert.equal(calls.reduce((a,b)=>a+b,0),24);
+ assert.ok(calls.every(count=>count>0));
+});
+
 test("subscription validates all sixteen configs through three independent testers",async()=>{
  const configs=configSet(),{env,calls}=envWithTester(async()=>Response.json({ok:true}));
  const result=await validateGeneratedConfigs(configs,"client-uuid",["edge-1.workers.dev","edge-2.workers.dev"],"de",env,"sub-123");
