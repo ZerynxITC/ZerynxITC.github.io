@@ -1075,22 +1075,28 @@ async function subscriptionFeed(request: Request, env: Env, token: string): Prom
 
 function profileFromUri(uri: string, index: number) {
   const parsed = new URL(uri);
-  const protocol = parsed.protocol === "vless:" ? "vless" : parsed.protocol === "trojan:" ? "trojan" : "";
-  if (!protocol || parsed.searchParams.get("type") !== "ws") throw new Error("SUBSCRIPTION_TRANSPORT_UNSUPPORTED");
+  const protocol = parsed.protocol === "vless:" ? "vless" : parsed.protocol === "trojan:" ? "trojan" : parsed.protocol === "ss:" ? "shadowsocks" : "";
   const name = parsed.hash ? decodeURIComponent(parsed.hash.slice(1)) : "ZERYNX-" + (index + 1);
+  if (protocol === "shadowsocks") {
+    const decoded = atob(decodeURIComponent(parsed.username));
+    const split = decoded.indexOf(":");
+    if (split < 1 || decoded.slice(0, split) !== "aes-256-gcm") throw new Error("SHADOWSOCKS_CIPHER_UNSUPPORTED");
+    const plugin = parsed.searchParams.get("plugin") || "";
+    const parts = plugin.split(";");
+    if (parts[0] !== "v2ray-plugin" || !parts.includes("tls")) throw new Error("SHADOWSOCKS_PLUGIN_UNSUPPORTED");
+    const options = Object.fromEntries(parts.slice(1).map(part => { const i=part.indexOf("="); return i<0?[part,"true"]:[part.slice(0,i),part.slice(i+1)]; }));
+    return { id:"zerynx-"+(index+1), name, protocol:"shadowsocks" as const, transport:"websocket" as const,
+      server:parsed.hostname, port:Number(parsed.port||443), password:decoded.slice(split+1), method:"aes-256-gcm",
+      tls:true, sni:String(options.host||parsed.hostname), path:String(options.path||"/"), enabled:true };
+  }
+  if (!protocol || parsed.searchParams.get("type") !== "ws") throw new Error("SUBSCRIPTION_TRANSPORT_UNSUPPORTED");
   const credential = decodeURIComponent(parsed.username);
   return {
-    id: "zerynx-" + (index + 1),
-    name,
-    protocol: protocol as "vless" | "trojan",
-    transport: "websocket" as const,
-    server: parsed.hostname,
-    port: Number(parsed.port || 443),
+    id: "zerynx-" + (index + 1), name, protocol: protocol as "vless" | "trojan",
+    transport: "websocket" as const, server: parsed.hostname, port: Number(parsed.port || 443),
     ...(protocol === "vless" ? { uuid: credential } : { password: credential }),
-    tls: parsed.searchParams.get("security") === "tls",
-    sni: parsed.searchParams.get("sni") || parsed.hostname,
-    path: parsed.searchParams.get("path") || "/",
-    enabled: true
+    tls: parsed.searchParams.get("security") === "tls", sni: parsed.searchParams.get("sni") || parsed.hostname,
+    path: parsed.searchParams.get("path") || "/", enabled: true
   };
 }
 
@@ -1361,6 +1367,10 @@ export default {
       if (/^\/api\/v1\/trojan\/[a-z0-9-]+$/.test(normalizedPath)) {
         const { handleVlessWebSocket } = await import("./vless");
         return await handleVlessWebSocket(request, env, "trojan");
+      }
+      if (/^\/api\/v1\/shadowsocks\/[a-z0-9-]+$/.test(normalizedPath)) {
+        const { handleVlessWebSocket } = await import("./vless");
+        return await handleVlessWebSocket(request, env, "shadowsocks");
       }
       const response = await handle(request, env, ctx);
       try {
