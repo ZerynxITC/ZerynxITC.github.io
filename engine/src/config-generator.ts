@@ -8,7 +8,7 @@ export interface GeneratedConfig {
   profile_id: string;
   display_name: string;
   uri: string;
-  protocol: "vless-ws-tls" | "trojan-ws-tls";
+  protocol: "vless-ws-tls" | "trojan-ws-tls" | "shadowsocks-ws-tls";
 }
 
 function normalizeWorkerHost(value: string): string {
@@ -113,6 +113,38 @@ export function buildTrojanConfigs(
       throw new Error("GENERATED_TROJAN_CONFIG_INVALID");
     }
     return { profile_id: routeProfileId, display_name: displayName, uri, protocol: "trojan-ws-tls" as const };
+  });
+}
+
+
+export function buildShadowsocksConfigs(
+  password: string,
+  workerHost: string,
+  profiles: readonly TransportProfile[],
+  port = 443,
+  routeCode = "global",
+  nameOffset = 0,
+  connectAddress = workerHost
+): GeneratedConfig[] {
+  const secret = String(password || "");
+  if (!/^[A-Za-z0-9_-]{32,128}$/.test(secret)) throw new TypeError("INVALID_SHADOWSOCKS_PASSWORD");
+  const host = normalizeWorkerHost(workerHost);
+  const address = normalizeWorkerHost(connectAddress);
+  if (!Number.isInteger(port) || port < 1 || port > 65535) throw new TypeError("INVALID_CONFIG_PORT");
+  const normalizedRoute = String(routeCode || "global").trim().toLowerCase();
+  if (!/^(de|gb|us|tr|global)$/.test(normalizedRoute)) throw new TypeError("INVALID_ROUTE_CODE");
+  if (!Array.isArray(profiles) || profiles.length < 1 || profiles.length > 8) throw new TypeError("INVALID_PROFILE_SET");
+  const routeLabel = ROUTE_LABELS[normalizedRoute] || ROUTE_LABELS.global;
+  return profiles.map((profile,index) => {
+    const profileId = normalizedRoute + "-" + String(profile?.id || "");
+    if (!/^[a-z0-9-]{2,64}$/.test(profileId)) throw new TypeError("INVALID_OR_DUPLICATE_PROFILE");
+    const path = "/api/v1/shadowsocks/" + profileId;
+    const methodPassword = btoa("aes-256-gcm:" + secret);
+    const plugin = "v2ray-plugin;tls;host=" + host + ";path=" + path;
+    const params = new URLSearchParams({ plugin });
+    const displayName = "ZERYNX-SS-" + routeLabel + "-" + (index + nameOffset + 1);
+    const uri = "ss://" + methodPassword + "@" + address + ":" + port + "?" + params.toString() + "#" + encodeURIComponent(displayName);
+    return { profile_id: profileId, display_name: displayName, uri, protocol: "shadowsocks-ws-tls" as const };
   });
 }
 
