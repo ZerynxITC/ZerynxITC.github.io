@@ -11,9 +11,8 @@ for protocol/transport combinations, TLS client-profile metadata, region-aware
 route selection, and user quota policy validation.
 
 Runtime support is intentionally conservative:
-- Implemented here: VLESS over WebSocket and Trojan over WebSocket (existing handlers).
-- Adapter required: VMess, Shadowsocks, gRPC, HTTPUpgrade, and XHTTP. These are
-  registered as targets, not falsely advertised as working data-plane features.
+- Implemented here: VLESS over WebSocket, Trojan over WebSocket, and Shadowsocks AEAD AES-256-GCM over WebSocket using the v2ray-plugin transport path.
+- Adapter required: VMess, gRPC, HTTPUpgrade, and XHTTP. These remain registered as targets, not falsely advertised as working data-plane features.
 - ECH, fingerprint selection, and fragmentation are represented as client-side
   profile settings; a Worker cannot force a client's TLS ClientHello behavior.
 
