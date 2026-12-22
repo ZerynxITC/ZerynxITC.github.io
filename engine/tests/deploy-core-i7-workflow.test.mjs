@@ -4,6 +4,7 @@ import { readFile } from "node:fs/promises";
 
 const workflow = await readFile(new URL("../../.github/workflows/deploy-core-i7.yml", import.meta.url), "utf8");
 const provision = await readFile(new URL("../scripts/provision-cloudflare.mjs", import.meta.url), "utf8");
+const replacementScript = await readFile(new URL("../scripts/replace-worker-on-1101.mjs", import.meta.url), "utf8");
 
 test("CORE i7 production deployment is manual-only and requires explicit confirmation", () => {
   assert.match(workflow, /workflow_dispatch:/);
@@ -40,19 +41,23 @@ test("existing D1/KV resources are reused and only missing resources are created
   assert.match(provision, /POST/);
 });
 
-test("only Core Workers returning Cloudflare 1101 are safely redeployed in place", () => {
-  const replacement = workflow.indexOf("Replace only Core Workers returning Cloudflare 1101 (same names)");
+test("only Core Workers confirmed with 1101 are deleted and recreated with the same name", () => {
+  const replacement = workflow.indexOf("Delete and recreate only Core Workers confirmed with Cloudflare 1101");
   const health = workflow.indexOf("Verify health of the deployed 25-Worker fleet");
   assert.ok(replacement >= 0 && health > replacement);
   const section = workflow.slice(replacement, health);
-  assert.match(section, /cluster\/generated\/wrangler\.zerynx-core-\*\.toml/);
-  assert.match(section, /grep -Eqi .*1101/);
-  assert.match(section, /npx wrangler deploy --config "\$config" --secrets-file "\$secrets_file"/);
-  assert.match(section, /for attempt in 1 2 3/);
-  assert.match(section, /replacement ping/);
-  assert.match(section, /replacement health/);
-  assert.match(section, /replacement did not pass both ping and health checks/);
-  assert.doesNotMatch(section, /curl[^\n]*-X DELETE/);
-  assert.doesNotMatch(section, /workers\/scripts\/\$worker/);
+  assert.match(section, /cluster\\/generated\\/wrangler\\.zerynx-core-\\*\\.toml/);
+  assert.match(section, /replace-worker-on-1101\\.mjs/);
+  assert.match(section, /--probe-path \/api\/v1\/ping/);
+  assert.match(section, /--probe-path \/api\/v1\/health/);
+  assert.match(replacementScript, /method: "DELETE"/);
+  assert.match(replacementScript, /DELETE_VERIFIED/);
+  assert.match(replacementScript, /Refusing deletion: Wrangler dry-run failed/);
+  assert.match(replacementScript, /bindingSignature/);
+  assert.match(replacementScript, /method: "POST", body: JSON\\.stringify\\(\\{ enabled: true \\}\\)/);
+  assert.match(replacementScript, /same-name recreation failed/);
+  assert.match(replacementScript, /runtime checks still fail/);
+  assert.doesNotMatch(replacementScript, /d1\\/database.*DELETE/i);
+  assert.doesNotMatch(replacementScript, /kv\\/namespaces.*DELETE/i);
   assert.doesNotMatch(section, /zerynx-subscription-/);
 });
