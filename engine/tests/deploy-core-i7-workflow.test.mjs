@@ -31,7 +31,8 @@ test("CORE i7 deploy uses dependency order and leaves recovery repair disabled",
   assert.match(workflow, /CLOUDFLARE_API_TOKEN/);
 });
 
-test("resource creation is opt-in and defaults to false", () => {
-  assert.match(workflow, /bootstrap_resources:[\s\S]*?default: false/);
+test("missing D1/KV resources are bootstrapped by default and existing resources are reused", () => {
+  assert.match(workflow, /bootstrap_resources:[\\s\\S]*?default: true/);
   assert.match(workflow, /CF_ALLOW_RESOURCE_CREATE:/);
+  assert.match(workflow, /Verify or bootstrap exactly three D1 and two KV resources/);
 });
