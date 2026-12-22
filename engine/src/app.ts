@@ -648,7 +648,7 @@ async function generateEdgeTransportProfiles(clientUuid: string, hosts: string[]
   }
   const { TRANSPORT_PROFILES } = await import("./transport-profiles");
   const { buildTransportConfigs, buildTrojanConfigs, buildShadowsocksConfigs } = await import("./config-generator");
-  const { selectProfileEndpoint } = await import("./endpoint-selector");
+  const { selectProfileEndpoint, benchmarkProfileTargets } = await import("./endpoint-selector");
   const { resolveWorkerIPv4s } = await import("./dns-resolver");
   if (!hosts.length) throw new Error("NO_HEALTHY_EDGE_HOST");
 
@@ -667,17 +667,18 @@ async function generateEdgeTransportProfiles(clientUuid: string, hosts: string[]
     })
   }; }));
   if (!targets.length) throw new Error("NO_HEALTHY_EDGE_TARGETS");
+  const rankedTargets = await benchmarkProfileTargets(targets);
 
   const vless = TRANSPORT_PROFILES.map((profile, index) => {
-    const endpoint = selectProfileEndpoint(targets, index, endpointRotation);
+    const endpoint = selectProfileEndpoint(rankedTargets, index, endpointRotation);
     return buildTransportConfigs(clientUuid, endpoint.host, [profile], 443, route, index, endpoint.address)[0];
   });
   const trojan = TRANSPORT_PROFILES.map((profile, index) => {
-    const endpoint = selectProfileEndpoint(targets, index + TRANSPORT_PROFILES.length, endpointRotation + 1);
+    const endpoint = selectProfileEndpoint(rankedTargets, index + TRANSPORT_PROFILES.length, endpointRotation + 1);
     return buildTrojanConfigs(clientUuid, endpoint.host, [profile], 443, route, index + 4, endpoint.address)[0];
   });
   const shadowsocks = shadowsocksPassword ? TRANSPORT_PROFILES.map((profile, index) => {
-    const endpoint = selectProfileEndpoint(targets, index + TRANSPORT_PROFILES.length * 2, endpointRotation + 2);
+    const endpoint = selectProfileEndpoint(rankedTargets, index + TRANSPORT_PROFILES.length * 2, endpointRotation + 2);
     return buildShadowsocksConfigs(shadowsocksPassword, endpoint.host, [profile], 443, route, index, endpoint.address)[0];
   }) : [];
   const generated = [...vless, ...trojan, ...shadowsocks];
