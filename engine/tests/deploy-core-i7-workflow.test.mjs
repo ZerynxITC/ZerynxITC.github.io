@@ -32,7 +32,8 @@ test("CORE i7 deploy uses dependency order and leaves recovery repair disabled",
 });
 
 test("missing D1/KV resources are bootstrapped by default and existing resources are reused", () => {
-  assert.match(workflow, /bootstrap_resources:[\\s\\S]*?default: true/);
+  const bootstrap = workflow.slice(workflow.indexOf("bootstrap_resources:"), workflow.indexOf("permissions:"));
+  assert.match(bootstrap, /default: true/);
   assert.match(workflow, /CF_ALLOW_RESOURCE_CREATE:/);
   assert.match(workflow, /Verify or bootstrap exactly three D1 and two KV resources/);
 });
