@@ -287,10 +287,12 @@ export async function handleVlessWebSocket(request: Request, env: VlessEnv, prot
         let parsed: ReturnType<typeof parseVlessRequest> | ReturnType<typeof parseTrojanRequest> | null = null;
         let destination: { hostname: string; port: number; payload: Uint8Array };
         if (protocol === "shadowsocks") {
-          if (!pathProfile) throw new Error("SHADOWSOCKS_PROFILE_REQUIRED");
-          shadowsocksAuthRow = await env.DB!.prepare("SELECT c.subscription_id,c.shadowsocks_password,s.quota_bytes,s.expires_at,s.unlimited_expiry FROM client_credentials c JOIN subscriptions s ON s.id=c.subscription_id WHERE c.subscription_id=? AND c.shadowsocks_password IS NOT NULL AND s.status='active' AND s.expires_at>? AND (s.quota_bytes IS NULL OR s.used_bytes<s.quota_bytes) LIMIT 1").bind(pathProfile,new Date().toISOString()).first<Record<string,unknown>>();
-          if (!shadowsocksAuthRow) throw new Error("SHADOWSOCKS_AUTH_OR_SUBSCRIPTION_INVALID");
-          shadowsocks = new ShadowsocksAeadStream(String(shadowsocksAuthRow.shadowsocks_password));
+          if (!shadowsocks) {
+            if (!pathProfile) throw new Error("SHADOWSOCKS_PROFILE_REQUIRED");
+            shadowsocksAuthRow = await env.DB!.prepare("SELECT c.subscription_id,c.shadowsocks_password,s.quota_bytes,s.expires_at,s.unlimited_expiry FROM client_credentials c JOIN subscriptions s ON s.id=c.subscription_id WHERE c.subscription_id=? AND c.shadowsocks_password IS NOT NULL AND s.status='active' AND s.expires_at>? AND (s.quota_bytes IS NULL OR s.used_bytes<s.quota_bytes) LIMIT 1").bind(pathProfile,new Date().toISOString()).first<Record<string,unknown>>();
+            if (!shadowsocksAuthRow) throw new Error("SHADOWSOCKS_AUTH_OR_SUBSCRIPTION_INVALID");
+            shadowsocks = new ShadowsocksAeadStream(String(shadowsocksAuthRow.shadowsocks_password));
+          }
           const decoded = await shadowsocks.push(bytes);
           if (!decoded) return;
           destination = decoded;
