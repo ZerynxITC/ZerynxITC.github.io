@@ -22,6 +22,16 @@ test("generated Wrangler config must resolve every resource ID", async () => {
   assert.match(source, /placeholders were not fully resolved/);
 });
 
+test("resource discovery paginates and validates all five real Cloudflare identifiers", async () => {
+  const source = await readFile(new URL("../scripts/provision-cloudflare.mjs", import.meta.url), "utf8");
+  assert.match(source, /async function listAll/);
+  assert.match(source, /per_page=100&page=/);
+  assert.match(source, /const validD1/);
+  assert.match(source, /const validKv/);
+  assert.match(source, /Resolved all five real Cloudflare IDs into the runner-local wrangler\.toml/);
+  assert.match(source, /rename\("wrangler\.toml\.tmp", "wrangler\.toml"\)/);
+});
+
 test("deploy workflow runs typecheck, migrations and deployment in order", async () => {
   const workflow = await readFile(new URL("../../.github/workflows/deploy-engine.yml", import.meta.url), "utf8");
   const typecheck = workflow.indexOf("npm run typecheck");
