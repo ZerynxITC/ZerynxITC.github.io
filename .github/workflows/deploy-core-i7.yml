@@ -11,7 +11,7 @@ on:
       bootstrap_resources:
         description: "Create missing D1/KV resources; existing resources are always reused"
         required: true
-        default: false
+        default: true
         type: boolean
 
 permissions:
