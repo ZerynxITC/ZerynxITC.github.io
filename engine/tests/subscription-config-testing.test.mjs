@@ -64,3 +64,21 @@ test("subscription accepts a config that succeeds on the third timeout retry",as
  assert.equal(result.summary.tested,18);
  assert.equal(calls.reduce((a,b)=>a+b,0),18);
 });
+
+test("tester transport TimeoutError is retried instead of treated as infrastructure failure",async()=>{
+ const configs=configSet(),attempts=new Map(),calls=[0,0,0];
+ const make=(index)=>({fetch:async request=>{
+  calls[index]++;
+  const body=await request.json();
+  if(body.config!==configs[0].uri)return Response.json({ok:true});
+  const count=(attempts.get(body.config)||0)+1;attempts.set(body.config,count);
+  if(count<3)throw new DOMException("The operation timed out","TimeoutError");
+  return Response.json({ok:true});
+ }});
+ const env={CONFIG_TESTING_REQUIRED:"true",TESTER_TOKEN:"a-test-secret-longer-than-thirty-two-characters",TESTER_01:make(0),TESTER_02:make(1),TESTER_03:make(2)};
+ const result=await validateGeneratedConfigs(configs,"client-uuid",["edge-1.workers.dev"],"de",env,"sub-transport-timeout");
+ assert.equal(result.summary.verified,16);
+ assert.equal(result.summary.kept_after_two_timeouts,0);
+ assert.equal(result.summary.tested,18);
+ assert.equal(calls.reduce((a,b)=>a+b,0),18);
+});
