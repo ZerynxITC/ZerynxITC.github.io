@@ -204,6 +204,54 @@ jobs:
           npx wrangler deploy --config recovery/generated/wrangler.zerynx-recovery-repair.toml --secrets-file "$recovery_file"
           npx wrangler deploy --config recovery/generated/wrangler.zerynx-recovery-watchdog.toml --secrets-file "$recovery_file"
 
+      - name: Replace only Core Workers returning Cloudflare 1101 (same names)
+        working-directory: engine
+        shell: bash
+        run: |
+          set -euo pipefail
+          secrets_file="$(mktemp)"
+          trap 'rm -f "$secrets_file"' EXIT
+          jq -n --arg tester "$TESTER_TOKEN" --arg internal "$INTERNAL_TOKENS_JSON" \
+            '{TESTER_TOKEN:$tester,INTERNAL_TOKENS_JSON:$internal}' > "$secrets_file"
+          chmod 600 "$secrets_file"
+
+          for config in cluster/generated/wrangler.zerynx-core-*.toml; do
+            worker="$(sed -n 's/^name = "\([^"]*\)"/\1/p' "$config" | head -n1)"
+            base="https://$worker.$CF_WORKERS_SUBDOMAIN.workers.dev"
+            ping_body="$(mktemp)"
+            health_body="$(mktemp)"
+            trap 'rm -f "$secrets_file" "$ping_body" "$health_body"' EXIT
+            ping_status="$(curl -sS --max-time 12 -o "$ping_body" -w '%{http_code}' "$base/api/v1/ping" || true)"
+            health_status="$(curl -sS --max-time 12 -o "$health_body" -w '%{http_code}' "$base/api/v1/health" || true)"
+            if grep -Eqi '(^|[^0-9])1101([^0-9]|$)' "$ping_body" "$health_body"; then
+              echo "::warning::$worker returned Cloudflare 1101; replacing the script while preserving its name."
+              delete_response="$(curl --fail-with-body --silent --show-error --retry 3 --retry-all-errors \
+                -X DELETE "https://api.cloudflare.com/client/v4/accounts/$CF_ACCOUNT_ID/workers/scripts/$worker" \
+                -H "Authorization: Bearer $CF_API_TOKEN" -H "Content-Type: application/json")"
+              echo "$delete_response" | jq -e '.success == true' >/dev/null || {
+                echo "::error::Cloudflare did not confirm deletion of $worker; refusing to continue."
+                exit 1
+              }
+              echo "$worker deleted; deploying a fresh script with the same name."
+              npx wrangler deploy --config "$config" --secrets-file "$secrets_file"
+              sleep 3
+              new_ping_status="$(curl -sS --max-time 12 -o "$ping_body" -w '%{http_code}' "$base/api/v1/ping" || true)"
+              new_health_status="$(curl -sS --max-time 12 -o "$health_body" -w '%{http_code}' "$base/api/v1/health" || true)"
+              echo "$worker replacement ping: $new_ping_status"
+              echo "$worker replacement health: $new_health_status"
+              if [[ "$new_ping_status" != "200" ]] || ! jq -e '.ok == true' "$ping_body" >/dev/null 2>&1 ||
+                 [[ "$new_health_status" != "200" ]] || ! jq -e '.ok == true' "$health_body" >/dev/null 2>&1; then
+                echo "::error::$worker replacement did not pass both ping and health checks."
+                cat "$ping_body" "$health_body"
+                exit 1
+              fi
+              echo "PASS: $worker was recreated with the same name and passed post-replacement checks."
+            else
+              echo "$worker has no 1101 signature (ping=$ping_status, health=$health_status); no deletion performed."
+            fi
+            rm -f "$ping_body" "$health_body"
+          done
+
       - name: Verify health of the deployed 25-Worker fleet
         working-directory: engine
         shell: bash
