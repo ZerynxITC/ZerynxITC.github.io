@@ -5,11 +5,11 @@ import {
   selectRoute, validateQuotaPolicy, isQuotaActive
 } from "../src/zeus-compat.ts";
 
-test("existing VLESS and Trojan WebSocket handlers are the only advertised implemented combinations", () => {
+test("VLESS, Trojan and Shadowsocks WebSocket handlers are implemented combinations", () => {
   assert.equal(getCapability("vless", "websocket").support, "implemented");
   assert.equal(getCapability("trojan", "websocket").support, "implemented");
   assert.throws(() => assertRuntimeSupported("vmess", "websocket"), /TRANSPORT_NOT_IMPLEMENTED/);
-  assert.throws(() => assertRuntimeSupported("shadowsocks", "websocket"), /TRANSPORT_NOT_IMPLEMENTED/);
+  assert.doesNotThrow(() => assertRuntimeSupported("shadowsocks", "websocket"));
   assert.throws(() => assertRuntimeSupported("vless", "grpc"), /TRANSPORT_NOT_IMPLEMENTED/);
 });
 
