@@ -698,7 +698,8 @@ export async function validateGeneratedConfigs(
   route: string,
   env: Env,
   subscriptionId: string,
-  alternateFactory?: (clientUuid: string, hosts: string[], route: string, radarDb?: D1Database, endpointRotation?: number) => Promise<GeneratedTransportConfig[]>
+  alternateFactory?: (clientUuid: string, hosts: string[], route: string, radarDb?: D1Database, endpointRotation?: number, shadowsocksPassword?: string) => Promise<GeneratedTransportConfig[]>,
+  shadowsocksPassword?: string
 ): Promise<{ configs: GeneratedTransportConfig[]; summary: Record<string, number | boolean> }> {
   if (env.CONFIG_TESTING_REQUIRED !== "true") {
     return { configs, summary: { required: false, tested: 0, verified: 0, replaced: 0, kept_after_two_timeouts: 0 } };
@@ -746,8 +747,7 @@ export async function validateGeneratedConfigs(
     return alternatePromise;
   };
 
-  const ssProfiles = configs.filter(config => config.protocol === "shadowsocks-ws-tls");
-  const testableProfiles = configs.filter(config => config.protocol !== "shadowsocks-ws-tls");
+  const testableProfiles = configs;
   const outcomes = await Promise.all(testableProfiles.map(async (original, index) => {
     const testerIndex = getTesterAssignment(subscriptionId, index);
     const first = await runTest(original, testerIndex);
@@ -794,12 +794,12 @@ export async function validateGeneratedConfigs(
     throw new Error("CONFIG_REPLACEMENT_FAILED:" + original.profile_id);
   }));
 
-  const selected = [...outcomes.map(item => item.config), ...ssProfiles];
+  const selected = outcomes.map(item => item.config);
   const vlessCount = selected.filter(item => item.protocol.startsWith("vless")).length;
   const trojanCount = selected.filter(item => item.protocol.startsWith("trojan")).length;
   const shadowsocksCount = selected.filter(item => item.protocol.startsWith("shadowsocks")).length;
-  const expectedCount = ssProfiles.length === 8 ? 24 : 16;
-  if ((ssProfiles.length !== 0 && ssProfiles.length !== 8) || selected.length !== expectedCount || vlessCount !== 8 || trojanCount !== 8 || shadowsocksCount !== ssProfiles.length || new Set(selected.map(item=>item.uri)).size !== expectedCount) {
+  const expectedCount = configs.length;
+  if (![16,24].includes(expectedCount) || selected.length !== expectedCount || vlessCount !== 8 || trojanCount !== 8 || shadowsocksCount !== (expectedCount === 24 ? 8 : 0) || new Set(selected.map(item=>item.uri)).size !== expectedCount) {
     throw new Error("CONFIG_VALIDATION_DISTRIBUTION_FAILED");
   }
   return {
