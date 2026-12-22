@@ -318,6 +318,42 @@ async function testTrojanTunnel(uri: string, targetHost: string, timeoutMs = 400
 }
 
 
+async function testShadowsocksTunnel(uri: string, targetHost: string, timeoutMs = 4000): Promise<{ ok: true; status_line: string; latency_ms: number }> {
+  const config = new URL(uri), decoded = atob(decodeURIComponent(config.username)), split = decoded.indexOf(":");
+  if (split < 1 || decoded.slice(0, split) !== "aes-256-gcm") throw new Error("INVALID_SHADOWSOCKS_CREDENTIAL");
+  const password = decoded.slice(split + 1), parts = (config.searchParams.get("plugin") || "").split(";");
+  const options = Object.fromEntries(parts.slice(1).map(part => { const i=part.indexOf("="); return i<0?[part,"true"]:[part.slice(0,i),part.slice(i+1)]; }));
+  const endpoint = new URL(String(options.path || ""), "https://" + String(options.host || ""));
+  const started = Date.now();
+  const response = await fetch(endpoint.toString(), { method:"GET", headers:{ Upgrade:"websocket", "User-Agent":"ZERYNX-Radar-Probe/1.0" }, redirect:"error", signal:AbortSignal.timeout(5000) });
+  const socket = (response as Response & { webSocket?: WebSocket | null }).webSocket;
+  if (response.status !== 101 || !socket) throw new Error("SHADOWSOCKS_WEBSOCKET_HANDSHAKE_FAILED_" + response.status);
+  socket.binaryType = "arraybuffer"; socket.accept({ allowHalfOpen:true });
+  const client = new ShadowsocksAeadClient(password);
+  try {
+    const statusPromise = new Promise<string>((resolve,reject) => {
+      let received = new Uint8Array(0), settled = false;
+      const finish = (error?:Error,value?:string) => { if(settled)return;settled=true;clearTimeout(timer);if(error)reject(error);else resolve(value||""); };
+      const timer = setTimeout(()=>finish(new Error("SHADOWSOCKS_TCP_RESPONSE_TIMEOUT")),timeoutMs);
+      socket.addEventListener("message",async event=>{
+        try {
+          const chunk = event.data instanceof ArrayBuffer ? new Uint8Array(event.data) : event.data instanceof Blob ? new Uint8Array(await event.data.arrayBuffer()) : new TextEncoder().encode(String(event.data));
+          const plain = await client.decodeResponse(chunk);
+          const joined = new Uint8Array(received.length + plain.length);joined.set(received);joined.set(plain,received.length);received=joined;
+          const match = new TextDecoder().decode(received).match(/HTTP\/1\.[01] \d{3} [^\r\n]*/);
+          if(match)finish(undefined,match[0]);else if(received.length>8192)finish(new Error("SHADOWSOCKS_TCP_RESPONSE_INVALID"));
+        } catch(error) { finish(error instanceof Error?error:new Error("SHADOWSOCKS_DECRYPT_FAILED")); }
+      });
+      socket.addEventListener("error",()=>finish(new Error("SHADOWSOCKS_WEBSOCKET_ERROR")));
+      socket.addEventListener("close",()=>finish(new Error("SHADOWSOCKS_WEBSOCKET_CLOSED_BEFORE_HTTP_RESPONSE")));
+    });
+    const payload = new TextEncoder().encode("HEAD / HTTP/1.1\\r\\nHost: "+targetHost+"\\r\\nConnection: close\\r\\n\\r\\n");
+    socket.send(await client.encodeRequest(targetHost,80,payload));
+    const statusLine = await statusPromise;socket.close(1000);client.close();
+    return {ok:true,status_line:statusLine,latency_ms:Date.now()-started};
+  } catch(error) { try{socket.close(1011);}catch{}client.close();throw error; }
+}
+
 async function safeFetch(url: URL, timeoutMs = 5000): Promise<Response> {
   return fetch(url.toString(), {
     method: "GET",
@@ -357,7 +393,8 @@ export default {
         const profile = validateConfigUri(configLine, baseForAllowlist.hostname, allowedHosts);
         const result = profile.protocol === "vless"
           ? await testVlessTunnel(profile.uri, "example.com", 4000)
-          : await testTrojanTunnel(profile.uri, "example.com", 4000);
+          : profile.protocol === "trojan" ? await testTrojanTunnel(profile.uri, "example.com", 4000)
+          : await testShadowsocksTunnel(profile.uri, "example.com", 4000);
         return json({ ok: result.ok, protocol: profile.protocol, profile_id: profile.profile_id, connect_address: profile.connect_address, status_line: result.status_line, latency_ms: result.latency_ms });
       } catch (error) {
         const message = error instanceof Error ? error.message : "CONFIG_TEST_FAILED";
