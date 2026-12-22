@@ -224,7 +224,7 @@ jobs:
             ping_status="$(curl -sS --max-time 12 -o "$ping_body" -w '%{http_code}' "$base/api/v1/ping" || true)"
             health_status="$(curl -sS --max-time 12 -o "$health_body" -w '%{http_code}' "$base/api/v1/health" || true)"
             if grep -Eqi '(^|[^0-9])1101([^0-9]|$)' "$ping_body" "$health_body"; then
-              echo "::warning::$worker returned Cloudflare 1101; replacing the script while preserving its name."
+              echo "::warning::$worker returned Cloudflare 1101; redeploying the script in place while preserving its name."
               # Do not DELETE the production Worker. Wrangler deploy updates the
               # existing script in place under the same name and avoids a destructive
               # delete/recreate window (and the separate Workers Scripts:Delete permission).
@@ -253,7 +253,7 @@ jobs:
                 cat "$ping_body" "$health_body"
                 exit 1
               fi
-              echo "PASS: $worker was recreated with the same name and passed post-replacement checks."
+              echo "PASS: $worker was redeployed in place with the same name and passed post-redeploy checks."
             else
               echo "$worker has no 1101 signature (ping=$ping_status, health=$health_status); no deletion performed."
             fi
