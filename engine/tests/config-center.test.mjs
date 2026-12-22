@@ -88,20 +88,20 @@ test("subscription response uses one canonical URL for browser dashboard and cli
 });
 
 
-test("each server plan advertises eight validated subscription profiles", async () => {
+test("each server plan advertises twenty-four validated subscription profiles", async () => {
   const source = await readFile(new URL("../src/app.ts", import.meta.url), "utf8");
-  assert.equal((source.match(/profile_count: 16/g) || []).length, 4);
+  assert.equal((source.match(/profile_count: 24/g) || []).length, 4);
   assert.match(source, /buildTransportConfigs\(clientUuid, endpoint\.host, \[profile\], 443, route, index, endpoint\.address\)/);
   assert.match(source, /buildTrojanConfigs\(clientUuid, endpoint\.host, \[profile\], 443, route, index \+ 4, endpoint\.address\)/);
 });
 
 
-test("Config Center exposes logical lanes and the 16-profile multi-protocol pool", async () => {
+test("Config Center exposes logical lanes and the 24-profile three-protocol pool", async () => {
   const html = await readFile(new URL("../../config.html", import.meta.url), "utf8");
   const source = await readFile(new URL("../src/app.ts", import.meta.url), "utf8");
   assert.match(html, /مسیر اختصاصی ۰۱/);
   assert.match(source, /protocol: "VLESS \+ Trojan"/);
-  assert.equal((source.match(/profile_count: 16/g) || []).length, 4);
+  assert.equal((source.match(/profile_count: 24/g) || []).length, 4);
 });
 
 
