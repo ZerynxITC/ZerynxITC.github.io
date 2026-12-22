@@ -83,7 +83,7 @@ export function validateConfigUri(line: string, engineHost: string, allowedHosts
     const parts = (uri.searchParams.get("plugin") || "").split(";");
     const options = Object.fromEntries(parts.slice(1).map(part => { const i=part.indexOf("="); return i<0?[part,"true"]:[part.slice(0,i),part.slice(i+1)]; }));
     const host = String(options.host || "").toLowerCase(), path = String(options.path || "");
-    if (parts[0] !== "v2ray-plugin" || !parts.includes("tls") || !allowedHosts.has(host) || uri.searchParams.size !== 1) throw new TypeError("INVALID_SHADOWSOCKS_PLUGIN");
+    if (parts[0] !== "v2ray-plugin" || !parts.includes("tls") || !allowedHosts.has(host) || [...uri.searchParams.keys()].length !== 1) throw new TypeError("INVALID_SHADOWSOCKS_PLUGIN");
     const inner = new URL(path, "https://" + host);
     const match = inner.pathname.match(/^\/api\/v1\/shadowsocks\/([A-Za-z0-9_-]{24,160})\/([a-z0-9-]+)$/);
     if (inner.origin !== "https://" + host || inner.search || inner.hash || !match || match[1] !== password) throw new TypeError("INVALID_SHADOWSOCKS_PATH");
@@ -142,7 +142,7 @@ export function validateConfigFeed(encodedFeed: string, engineHost: string, allo
       (lines.length < 16 && (vless.length !== lines.length || trojan.length !== 0 || shadowsocks.length !== 0))) {
     throw new TypeError("INVALID_PROTOCOL_DISTRIBUTION");
   }
-  for (const group of [vless, trojan]) {
+  for (const group of [vless, trojan, shadowsocks]) {
     if (new Set(group.map(profile => profile.profile_id)).size !== group.length) throw new TypeError("DUPLICATE_PROTOCOL_PROFILE");
   }
   const warnings = profiles.filter(profile => !new URL(profile.uri).searchParams.get("fp") || !new URL(profile.uri).searchParams.get("alpn"))
