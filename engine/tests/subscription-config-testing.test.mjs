@@ -33,6 +33,8 @@ test("subscription keeps the same config after two consecutive timeouts",async()
  const result=await validateGeneratedConfigs(configs,"client-uuid",["edge-1.workers.dev"],"de",env,"sub-timeout");
  assert.equal(result.configs[0].uri,configs[0].uri);
  assert.equal(result.summary.kept_after_two_timeouts,1);
+ assert.equal(result.summary.tested,18);
+ assert.equal(calls.reduce((a,b)=>a+b,0),18);
 });
 
 test("subscription replaces a rejected profile with the same protocol and profile id",async()=>{
