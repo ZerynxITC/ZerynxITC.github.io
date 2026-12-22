@@ -24,7 +24,7 @@ test("VLESS outbound TCP connect uses one bounded native-resolver dial", () => {
 
 test("VLESS WebSocket frames are bounded before processing", () => {
   assert.match(source, /MAX_FRAME_BYTES/);
-  assert.match(source, /VLESS_FRAME_TOO_LARGE/);
+  assert.match(source, /protocol\.toUpperCase\(\) \+ "_FRAME_TOO_LARGE"/);
   assert.match(source, /bytes\.byteLength > maxFrameBytes/);
 });
 
