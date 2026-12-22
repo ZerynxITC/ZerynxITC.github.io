@@ -14,6 +14,13 @@ test("subscription profile validation and supported exports",()=>{
  assert.throws(()=>toSingBox({...vless,protocol:"vmess"}),/TRANSPORT_NOT_IMPLEMENTED/);
  assert.throws(()=>validateProfile({...vless,port:70000}),/PROFILE_INVALID_PORT/);
 });
+test("Shadowsocks AES-256-GCM profiles export to Clash and Sing-box",()=>{
+ const profile={id:"ss1",name:"ZERYNX SS DE",protocol:"shadowsocks",transport:"websocket",server:"edge.example.com",port:443,password:"0123456789abcdef0123456789abcdef",method:"aes-256-gcm",tls:true,sni:"edge.example.com",path:"/api/v1/shadowsocks/token/de-balanced",enabled:true};
+ assert.equal((toSingBox(profile).type),"shadowsocks");
+ assert.equal((toClashProxy(profile).type),"ss");
+ assert.equal((toClashProxy(profile).cipher),"aes-256-gcm");
+ assert.throws(()=>validateProfile({...profile,method:"chacha20-poly1305"}),/SHADOWSOCKS_AES_256_GCM_REQUIRED/);
+});
 test("Base64 round trip preserves Persian UTF-8",()=>{
  const value="اشتراک زرینیکس 🌐";
  assert.equal(decodeSubscriptionBase64(encodeSubscriptionBase64(value)),value);
