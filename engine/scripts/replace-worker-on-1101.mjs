@@ -25,7 +25,7 @@ function bindingSignature(bindings) {
   return bindings.map(x => String(x?.name || "") + ":" + String(x?.type || "")).sort();
 }
 function is1101(status, body) {
-  return status === 1101 || /error code:\\s*1101|error\\s+1101|worker threw exception/i.test(body || "");
+  return status === 1101 || /error code:\s*1101|error\s+1101|worker threw exception/i.test(body || "");
 }
 async function apiCall(url, init = {}) {
   const response = await fetch(url, {
@@ -70,7 +70,7 @@ async function main() {
   if (!/^[a-f0-9]{32}$/i.test(account) || token.length < 32) throw new Error("Cloudflare account ID/API token missing or invalid.");
   if (!/^[a-z0-9-]{3,63}$/i.test(subdomain)) throw new Error("Workers subdomain missing or invalid.");
   const config = await readFile(configPath, "utf8");
-  const match = /^name\\s*=\\s*"([a-z0-9-]+)"/im.exec(config);
+  const match = /^name\s*=\s*"([a-z0-9-]+)"/im.exec(config);
   if (!match) throw new Error("Cannot identify Worker name from Wrangler config.");
   const worker = match[1];
   const base = "https://" + worker + "." + subdomain + ".workers.dev";
