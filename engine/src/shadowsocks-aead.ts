@@ -89,6 +89,10 @@ export class ShadowsocksAeadStream {
   private salt:Uint8Array|null=null;
   private decryptKey:CryptoKey|null=null;
   private encryptKey:CryptoKey|null=null;
+  private encryptSalt:Uint8Array|null=null;
+  private saltSent=false;
+  private pendingLength:number|null=null;
+  private pendingHeader=new Uint8Array(0);
   private decryptNonce=new Uint8Array(12);
   private encryptNonce=new Uint8Array(12);
   private buffer=new Uint8Array(0);
@@ -103,26 +107,38 @@ export class ShadowsocksAeadStream {
       if(this.buffer.length<SALT_BYTES)return null;
       this.salt=this.buffer.slice(0,SALT_BYTES);this.buffer=this.buffer.slice(SALT_BYTES);
       this.decryptKey=await deriveSubkey(this.masterKey,this.salt);
-      this.encryptKey=await deriveSubkey(this.masterKey,crypto.getRandomValues(new Uint8Array(SALT_BYTES)));
+      this.encryptSalt=crypto.getRandomValues(new Uint8Array(SALT_BYTES));
+      this.encryptKey=await deriveSubkey(this.masterKey,this.encryptSalt);
     }
     const plaintext:Uint8Array[]=[];
-    while(this.buffer.length>=2+TAG_BYTES){
-      const encryptedLength=this.buffer.slice(0,2+TAG_BYTES);
-      const lengthBytes=await decryptChunk(this.decryptKey!,this.decryptNonce,encryptedLength);
-      incrementNonce(this.decryptNonce);
-      const length=(lengthBytes[0]<<8)|lengthBytes[1];
-      if(length<1||length>MAX_CHUNK)throw new Error("SHADOWSOCKS_INVALID_CHUNK_LENGTH");
-      if(this.buffer.length<2+TAG_BYTES+length+TAG_BYTES)break;
-      const encrypted=this.buffer.slice(2+TAG_BYTES,2+TAG_BYTES+length+TAG_BYTES);
+    while(true){
+      if(this.pendingLength===null){
+        if(this.buffer.length<2+TAG_BYTES)break;
+        const encryptedLength=this.buffer.slice(0,2+TAG_BYTES);
+        const lengthBytes=await decryptChunk(this.decryptKey!,this.decryptNonce,encryptedLength);
+        incrementNonce(this.decryptNonce);
+        const length=(lengthBytes[0]<<8)|lengthBytes[1];
+        if(length<1||length>MAX_CHUNK)throw new Error("SHADOWSOCKS_INVALID_CHUNK_LENGTH");
+        this.pendingLength=length;
+        this.buffer=this.buffer.slice(2+TAG_BYTES);
+      }
+      const needed=this.pendingLength+TAG_BYTES;
+      if(this.buffer.length<needed)break;
+      const encrypted=this.buffer.slice(0,needed);
       const chunk=await decryptChunk(this.decryptKey!,this.decryptNonce,encrypted);
       incrementNonce(this.decryptNonce);
-      this.buffer=this.buffer.slice(2+TAG_BYTES+length+TAG_BYTES);
+      this.buffer=this.buffer.slice(needed);
+      this.pendingLength=null;
       plaintext.push(chunk);
     }
     if(!this.headerDone){
       if(!plaintext.length)return null;
-      const merged=concat(...plaintext);const address=parseAddress(merged);this.headerDone=true;
-      return {hostname:address.host,port:address.port,payload:merged.slice(address.bytesRead)};
+      this.pendingHeader=concat(this.pendingHeader,...plaintext);
+      let address:{host:string;port:number;bytesRead:number};
+      try{address=parseAddress(this.pendingHeader);}catch(error){if(error instanceof Error&&error.message==="SHADOWSOCKS_ADDRESS_TRUNCATED")return null;throw error;}
+      this.headerDone=true;
+      const payload=this.pendingHeader.slice(address.bytesRead);this.pendingHeader=new Uint8Array(0);
+      return {hostname:address.host,port:address.port,payload};
     }
     return {hostname:"",port:0,payload:concat(...plaintext)};
   }
@@ -130,6 +146,7 @@ export class ShadowsocksAeadStream {
     if(this.closed||!this.encryptKey)throw new Error("SHADOWSOCKS_STREAM_NOT_READY");
     if(input.length===0)return new Uint8Array(0);
     const out:Uint8Array[]=[];
+    if(!this.saltSent){out.push(this.encryptSalt!);this.saltSent=true;}
     for(let offset=0;offset<input.length;offset+=MAX_CHUNK){
       const chunk=input.subarray(offset,Math.min(input.length,offset+MAX_CHUNK));
       const len=new Uint8Array([(chunk.length>>>8)&255,chunk.length&255]);
@@ -138,5 +155,5 @@ export class ShadowsocksAeadStream {
     }
     return concat(...out);
   }
-  close():void{this.closed=true;this.buffer=new Uint8Array(0);this.masterKey.fill(0);this.decryptNonce.fill(0);this.encryptNonce.fill(0);}
+  close():void{this.closed=true;this.buffer=new Uint8Array(0);this.pendingHeader=new Uint8Array(0);this.masterKey.fill(0);this.decryptNonce.fill(0);this.encryptNonce.fill(0);}
 }
