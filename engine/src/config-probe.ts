@@ -1,5 +1,6 @@
 import { isPublicIPv4 } from "./dns-resolver.ts";
 import { sha224Hex } from "./sha224.ts";
+import { ShadowsocksAeadClient } from "./shadowsocks-aead.ts";
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const TOKEN_RE = /^[A-Za-z0-9_-]{24,160}$/;
 const PROFILE_IDS = new Set(["balanced", "low-latency", "stable", "mobile", "compatibility", "low-overhead", "reconnect", "fallback"]);
@@ -58,7 +59,7 @@ export function normalizeEngineBase(value: string): URL {
 }
 
 const ROUTE_PREFIXES = ["de", "gb", "us", "tr", "global"] as const;
-type ValidatedProfile = { protocol: "vless" | "trojan"; profile_id: string; uuid: string; host: string; connect_address: string; port: number; uri: string };
+type ValidatedProfile = { protocol: "vless" | "trojan" | "shadowsocks"; profile_id: string; uuid: string; host: string; connect_address: string; port: number; uri: string };
 
 export function parseProbeHostAllowlist(raw: string | undefined, engineHost: string): Set<string> {
   let hosts: string[] = [];
@@ -73,7 +74,24 @@ export function parseProbeHostAllowlist(raw: string | undefined, engineHost: str
 
 export function validateConfigUri(line: string, engineHost: string, allowedHosts = new Set([engineHost.toLowerCase()])): ValidatedProfile {
   const uri = new URL(String(line || "").trim());
-  const protocol = uri.protocol === "vless:" ? "vless" : uri.protocol === "trojan:" ? "trojan" : null;
+  const protocol = uri.protocol === "vless:" ? "vless" : uri.protocol === "trojan:" ? "trojan" : uri.protocol === "ss:" ? "shadowsocks" : null;
+  if (protocol === "shadowsocks") {
+    let decoded = ""; try { decoded = atob(decodeURIComponent(uri.username)); } catch { throw new TypeError("INVALID_SHADOWSOCKS_USERINFO"); }
+    const split = decoded.indexOf(":"), password = decoded.slice(split + 1);
+    if (split < 1 || decoded.slice(0, split) !== "aes-256-gcm" || !TOKEN_RE.test(password) || Number(uri.port) !== 443 ||
+        (!isPublicIPv4(uri.hostname) && !allowedHosts.has(uri.hostname.toLowerCase()))) throw new TypeError("INVALID_SHADOWSOCKS_CREDENTIAL");
+    const parts = (uri.searchParams.get("plugin") || "").split(";");
+    const options = Object.fromEntries(parts.slice(1).map(part => { const i=part.indexOf("="); return i<0?[part,"true"]:[part.slice(0,i),part.slice(i+1)]; }));
+    const host = String(options.host || "").toLowerCase(), path = String(options.path || "");
+    if (parts[0] !== "v2ray-plugin" || !parts.includes("tls") || !allowedHosts.has(host) || uri.searchParams.size !== 1) throw new TypeError("INVALID_SHADOWSOCKS_PLUGIN");
+    const inner = new URL(path, "https://" + host);
+    const match = inner.pathname.match(/^\/api\/v1\/shadowsocks\/([A-Za-z0-9_-]{24,160})\/([a-z0-9-]+)$/);
+    if (inner.origin !== "https://" + host || inner.search || inner.hash || !match || match[1] !== password) throw new TypeError("INVALID_SHADOWSOCKS_PATH");
+    const profileId = match[2], routePrefix = ROUTE_PREFIXES.find(prefix => profileId.startsWith(prefix + "-"));
+    const baseProfile = routePrefix ? profileId.slice(routePrefix.length + 1) : profileId;
+    if (!routePrefix || !PROFILE_IDS.has(baseProfile)) throw new TypeError("INVALID_CONFIG_PROFILE_ID");
+    return { protocol, profile_id: profileId, uuid: password, host, connect_address: uri.hostname.toLowerCase(), port: Number(uri.port), uri: line };
+  }
   const uuid = uri.username.toLowerCase();
   const host = String(uri.searchParams.get("host") || "").toLowerCase();
   const sni = String(uri.searchParams.get("sni") || "").toLowerCase();
@@ -114,12 +132,14 @@ export function validateConfigUri(line: string, engineHost: string, allowedHosts
 export function validateConfigFeed(encodedFeed: string, engineHost: string, allowedHosts = new Set([engineHost.toLowerCase()])) {
   const decoded = atob(String(encodedFeed || "").trim());
   const lines = decoded.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
-  if (lines.length < 1 || lines.length > 16) throw new TypeError("INVALID_PROFILE_COUNT");
+  if (lines.length < 1 || lines.length > 24) throw new TypeError("INVALID_PROFILE_COUNT");
   const profiles = lines.map(line => validateConfigUri(line, engineHost, allowedHosts));
   const vless = profiles.filter(profile => profile.protocol === "vless");
   const trojan = profiles.filter(profile => profile.protocol === "trojan");
-  if ((lines.length === 16 && (vless.length !== 8 || trojan.length !== 8)) ||
-      (lines.length < 16 && (vless.length !== lines.length || trojan.length !== 0))) {
+  const shadowsocks = profiles.filter(profile => profile.protocol === "shadowsocks");
+  if ((lines.length === 24 && (vless.length !== 8 || trojan.length !== 8 || shadowsocks.length !== 8)) ||
+      (lines.length === 16 && (vless.length !== 8 || trojan.length !== 8 || shadowsocks.length !== 0)) ||
+      (lines.length < 16 && (vless.length !== lines.length || trojan.length !== 0 || shadowsocks.length !== 0))) {
     throw new TypeError("INVALID_PROTOCOL_DISTRIBUTION");
   }
   for (const group of [vless, trojan]) {
@@ -127,7 +147,7 @@ export function validateConfigFeed(encodedFeed: string, engineHost: string, allo
   }
   const warnings = profiles.filter(profile => !new URL(profile.uri).searchParams.get("fp") || !new URL(profile.uri).searchParams.get("alpn"))
     .map(profile => profile.profile_id + ":legacy_client_hints_missing");
-  return { valid: true as const, count: profiles.length, vless_count: vless.length, trojan_count: trojan.length, profiles, warnings };
+  return { valid: true as const, count: profiles.length, vless_count: vless.length, trojan_count: trojan.length, shadowsocks_count: shadowsocks.length, profiles, warnings };
 }
 
 export function buildVlessProbePacket(uuid: string, targetHost = "example.com"): Uint8Array {
