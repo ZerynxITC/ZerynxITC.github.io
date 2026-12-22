@@ -23,7 +23,7 @@ export const PROTOCOL_TRANSPORT_MATRIX: readonly Capability[] = [
   { protocol: "trojan", transport: "grpc", support: "adapter_required", reason: "Requires a gRPC framing and routing adapter." },
   { protocol: "vmess", transport: "websocket", support: "adapter_required", reason: "Requires a VMess AEAD handshake and frame implementation." },
   { protocol: "vmess", transport: "grpc", support: "adapter_required", reason: "Requires VMess plus gRPC adapters." },
-  { protocol: "shadowsocks", transport: "websocket", support: "adapter_required", reason: "Requires Shadowsocks AEAD plus v2ray-plugin compatible framing." },
+  { protocol: "shadowsocks", transport: "websocket", support: "implemented", reason: "SIP004 AES-256-GCM AEAD over WebSocket with v2ray-plugin path routing." },
   { protocol: "shadowsocks", transport: "grpc", support: "adapter_required", reason: "Requires a compatible Shadowsocks gRPC adapter." },
   { protocol: "vless", transport: "httpupgrade", support: "adapter_required", reason: "Requires an HTTP Upgrade route adapter." },
   { protocol: "trojan", transport: "httpupgrade", support: "adapter_required", reason: "Requires an HTTP Upgrade route adapter." },
