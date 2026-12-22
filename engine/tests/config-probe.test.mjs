@@ -34,6 +34,24 @@ test("tester accepts an exact 8 VLESS + 8 Trojan subscription feed",()=>{
  assert.equal(report.trojan_count,8);
 });
 
+test("tester validates Shadowsocks AEAD credentials and the complete 24-profile feed",()=>{
+ const token="0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+ const makeShadowsocks=profile=>{
+  const path="/api/v1/shadowsocks/"+token+"/de-"+profile;
+  const plugin=new URLSearchParams({plugin:"v2ray-plugin;tls;host="+gatewayHost+";path="+path});
+  return "ss://"+btoa("aes-256-gcm:"+token)+"@104.16.0.1:443?"+plugin.toString()+"#"+profile;
+ };
+ const ss=validateConfigUri(makeShadowsocks("balanced"),engineHost,allowed);
+ assert.equal(ss.protocol,"shadowsocks");
+ assert.equal(ss.profile_id,"de-balanced");
+ assert.equal(ss.uuid,token);
+ const lines=[...profiles.map(p=>makeUri("vless",p)),...profiles.map(p=>makeUri("trojan",p)),...profiles.map(p=>makeShadowsocks(p))];
+ const report=validateConfigFeed(btoa(lines.join("\\n")),engineHost,allowed);
+ assert.equal(report.count,24);
+ assert.equal(report.vless_count,8);
+ assert.equal(report.trojan_count,8);
+ assert.equal(report.shadowsocks_count,8);
+});
 test("tester keeps backwards compatibility with an eight-profile VLESS feed",()=>{
  const lines=profiles.map(p=>makeUri("vless",p));
  const report=validateConfigFeed(btoa(lines.join("\n")),engineHost,allowed);
