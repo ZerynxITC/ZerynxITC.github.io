@@ -18,3 +18,22 @@ test("Shadowsocks AEAD stream refuses malformed chunk and destination state", as
   stream.close();
   await assert.rejects(() => stream.push(new Uint8Array([1])), /SHADOWSOCKS_STREAM_CLOSED/);
 });
+
+
+test("client and Worker codecs exchange an authenticated SIP004 stream", async () => {
+  const password = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+  const client = new (await import("../src/shadowsocks-aead.ts")).ShadowsocksAeadClient(password);
+  const server = new ShadowsocksAeadStream(password);
+  const payload = new TextEncoder().encode("HEAD / HTTP/1.1\\r\\nHost: example.com\\r\\n\\r\\n");
+  const wire = await client.encodeRequest("example.com", 80, payload);
+  assert.equal(await server.push(wire.subarray(0, 17)), null);
+  const request = await server.push(wire.subarray(17));
+  assert.equal(request?.hostname, "example.com");
+  assert.equal(request?.port, 80);
+  assert.equal(new TextDecoder().decode(request?.payload), new TextDecoder().decode(payload));
+  const reply = new TextEncoder().encode("HTTP/1.1 200 OK\\r\\nContent-Length: 0\\r\\n\\r\\n");
+  const encryptedReply = await server.encode(reply);
+  assert.equal(new TextDecoder().decode(await client.decodeResponse(encryptedReply)), new TextDecoder().decode(reply));
+  client.close();
+  server.close();
+});
