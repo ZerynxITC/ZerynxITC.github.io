@@ -1,41 +1,53 @@
-# ZERYNX CORE i7 multi ultra
+# ZERYNX CORE i7 — capability and integration status
 
-This engine is part of the ZERYNX main repository. The seven logical cores share
-three physical D1 databases and two physical KV namespaces; logical partitions
-must not be mistaken for additional Cloudflare resources.
+This is the native ZERYNX capability registry and service layer. It is not a
+third-party branded edition. The seven logical cores share exactly three
+physical D1 databases and two physical KV namespaces.
 
-## ZERYNX capability and integration layer
+## Implemented in the repository
 
-`src/ZERYNX-compat.ts` adds a strict capability registry and validation primitives
-for protocol/transport combinations, TLS client-profile metadata, region-aware
-route selection, and user quota policy validation.
+| Capability | State | Boundary |
+|---|---|---|
+| VLESS over WebSocket + TLS | Implemented | Authenticated tunnel, subscription checks and quota accounting |
+| Trojan over WebSocket + TLS | Implemented | Authenticated tunnel, subscription checks and quota accounting |
+| Shadowsocks AES-256-GCM over WebSocket | Implemented | SIP004 AEAD with v2ray-plugin compatible profile generation |
+| Subscription feeds | Implemented | Base64 feed, Clash and Sing-box exports |
+| Usage and quota enforcement | Implemented | Atomic quota reservation, usage persistence and expiry/revocation checks |
+| Subscription administration | Implemented | Suspend, restore, revoke, status and audit events |
+| Radar and route selection | Implemented | Health evidence, latency ranking and controlled failover primitives |
+| Gateway latency checks | Implemented | Bounded parallel probes; failed probes do not fabricate a healthy route |
+| Worker fleet validation | Implemented | Layout validation and dry-run packaging for the 25-Worker manifest |
+| Backup envelope validation | Implemented | Versioned schema validation; this is not yet a full D1 restore workflow |
+| Telegram bot start links | Implemented | Creates bot deep links only; not a Telegram WebProxy |
 
-Runtime support is intentionally conservative:
-- Implemented here: VLESS over WebSocket, Trojan over WebSocket, and Shadowsocks AEAD AES-256-GCM over WebSocket using the v2ray-plugin transport path.
-- Adapter required: VMess, gRPC, HTTPUpgrade, and XHTTP. These remain registered as targets, not falsely advertised as working data-plane features.
-- ECH, fingerprint selection, and fragmentation are represented as client-side
-  profile settings; a Worker cannot force a client's TLS ClientHello behavior.
+## Deliberately excluded or requiring a different runtime
 
-A protocol/transport combination must pass `assertRuntimeSupported` before a
-caller can treat it as available. Cloudflare Workers are not general-purpose
-public raw TCP/UDP listeners; any feature needing a VPS or unsupported ingress
-must remain explicitly external or unavailable.
+- **Telegram MTProto WebProxy / raw TCP proxy ingress:** Cloudflare Workers do
+  not provide a general public raw TCP listener. A VPS or a separate TCP
+  ingress product would be required, so this is excluded from the Cloudflare-only
+  engine.
+- **GOST SOCKS5 relay:** Requires a Linux host/VPS; excluded.
+- **VMess:** Not part of the current supported protocol set and not needed for
+  the current ZERYNX subscription formats.
+- **AI-based content routing:** Not required for the proxy data plane and would
+  introduce an external inference dependency. It is intentionally excluded.
+- **gRPC and XHTTP:** Not advertised as supported. They need dedicated framing,
+  request/response lifecycle adapters and client interoperability tests before
+  they can be enabled. Existing WebSocket support must not be mislabeled as
+  either transport.
+- **ECH, TLS fingerprint selection and fragmentation:** These are client-side
+  profile settings. A Worker cannot force the client's TLS ClientHello behavior.
+- **Country-specific egress selection:** Worker Smart Placement does not
+  guarantee a chosen country or arbitrary exit IP. ZERYNX only reports routes
+  backed by configured and verified endpoints.
 
-## Validation
+## Verification
 
-Run from this directory:
+Run from `engine/`:
+
 - `npm run typecheck`
 - `npm test`
+- `npm run validate:fleet`
 
-No Cloudflare deployment is performed by these commands.
-
-
-## Added service primitives
-
-`src/ZERYNX-services.ts` contains validated subscription profile conversion (only
-for protocol/transport combinations already marked runtime-supported), Base64
-UTF-8 subscription encoding, first-connect quota activation/reset/accounting,
-radar evidence scoring, thresholded failover decisions, Worker metric summaries,
-versioned backup envelope validation, and Telegram bot start-link construction.
-
-The admin control plane now exposes audited subscription suspend/restore/revoke actions and reports active sessions separately from recent usage events. The dashboard consumes those values from D1-backed endpoints. The service primitives still do not implement QR rendering, VMess/Shadowsocks cryptography, gRPC/XHTTP data planes, Cloudflare telemetry ingestion, or Telegram WebProxy session forwarding. Those features remain explicitly unsupported until their actual adapters and integration tests exist.
+These checks do not deploy or provision Cloudflare resources. Production status
+must be established after a separately authorized deployment and live probes.
