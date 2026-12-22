@@ -493,6 +493,44 @@ async function revokeAdminSubscription(request: Request, env: Env, id: string): 
   }
 }
 
+async function setAdminSubscriptionStatus(request: Request, env: Env, id: string): Promise<Response> {
+  if (!authorized(request, internalToken(env, "admin"))) return json({ ok: false, error: "UNAUTHORIZED" }, 401);
+  const unavailable = dbUnavailable(env); if (unavailable) return unavailable;
+  if (!/^[A-Za-z0-9_-]{16,80}$/.test(id)) return json({ ok: false, error: "INVALID_SUBSCRIPTION_ID" }, 400);
+  const body = await readJson(request, env);
+  if (!body) return json({ ok: false, error: "INVALID_JSON_OR_BODY_TOO_LARGE" }, 400);
+  const next = typeof body.status === "string" ? body.status.trim().toLowerCase() : "";
+  if (!["active", "suspended", "revoked"].includes(next)) return json({ ok: false, error: "INVALID_SUBSCRIPTION_STATUS" }, 400);
+  try {
+    const current = await env.DB!.prepare(
+      "SELECT id, status, expires_at, unlimited_expiry, quota_bytes, used_bytes FROM subscriptions WHERE id = ? LIMIT 1"
+    ).bind(id).first<Record<string, unknown>>();
+    if (!current) return json({ ok: false, error: "SUBSCRIPTION_NOT_FOUND" }, 404);
+    if (next === "active") {
+      const expiryValid = Number(current.unlimited_expiry || 0) === 1 || Date.parse(String(current.expires_at || "")) > Date.now();
+      const quotaValid = current.quota_bytes === null || Number(current.used_bytes || 0) < Number(current.quota_bytes);
+      if (!expiryValid || !quotaValid) return json({ ok: false, error: "SUBSCRIPTION_EXPIRED_OR_QUOTA_EXHAUSTED" }, 409);
+    }
+    const now = new Date().toISOString();
+    const statements = [
+      env.DB!.prepare("UPDATE subscriptions SET status = ?, updated_at = ? WHERE id = ?").bind(next, now, id)
+    ];
+    if (next !== "active") statements.push(env.DB!.prepare("DELETE FROM active_sessions WHERE subscription_id = ?").bind(id));
+    if (next === "revoked") {
+      statements.push(env.DB!.prepare("DELETE FROM client_credentials WHERE subscription_id = ?").bind(id));
+      statements.push(env.DB!.prepare("UPDATE config_profiles SET enabled = 0 WHERE subscription_id = ?").bind(id));
+    }
+    statements.push(env.DB!.prepare(
+      "INSERT INTO audit_events (id, event_type, subject_id, detail_json, created_at) VALUES (?, ?, ?, ?, ?)"
+    ).bind(crypto.randomUUID(), "subscription.status_changed", id, JSON.stringify({ from: String(current.status || "unknown"), to: next }), now));
+    await env.DB!.batch(statements);
+    return json({ ok: true, id, status: next, sessions_closed: next !== "active", credentials_revoked: next === "revoked" });
+  } catch (error) {
+    console.error("ZERYNX_ADMIN_STATUS_CHANGE_FAILURE", error instanceof Error ? error.message : String(error));
+    return json({ ok: false, error: "ADMIN_STATUS_CHANGE_FAILED" }, 503);
+  }
+}
+
 async function getEdgeWorkerHosts(request: Request, env: Env, preferredRoute = ""): Promise<string[]> {
   let radarReady = true;
   if (env.DB) {
@@ -1155,7 +1193,7 @@ async function handle(request: Request, env: Env, ctx?: ExecutionContext): Promi
   if (path === "/api/v1/admin/subscriptions" && request.method === "GET") return adminSubscriptions(request, env);
   if (path === "/api/v1/admin/nodes" && request.method === "GET") return adminNodes(request, env);
   if (path === "/api/v1/admin/events" && request.method === "GET") return adminEvents(request, env);
-  const revokeMatch = path.match(/^\/api\/v1\/admin\/subscriptions\/([A-Za-z0-9_-]+)\/revoke$/);
+  const statusMatch = path.match(/^\\/api\\/v1\\/admin\\/subscriptions\\/([A-Za-z0-9_-]+)\\/status$/);\n  if (statusMatch && request.method === "POST") return setAdminSubscriptionStatus(request, env, statusMatch[1]);\n  const revokeMatch = path.match(/^\/api\/v1\/admin\/subscriptions\/([A-Za-z0-9_-]+)\/revoke$/);
   if (revokeMatch && request.method === "POST") return revokeAdminSubscription(request, env, revokeMatch[1]);
   if (path === "/api/v1/capacity" && request.method === "GET") return capacity(env, ctx);
   if (path === "/api/v1/admin/nodes" && request.method === "POST") return upsertNode(request, env);
