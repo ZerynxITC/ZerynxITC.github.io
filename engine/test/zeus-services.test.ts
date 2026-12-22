@@ -50,7 +50,7 @@ test("failover chooses a healthy route and resets failures when active is health
 });
 test("worker metrics ignore stale and malformed samples",()=>{
  const result=summarizeWorkerMetrics([
-  {worker:"w1",requests:100,errors:2,cpuMs:50,bytesIn:10,bytesOut:20,sampledAt:900},
+  {worker:"w1",requests:100,errors:2,cpuMs:50,bytesIn:10,bytesOut:20,sampledAt:599_900},
   {worker:"w2",requests:9,errors:1,cpuMs:5,bytesIn:1,bytesOut:1,sampledAt:1}
  ],600_000);
  assert.equal(result.workersReporting,1);
