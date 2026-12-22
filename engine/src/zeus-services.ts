@@ -136,8 +136,12 @@ export function chooseFailover<T extends { id: string; healthy: boolean; priorit
   const active = routes.find(x => x.id === state.activeId);
   if (active?.healthy) return { route: active, state: { ...state, failures: 0 } };
   const candidates = routes.filter(x => x.healthy).sort((a, b) => a.priority - b.priority || a.id.localeCompare(b.id));
+  const failures = state.failures + 1;
+  if (state.activeId && failures < threshold) {
+    return { route: null, state: { ...state, failures } };
+  }
   const next = candidates[0] || null;
-  return { route: next, state: { activeId: next?.id || null, failures: state.failures + 1, switchedAt: now } };
+  return { route: next, state: { activeId: next?.id || null, failures: 0, switchedAt: now } };
 }
 
 export interface WorkerMetric { worker: string; requests: number; errors: number; cpuMs: number; bytesIn: number; bytesOut: number; sampledAt: number; }
@@ -165,10 +169,10 @@ export function validateBackupEnvelope<T>(value: unknown): BackupEnvelope<T> {
   return v as unknown as BackupEnvelope<T>;
 }
 
-export function buildTelegramWebProxyLink(botUsername: string, proxyUrl: string): string {
+export function buildTelegramBotStartLink(botUsername: string, payloadUrl: string): string {
   const username = botUsername.replace(/^@/, "");
   if (!/^[a-zA-Z0-9_]{5,32}$/.test(username)) throw new Error("INVALID_BOT_USERNAME");
-  const url = new URL(proxyUrl);
-  if (url.protocol !== "https:" || !url.hostname) throw new Error("HTTPS_PROXY_URL_REQUIRED");
+  const url = new URL(payloadUrl);
+  if (url.protocol !== "https:" || !url.hostname) throw new Error("HTTPS_PAYLOAD_URL_REQUIRED");
   return "https://t.me/" + username + "?start=" + encodeURIComponent(url.toString());
 }
