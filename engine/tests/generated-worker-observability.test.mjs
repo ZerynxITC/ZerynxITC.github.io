@@ -1,0 +1,21 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+
+const generator = await readFile(new URL("../cluster/generate-configs.mjs", import.meta.url), "utf8");
+
+test("all generated production Workers enable Cloudflare runtime observability", () => {
+  const common = generator.slice(generator.indexOf("const common ="), generator.indexOf("const generatedCluster"));
+  assert.match(common, /\[observability\]/);
+  assert.match(common, /enabled = true/);
+  assert.match(common, /head_sampling_rate = 1\.0/);
+  assert.ok(common.indexOf("[observability]") < common.indexOf("[vars]"));
+});
+
+test("generated Worker definitions retain the shared D1/KV and service bindings", () => {
+  assert.match(generator, /const d1 =/);
+  assert.match(generator, /const radarD1 =/);
+  assert.match(generator, /const telemetryD1 =/);
+  assert.match(generator, /kv\("RATE_LIMIT", realRate\)/);
+  assert.match(generator, /kv\("BOT_STATE", realState\)/);
+});
