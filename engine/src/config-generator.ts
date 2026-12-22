@@ -138,7 +138,7 @@ export function buildShadowsocksConfigs(
   return profiles.map((profile,index) => {
     const profileId = normalizedRoute + "-" + String(profile?.id || "");
     if (!/^[a-z0-9-]{2,64}$/.test(profileId)) throw new TypeError("INVALID_OR_DUPLICATE_PROFILE");
-    const path = "/api/v1/shadowsocks/" + profileId;
+    const path = "/api/v1/shadowsocks/" + secret + "/" + profileId;
     const methodPassword = btoa("aes-256-gcm:" + secret);
     const plugin = "v2ray-plugin;tls;host=" + host + ";path=" + path;
     const params = new URLSearchParams({ plugin });
