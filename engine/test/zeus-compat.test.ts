@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {
   getCapability, assertRuntimeSupported, validateSecurityProfile,
   selectRoute, validateQuotaPolicy, isQuotaActive
-} from "../src/zeus-compat.ts";
+} from "../src/zerynx-capabilities.ts";
 
 test("VLESS, Trojan and Shadowsocks WebSocket handlers are implemented combinations", () => {
   assert.equal(getCapability("vless", "websocket").support, "implemented");
