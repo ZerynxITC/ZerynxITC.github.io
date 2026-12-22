@@ -58,6 +58,7 @@ body{background:radial-gradient(ellipse at 82% 0%,#4e66ba42,transparent 37%),rad
 @media(max-width:575.98px){.page-head{padding-top:34px}.section-shell{border-radius:21px}.server-card{border-radius:21px}}
 @media(prefers-reduced-motion:reduce){.server-card,.build-btn,.copy-btn{transition:none}}
 </style>
+<link rel="manifest" href="/manifest.webmanifest">
 </head>
 <body>
 <header class="site-nav sticky-top"><div class="container-fluid px-3 px-xl-4 h-100 d-flex align-items-center justify-content-between">
@@ -302,4 +303,5 @@ $("copyFeed").addEventListener("click",async()=>{try{await navigator.clipboard.w
 load();
 })();
 </script>
+<script>if("serviceWorker" in navigator){window.addEventListener("load",()=>navigator.serviceWorker.register("/sw.js",{scope:"/"}).catch(()=>{}));}</script>
 </body></html>
