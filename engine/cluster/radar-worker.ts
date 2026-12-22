@@ -78,7 +78,7 @@ export default {
       const item=raw as Record<string,unknown>;
       return env.RADAR_DB!.prepare(
         "INSERT INTO radar_results (id,core_id,pool_id,store_id,radar_kind,radar_index,host,payload_json,checked_at) VALUES (?,?,?,?,?,?,?,?,?) " +
-        "ON CONFLICT(core_id,radar_kind,radar_index,host) DO UPDATE SET pool_id=excluded.pool_id,payload_json=excluded.payload_json,checked_at=excluded.checked_at"
+        "ON CONFLICT(core_id,store_id,radar_kind,radar_index,host) DO UPDATE SET pool_id=excluded.pool_id,payload_json=excluded.payload_json,checked_at=excluded.checked_at"
       ).bind(crypto.randomUUID(),item.core_id,poolId,item.store_id,item.kind,item.radar_index,item.host,JSON.stringify(item),Date.now());
     });
     try{if(statements.length)await env.RADAR_DB.batch(statements);}
