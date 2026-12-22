@@ -27,7 +27,7 @@ test("subscription validates all sixteen configs through three independent teste
 });
 
 test("subscription keeps the same config after two consecutive timeouts",async()=>{
- const configs=configSet(),{env}=envWithTester(async(body)=>body.config===configs[0].uri
+ const configs=configSet(),{env,calls}=envWithTester(async(body)=>body.config===configs[0].uri
   ? Response.json({ok:false,timeout:true,error:"VLESS_TCP_RESPONSE_TIMEOUT"},{status:422})
   : Response.json({ok:true}));
  const result=await validateGeneratedConfigs(configs,"client-uuid",["edge-1.workers.dev"],"de",env,"sub-timeout");
