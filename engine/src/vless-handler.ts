@@ -2,6 +2,7 @@ import { isAllowedVlessDestination, parseVlessRequest } from "./vless-protocol";
 import { getTransportProfile } from "./transport-profiles";
 import { parseTrojanRequest } from "./trojan-protocol";
 import { connectOnce } from "./tcp-optimizer";
+import { ShadowsocksAeadStream } from "./shadowsocks-aead";
 
 interface VlessEnv { DB?: D1Database; CONNECT_TIMEOUT_MS?: string; HANDSHAKE_TIMEOUT_MS?: string; MAX_FRAME_BYTES?: string; ACCESS_RECHECK_MS?: string; }
 interface TunnelSocket { opened: Promise<unknown>; readable: ReadableStream<Uint8Array>; writable: WritableStream<Uint8Array>; close(): void; }
@@ -48,7 +49,7 @@ async function eventBytes(data: unknown): Promise<Uint8Array> {
   throw new Error("VLESS_BINARY_FRAMES_REQUIRED");
 }
 
-export async function handleVlessWebSocket(request: Request, env: VlessEnv, protocol: "vless" | "trojan" = "vless"): Promise<Response> {
+export async function handleVlessWebSocket(request: Request, env: VlessEnv, protocol: "vless" | "trojan" | "shadowsocks" = "vless"): Promise<Response> {
   if (!env.DB) return new Response("Service unavailable", { status: 503 });
   if (request.headers.get("Upgrade")?.toLowerCase() !== "websocket") {
     return new Response("WebSocket upgrade required", { status: 426, headers: { Upgrade: "websocket" } });
@@ -61,6 +62,8 @@ export async function handleVlessWebSocket(request: Request, env: VlessEnv, prot
   server.accept({ allowHalfOpen: true });
 
   let upstream: TunnelSocket | undefined;
+  let shadowsocks: ShadowsocksAeadStream | undefined;
+  let shadowsocksAuthRow: Record<string, unknown> | null = null;
   let writer: WritableStreamDefaultWriter<Uint8Array> | undefined;
   let reader: ReadableStreamDefaultReader<Uint8Array> | undefined;
   let usage: UsageState | undefined;
@@ -175,6 +178,7 @@ export async function handleVlessWebSocket(request: Request, env: VlessEnv, prot
         sessionId = null;
       }
       try { await upstream?.close(); } catch {}
+      try { shadowsocks?.close(); } catch {}
       try {
         if (server.readyState === WebSocket.OPEN || server.readyState === WebSocket.CONNECTING || server.readyState === WebSocket.CLOSING) {
           server.close(code, reason.slice(0, 100));
@@ -248,7 +252,7 @@ export async function handleVlessWebSocket(request: Request, env: VlessEnv, prot
             break;
           }
           try {
-            server.send(part.value.subarray(0, allowed));
+            server.send(protocol === "shadowsocks" ? await shadowsocks!.encode(part.value.subarray(0, allowed)) : part.value.subarray(0, allowed));
             downloaded += allowed;
           } catch (error) {
             reservedRemaining += allowed;
@@ -280,15 +284,28 @@ export async function handleVlessWebSocket(request: Request, env: VlessEnv, prot
 
       if (!initialized) {
         stage = "parse_" + protocol + "_header";
-        const parsed = protocol === "vless" ? parseVlessRequest(bytes) : parseTrojanRequest(bytes);
-        if (!isAllowedVlessDestination(parsed.hostname, parsed.port)) throw new Error(protocol.toUpperCase() + "_DESTINATION_BLOCKED");
+        let parsed: ReturnType<typeof parseVlessRequest> | ReturnType<typeof parseTrojanRequest> | null = null;
+        let destination: { hostname: string; port: number; payload: Uint8Array };
+        if (protocol === "shadowsocks") {
+          if (!pathProfile) throw new Error("SHADOWSOCKS_PROFILE_REQUIRED");
+          shadowsocksAuthRow = await env.DB!.prepare("SELECT c.subscription_id,c.shadowsocks_password,s.quota_bytes,s.expires_at,s.unlimited_expiry FROM client_credentials c JOIN subscriptions s ON s.id=c.subscription_id WHERE c.subscription_id=? AND c.shadowsocks_password IS NOT NULL AND s.status='active' AND s.expires_at>? AND (s.quota_bytes IS NULL OR s.used_bytes<s.quota_bytes) LIMIT 1").bind(pathProfile,new Date().toISOString()).first<Record<string,unknown>>();
+          if (!shadowsocksAuthRow) throw new Error("SHADOWSOCKS_AUTH_OR_SUBSCRIPTION_INVALID");
+          shadowsocks = new ShadowsocksAeadStream(String(shadowsocksAuthRow.shadowsocks_password));
+          const decoded = await shadowsocks.push(bytes);
+          if (!decoded) return;
+          destination = decoded;
+        } else {
+          parsed = protocol === "vless" ? parseVlessRequest(bytes) : parseTrojanRequest(bytes);
+          destination = { hostname: parsed.hostname, port: parsed.port, payload: parsed.payload };
+        }
+        if (!isAllowedVlessDestination(destination.hostname, destination.port)) throw new Error(protocol.toUpperCase() + "_DESTINATION_BLOCKED");
 
         stage = "authenticate_subscription";
         const credentialHash = protocol === "vless"
           ? await sha256((parsed as ReturnType<typeof parseVlessRequest>).uuid.toLowerCase())
-          : (parsed as ReturnType<typeof parseTrojanRequest>).passwordHash;
+          : protocol === "trojan" ? (parsed as ReturnType<typeof parseTrojanRequest>).passwordHash : "";
         const credentialColumn = protocol === "vless" ? "uuid_hash" : "trojan_hash";
-        const row = await env.DB!.prepare(
+        const row = protocol === "shadowsocks" ? shadowsocksAuthRow : await env.DB!.prepare(
           "SELECT c.subscription_id, s.quota_bytes, s.expires_at, s.unlimited_expiry FROM client_credentials c JOIN subscriptions s ON s.id = c.subscription_id WHERE c." + credentialColumn + " = ? AND s.status = 'active' AND s.expires_at > ? AND (s.quota_bytes IS NULL OR s.used_bytes < s.quota_bytes) LIMIT 1"
         ).bind(credentialHash, new Date().toISOString()).first<Record<string, unknown>>();
         if (!row) throw new Error(protocol.toUpperCase() + "_AUTH_OR_SUBSCRIPTION_INVALID");
@@ -330,8 +347,8 @@ export async function handleVlessWebSocket(request: Request, env: VlessEnv, prot
         if (typeof connect !== "function") throw new Error("TCP_SOCKET_RUNTIME_UNAVAILABLE");
         stage = "open_outbound_tcp";
         upstream = await connectOnce(
-          parsed.hostname,
-          parsed.port,
+          destination.hostname,
+          destination.port,
           (hostname, port) => connect({ hostname, port }, { allowHalfOpen: true }),
           { timeoutMs: connectTimeoutMs }
         );
@@ -341,12 +358,12 @@ export async function handleVlessWebSocket(request: Request, env: VlessEnv, prot
         initialized = true;
         if (handshakeTimer) { clearTimeout(handshakeTimer); handshakeTimer = undefined; }
 
-        if (parsed.payload.byteLength) {
+        if (destination.payload.byteLength) {
           stage = "write_initial_tcp_payload";
-          const allowed = await reserveQuota(parsed.payload.byteLength);
+          const allowed = await reserveQuota(destination.payload.byteLength);
           if (allowed > 0) {
             try {
-              await writer.write(parsed.payload.subarray(0, allowed));
+              await writer.write(destination.payload.subarray(0, allowed));
               uploaded += allowed;
             } catch (error) {
               // The quota reservation is not usage until TCP accepts the bytes.
@@ -354,7 +371,7 @@ export async function handleVlessWebSocket(request: Request, env: VlessEnv, prot
               throw error;
             }
           }
-          if (allowed < parsed.payload.byteLength) {
+          if (allowed < destination.payload.byteLength) {
             stage = "quota_exhausted_upload";
             await flushUsage(true);
             await shutdown(4003, "quota exceeded");
@@ -367,10 +384,13 @@ export async function handleVlessWebSocket(request: Request, env: VlessEnv, prot
         stage = "active_tunnel";
       } else {
         if (!writer) throw new Error("VLESS_UPSTREAM_NOT_READY");
-        const allowed = await reserveQuota(bytes.byteLength);
+        const decoded = protocol === "shadowsocks" ? await shadowsocks!.push(bytes) : { payload: bytes };
+        if (!decoded?.payload?.byteLength) return;
+        const payload = decoded.payload;
+        const allowed = await reserveQuota(payload.byteLength);
         if (allowed > 0) {
           try {
-            await writer.write(bytes.subarray(0, allowed));
+            await writer.write(payload.subarray(0, allowed));
             uploaded += allowed;
           } catch (error) {
             // Return untransmitted bytes to the reservation pool for shutdown refund.
@@ -378,7 +398,7 @@ export async function handleVlessWebSocket(request: Request, env: VlessEnv, prot
             throw error;
           }
         }
-        if (allowed < bytes.byteLength) {
+        if (allowed < payload.byteLength) {
           stage = "quota_exhausted_upload";
           await flushUsage(true);
           await shutdown(4003, "quota exceeded");
@@ -409,4 +429,8 @@ export async function handleVlessWebSocket(request: Request, env: VlessEnv, prot
 
 export async function handleTrojanWebSocket(request: Request, env: VlessEnv): Promise<Response> {
   return handleVlessWebSocket(request, env, "trojan");
+}
+
+export async function handleShadowsocksWebSocket(request: Request, env: VlessEnv): Promise<Response> {
+  return handleVlessWebSocket(request, env, "shadowsocks");
 }
