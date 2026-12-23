@@ -15,7 +15,9 @@ test("production Worker uses the app module as its static entrypoint", () => {
 test("guarded boot does not expose stack traces to public callers", () => {
   assert.match(entry, /ENGINE_BOOT_FAILURE/);
   assert.match(entry, /The application module could not start/);
-  assert.doesNotMatch(entry, /stack:/);
+  assert.doesNotMatch(entry, /"stack"\s*:/);
+  assert.match(entry, /console\.error\("ZERYNX_GUARDED_BOOT_FAILURE", JSON\.stringify\(detail\)\)/);
+  assert.doesNotMatch(entry, /url\.pathname === "\/"/);
 });
 
 
