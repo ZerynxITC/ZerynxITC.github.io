@@ -25,9 +25,9 @@ Each core receives bindings to the shared stores. Do not create 21 D1 databases 
 
 Use the GitHub Actions workflow **ZERYNX CORE i7 — Guarded Fleet Deployment** at `.github/workflows/deploy-core-i7.yml`.
 
-It is manual-only. A deployment cannot start unless the `confirm_deploy` input is checked. It runs type checking, the full test suite, generates and validates all 27 configs, dry-runs all bundles, applies the three D1 migration sets, deploys in service-binding dependency order, and checks all 27 health endpoints.
+It is manual-only. A deployment cannot start unless the `confirm_deploy` input is checked. It runs type checking, the full test suite, generates and validates all 27 configs, dry-runs all bundles, applies the three D1 migration sets, deploys in service-binding dependency order, then performs exactly one request to the Coordinator `/api/v1/health` endpoint. That single endpoint aggregates the seven Core bindings plus radar, tester, and optimizer dependencies. No per-Worker health loops, ping probes, retry loops, or 1101 probes are run.
 
-The optional `bootstrap_resources` input defaults to false. Leave it false when the named D1/KV resources already exist. Enable it only when you intentionally authorize creation of missing resources in the selected Cloudflare account.
+The deployment workflow is configured to reuse existing D1/KV resources only. It will refuse to create missing storage resources; this replacement rollout does not create, delete, or rebind D1/KV resources.
 
 ## GitHub repository configuration required at deployment time
 
