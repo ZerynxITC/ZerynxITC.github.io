@@ -96,13 +96,13 @@ jobs:
         working-directory: engine
         run: node scripts/provision-cloudflare.mjs
 
-      - name: Generate and validate the 25-Worker fleet
+      - name: Generate and validate the 27-Worker fleet
         working-directory: engine
         run: |
           node --experimental-strip-types cluster/generate-configs.mjs
           npm run validate:fleet
 
-      - name: Dry-run bundle all 25 Workers before touching production
+      - name: Dry-run bundle all 27 Workers before touching production
         working-directory: engine
         shell: bash
         run: |
