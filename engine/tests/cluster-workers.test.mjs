@@ -95,7 +95,7 @@ test("gateway remains routable with one healthy Core and reports degraded capaci
 
 test("generated gateway configs bind directly to all seven cores, not the coordinator", async () => {
   const generator=await readFile(new URL("../cluster/generate-configs.mjs",import.meta.url),"utf8");
-  assert.match(generator,/Array\.from\(\{length:7\},\(_,i\)=>service\("CORE_0"\+\(i\+1\),"zerynx-core-0"\+\(i\+1\)\+"-v1"\)\)/);
+  assert.match(generator,/Array\.from\(\{length:7\},\(_,i\)=>service\("CORE_0"\+\(i\+1\),"zerynx-core-0"\+\(i\+1\)\+"-v2"\)\)/);
   assert.match(generator,/worker\.role === "gateway"[\s\S]*?config = common\(worker\.name, "\.\.\/\.\.\/src\/edge-gateway\.ts", "", bindings, true\)/);
 });
 
