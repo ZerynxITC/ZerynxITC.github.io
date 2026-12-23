@@ -776,8 +776,8 @@ export async function validateGeneratedConfigs(
         if (third.kind === "pass") return { config: original, verified: true, replaced: false, timeoutKept: false };
         if (third.kind === "infra") throw new Error("CONFIG_TESTER_INFRASTRUCTURE_FAILURE:" + (third.error || "unknown"));
         if (third.kind === "timeout") {
-          // After three consecutive timeouts, retain the original URI as unverified per policy.
-          return { config: original, verified: false, replaced: false, timeoutKept: true };
+          // Never persist a profile that could not be positively verified.
+          throw new Error("CONFIG_VALIDATION_INCONCLUSIVE:" + original.profile_id);
         }
       }
     }
@@ -797,7 +797,7 @@ export async function validateGeneratedConfigs(
       if (retry.kind === "timeout") {
         const third = await runTest(replacement, testerIndex);
         if (third.kind === "pass") return { config: replacement, verified: true, replaced: true, timeoutKept: false };
-        if (third.kind === "timeout") return { config: replacement, verified: false, replaced: true, timeoutKept: true };
+        if (third.kind === "timeout") throw new Error("CONFIG_VALIDATION_INCONCLUSIVE:" + original.profile_id);
         if (third.kind === "infra") throw new Error("CONFIG_TESTER_INFRASTRUCTURE_FAILURE:" + (third.error || "unknown"));
       }
       if (retry.kind === "infra") throw new Error("CONFIG_TESTER_INFRASTRUCTURE_FAILURE:" + (retry.error || "unknown"));
