@@ -664,9 +664,9 @@ async function generateEdgeTransportProfiles(clientUuid: string, hosts: string[]
   const { resolveWorkerIPv4s } = await import("./dns-resolver");
   if (!hosts.length) throw new Error("NO_HEALTHY_EDGE_HOST");
 
-  // Route 01 is deliberately isolated on its own Worker hostname/IP pool.
-  // Routes 02-04 distribute profiles across every freshly healthy gateway.
-  const routeTargets = String(route || "").toLowerCase() === "de" ? hosts.slice(0, 1) : hosts.slice(0, 4);
+  // Each logical route starts on its own preferred gateway. getEdgeWorkerHosts
+  // orders a healthy fallback first when the preferred gateway is unavailable.
+  const routeTargets = hosts.slice(0, 1);
   const targets = await Promise.all(routeTargets.map(async (host) => {
     const radarAddresses = await getRadarCachedIPs(radarDb, host);
     return {
