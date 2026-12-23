@@ -60,8 +60,8 @@ test("CORE i7 deployment contains no dedicated 1101 probes or replacement stage"
 
 
 test("Core v2 uses a guarded dynamic-import entrypoint to contain boot and request exceptions", () => {
-  assert.match(generator, /\.\.\/\.\.\/src\/core-entry\\.ts/);
-  assert.match(coreEntry, /await loadApp\\(\\)/);
+  assert.match(generator, /\.\.\/\.\.\/src\/core-entry\.ts/);
+  assert.match(coreEntry, /await loadApp\(\)/);
   assert.match(coreEntry, /ZERYNX_CORE_RUNTIME_CAUGHT/);
   assert.match(coreEntry, /CORE_RUNTIME_UNAVAILABLE/);
   assert.match(coreEntry, /status: 503/);
