@@ -29,12 +29,12 @@ test("CORE i7 deploy uses dependency order and leaves recovery repair disabled",
   const coordinator = workflow.indexOf("Deploy coordinator, gateways and subscription delivery");
   const recovery = workflow.indexOf("Deploy guarded recovery plane");
   assert.ok(tester >= 0 && cores > tester && coordinator > cores && recovery > coordinator);
-  assert.match(workflow, /Recovery auto-repair remains disabled/);
+  assert.match(workflow, /AUTO_REPAIR_ENABLED: "false"/);
   assert.match(workflow, /CLOUDFLARE_API_TOKEN/);
 });
 
-test("existing D1/KV resources are reused and only missing resources are created", () => {
-  assert.match(workflow, /CF_ALLOW_RESOURCE_CREATE: "true"/);
+test("existing D1/KV resources are reused and missing resources are not auto-created", () => {
+  assert.match(workflow, /CF_ALLOW_RESOURCE_CREATE: "false"/);
   assert.match(workflow, /Reuse existing or create missing D1\/KV resources/);
   assert.match(provision, /const found = \(existing \|\| \[\]\)\.find\(\(item\) => item\.name === name\);[\s\S]*?if \(found\) return found\.uuid;[\s\S]*?if \(!allowResourceCreate\)/);
   assert.match(provision, /const found = \(existing \|\| \[\]\)\.find\(\(item\) => item\.title === title\);[\s\S]*?if \(found\) return found\.id;[\s\S]*?if \(!allowResourceCreate\)/);
@@ -45,8 +45,9 @@ test("CORE i7 deployment contains no dedicated 1101 probes or replacement stage"
   assert.doesNotMatch(workflow, /replace-worker-on-1101\.mjs/);
   assert.doesNotMatch(workflow, /Delete and recreate only Core Workers confirmed with Cloudflare 1101/);
   assert.doesNotMatch(workflow, /Capture Cloudflare runtime exceptions if 1101 replacement fails/);
-  assert.match(workflow, /Verify health of the deployed 27-Worker fleet/);
-  assert.match(workflow, /health_path="\/api\/v1\/health"/);
+  assert.match(workflow, /Verify the single Coordinator health endpoint/);
+  assert.match(workflow, /\/api\/v1\/health/);
+  assert.match(workflow, /No ping probes, per-Worker health loops, retries, or 1101 probes/);
   assert.ok(workflow.includes(`worker="$(awk -F'"' '/^name = / {print $2; exit}' "$config")"`));
   assert.ok(workflow.includes('if [[ -z "$worker" || ! "$worker" =~ ^zerynx-[a-z0-9-]+$ ]]; then'));
   assert.ok(workflow.includes('timeout 8s npx wrangler tail "$worker" --format pretty'));
