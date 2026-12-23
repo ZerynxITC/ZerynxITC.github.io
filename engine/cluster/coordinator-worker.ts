@@ -6,7 +6,18 @@ interface Env {
   TESTER_01?:Fetcher; TESTER_02?:Fetcher; TESTER_03?:Fetcher; OPTIMIZER?:Fetcher;
   CLUSTER_INTERNAL_TOKEN?:string; RADAR_TOKEN?:string; TESTER_TOKEN?:string; RADAR_HOSTS_JSON?:string;
 }
-const json=(body:unknown,status=200)=>Response.json(body,{status,headers:{"cache-control":"no-store"}});
+function corsHeaders(request:Request):Record<string,string>{
+ const origin=request.headers.get("origin")||"";
+ if(origin!=="https://zerynxitc.github.io")return {"vary":"Origin"};
+ return {
+  "access-control-allow-origin":origin,
+  "access-control-allow-methods":"GET,POST,OPTIONS",
+  "access-control-allow-headers":"Content-Type,Authorization,X-Zerynx-Subscription-Mode",
+  "access-control-max-age":"86400",
+  "vary":"Origin"
+ };
+}
+const json=(body:unknown,status=200,headers:Record<string,string>={})=>Response.json(body,{status,headers:{"cache-control":"no-store",...headers}});
 function tokenOk(request:Request,token:string|undefined):boolean{
  const expected=String(token||""),actual=(request.headers.get("authorization")||"").replace(/^Bearer\s+/i,"");
  if(expected.length<32||actual.length!==expected.length)return false;
@@ -45,9 +56,14 @@ export default {
  },
  async fetch(request:Request,env:Env):Promise<Response>{
   const url=new URL(request.url);
+  if(request.method==="OPTIONS"){
+   const headers=corsHeaders(request);
+   if(!headers["access-control-allow-origin"])return new Response(null,{status:403,headers});
+   return new Response(null,{status:204,headers});
+  }
   if(request.method==="GET"&&url.pathname==="/health"){
    const ready=coreBindings(env).length===CORE_COUNT&&radarBindings(env).every(Boolean)&&[env.TESTER_01,env.TESTER_02,env.TESTER_03,env.OPTIMIZER].every(Boolean)&&String(env.CLUSTER_INTERNAL_TOKEN||"").length>=32&&String(env.RADAR_TOKEN||"").length>=32&&String(env.TESTER_TOKEN||"").length>=32;
-   return json({ok:ready,role:"coordinator",cores:CORE_COUNT,main_worker_count:20,total_worker_count:25,status:ready?"ready":"configuration_missing"},ready?200:503);
+   return json({ok:ready,role:"coordinator",cores:CORE_COUNT,main_worker_count:20,total_worker_count:25,status:ready?"ready":"configuration_missing"},ready?200:503,corsHeaders(request));
   }
   if(request.method==="GET"&&url.pathname==="/api/v1/health"){
    const cores=coreBindings(env);
@@ -63,7 +79,7 @@ export default {
    ]);
    const all=[...coreChecks,...radarChecks,...testerChecks,...optimizerChecks];
    const ok=cores.length===CORE_COUNT&&radars.length===4&&testers.length===3&&optimizer.length===1&&all.every(x=>x.ok);
-   return json({ok,cluster:"ZERYNX CORE i7 multi ultra",main_worker_count:20,total_worker_count:25,cores:coreChecks,radars:radarChecks,testers:testerChecks,optimizer:optimizerChecks},ok?200:503);
+   return json({ok,cluster:"ZERYNX CORE i7 multi ultra",main_worker_count:20,total_worker_count:25,cores:coreChecks,radars:radarChecks,testers:testerChecks,optimizer:optimizerChecks},ok?200:503,corsHeaders(request));
   }
   if(request.method==="POST"&&url.pathname==="/internal/radar/refresh"){
    if(!tokenOk(request,env.CLUSTER_INTERNAL_TOKEN))return json({ok:false,error:"UNAUTHORIZED"},401);
