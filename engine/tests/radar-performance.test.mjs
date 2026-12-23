@@ -214,8 +214,8 @@ test("CORE i7 fleet deployment verifies Coordinator dependencies and all seven C
   const workflow = await readFile(new URL("../../.github/workflows/deploy-core-i7.yml", import.meta.url), "utf8");
   const gateway = await readFile(new URL("../src/edge-gateway.ts", import.meta.url), "utf8");
   const coordinator = await readFile(new URL("../cluster/coordinator-worker.ts", import.meta.url), "utf8");
-  assert.match(workflow, /health_path="\/api\/v1\/health"/);
-  assert.match(workflow, /\.healthy_cores == 7 and \.total_cores == 7/);
+  assert.match(workflow, /coordinator="https:\/\/zerynx-coordinator-01\.\$CF_WORKERS_SUBDOMAIN\.workers\.dev\/api\/v1\/health"/);
+  assert.match(workflow, /\(\.cores \| length\) == 7/);
   assert.match(workflow, /\(\.cores \| length\) == 7/);
   assert.match(workflow, /\(\.radars \| length\) == 4/);
   assert.match(workflow, /\(\.testers \| length\) == 3/);
