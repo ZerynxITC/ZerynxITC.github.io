@@ -1,5 +1,6 @@
 import { spawnSync } from "node:child_process";
-import { readFile } from "node:fs/promises";
+import { readFile, writeFile, unlink } from "node:fs/promises";
+import { bindingSignature } from "./worker-binding-signature.mjs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -21,9 +22,6 @@ const token = process.env.CF_API_TOKEN || process.env.CLOUDFLARE_API_TOKEN || ""
 const account = process.env.CF_ACCOUNT_ID || process.env.CLOUDFLARE_ACCOUNT_ID || "";
 const api = "https://api.cloudflare.com/client/v4/accounts/" + account;
 
-function bindingSignature(bindings) {
-  return bindings.map(x => String(x?.name || "") + ":" + String(x?.type || "")).sort();
-}
 function is1101(status, body) {
   return status === 1101 || /error code:\s*1101|error\s+1101|worker threw exception/i.test(body || "");
 }
@@ -65,6 +63,61 @@ async function waitSettings(worker, present) {
   }
   throw new Error(present ? "Worker did not reappear after recreation." : "Cloudflare did not confirm script deletion.");
 }
+async function deleteIfPresent(worker) {
+  const current = await settings(worker);
+  if (current.response.status === 404) return;
+  if (!current.response.ok || current.payload?.success !== true) {
+    throw new Error("Cannot verify temporary Worker state for " + worker + " (HTTP " + current.response.status + ").");
+  }
+  const deleted = await apiCall(api + "/workers/scripts/" + encodeURIComponent(worker), { method: "DELETE" });
+  if (deleted.response.status !== 404 && (!deleted.response.ok || deleted.payload?.success !== true)) {
+    throw new Error("Could not clean up temporary Worker " + worker + " (HTTP " + deleted.response.status + ").");
+  }
+  await waitSettings(worker, false);
+}
+
+async function validateReplacementCandidate(configPath, config, secretFile, worker, expectedBindings, paths, subdomain) {
+  const suffix = Date.now().toString(36);
+  const candidate = "zerynx-1101-candidate-" + worker.replace(/^zerynx-/, "") + "-" + suffix;
+  const candidateConfig = configPath + ".candidate-" + suffix + ".toml";
+  const renamed = config.replace(/^name\\s*=\\s*"[^"]+"/m, 'name = "' + candidate + '"');
+  if (renamed === config) throw new Error("Cannot create isolated replacement candidate config.");
+  await writeFile(candidateConfig, renamed, { mode: 0o600 });
+  try {
+    console.log("CANDIDATE_PRECHECK " + candidate + " before any production DELETE");
+    if (!wrangler(candidateConfig, secretFile, false, candidate)) {
+      throw new Error("Candidate Worker deployment failed; original Worker remains untouched.");
+    }
+    const candidateSettings = await waitSettings(candidate, true);
+    const candidateBindings = bindingSignature(candidateSettings.payload.result.bindings);
+    if (JSON.stringify(candidateBindings) !== JSON.stringify(expectedBindings)) {
+      throw new Error("Candidate binding fingerprint does not match the production Worker; original Worker remains untouched.");
+    }
+    await new Promise(resolve => setTimeout(resolve, 3000));
+    let healthy = false;
+    for (let attempt = 1; attempt <= 8; attempt++) {
+      healthy = true;
+      for (const path of paths) {
+        const result = await probe("https://" + candidate + "." + subdomain + ".workers.dev" + path);
+        let body = null;
+        try { body = JSON.parse(result.body); } catch {}
+        const ready = body?.ok === true || body?.status === "ready" || body?.ready === true;
+        console.log("CANDIDATE_PROBE " + candidate + path + " HTTP " + result.status + " " + result.body.slice(0, 250));
+        if (result.status !== 200 || !ready || is1101(result.status, result.body)) healthy = false;
+      }
+      if (healthy) break;
+      await new Promise(resolve => setTimeout(resolve, 3000));
+    }
+    if (!healthy) {
+      throw new Error("Candidate runtime checks failed; production Worker was not deleted.");
+    }
+    console.log("CANDIDATE_PASS " + candidate + " passed binding and runtime checks.");
+  } finally {
+    await deleteIfPresent(candidate);
+    await unlink(candidateConfig).catch(() => {});
+  }
+}
+
 async function main() {
   if (!configPath || !paths.length) throw new Error("Missing --config or --probe-path.");
   if (!/^[a-f0-9]{32}$/i.test(account) || token.length < 32) throw new Error("Cloudflare account ID/API token missing or invalid.");
@@ -92,6 +145,9 @@ async function main() {
   const expected = bindingSignature(before.payload.result.bindings);
   console.log("BINDING_SNAPSHOT " + JSON.stringify(expected));
   if (!wrangler(configPath, secretFile, true, worker)) throw new Error("Refusing deletion: Wrangler dry-run failed.");
+  // A candidate with the same bundle, resource IDs, bindings and secrets must
+  // pass real Workers.dev probes before the production script can be deleted.
+  await validateReplacementCandidate(configPath, config, secretFile, worker, expected, paths, subdomain);
   const deleted = await apiCall(api + "/workers/scripts/" + encodeURIComponent(worker), { method: "DELETE" });
   if (!deleted.response.ok || deleted.payload?.success !== true) {
     throw new Error("DELETE failed for " + worker + " (HTTP " + deleted.response.status + "): " + JSON.stringify(deleted.payload?.errors || []));
