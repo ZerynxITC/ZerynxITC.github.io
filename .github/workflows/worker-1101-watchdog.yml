@@ -4,6 +4,12 @@ on:
   schedule:
     - cron: "*/5 * * * *"
   workflow_dispatch:
+    inputs:
+      enable_auto_repair:
+        description: "Allow an explicit legacy-engine deployment dispatch when 1101 is detected."
+        type: boolean
+        required: true
+        default: false
 
 permissions:
   actions: write
@@ -19,10 +25,12 @@ jobs:
     timeout-minutes: 10
     env:
       GH_TOKEN: ${{ github.token }}
-      AUTO_REPAIR: ${{ vars.WORKER_1101_AUTOREPAIR_ENABLED || 'true' }}
+      # Scheduled scans and manual runs are monitoring-only unless the operator
+      # explicitly opts in through the workflow_dispatch boolean input.
+      AUTO_REPAIR: ${{ inputs.enable_auto_repair == true }}
       WORKER_SUBDOMAIN: ${{ vars.WORKERS_SUBDOMAIN || 'dna-dna2028' }}
     steps:
-      - name: Check all public Worker entrypoints
+      - name: Check legacy public Worker entrypoints
         id: probe
         shell: bash
         run: |
@@ -36,6 +44,7 @@ jobs:
           incident=0
           {
             echo "## ZERYNX 1101 Watchdog"
+            echo "Mode: monitoring only unless explicit repair approval is supplied"
             echo "Checked at: $(date -u +'%Y-%m-%d %H:%M:%S UTC')"
           } >> "$GITHUB_STEP_SUMMARY"
           for worker in "${workers[@]}"; do
@@ -59,10 +68,14 @@ jobs:
           done
           echo "incident=$incident" >> "$GITHUB_OUTPUT"
           if [ "$incident" -eq 0 ]; then
-            echo "All Worker entrypoints passed the 1101 scan."
+            echo "All monitored Worker entrypoints passed the 1101 scan."
           fi
 
-      - name: Dispatch bounded automatic repair
+      - name: Checkout repository for explicit repair dispatch
+        if: steps.probe.outputs.incident == '1' && env.AUTO_REPAIR == 'true'
+        uses: actions/checkout@v4
+
+      - name: Dispatch bounded legacy-engine repair only after explicit approval
         if: steps.probe.outputs.incident == '1' && env.AUTO_REPAIR == 'true'
         shell: bash
         run: |
@@ -71,7 +84,7 @@ jobs:
           runs=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/$workflow/runs?per_page=100")
           active=$(printf '%s' "$runs" | jq '[.workflow_runs[] | select(.event == "workflow_dispatch") | select(.status == "queued" or .status == "in_progress")] | length')
           if [ "$active" -gt 0 ]; then
-            echo "A repair deployment is already queued or running; no duplicate dispatch."
+            echo "A legacy-engine repair deployment is already queued or running; no duplicate dispatch."
             exit 0
           fi
           now=$(date -u +%s)
@@ -88,12 +101,12 @@ jobs:
               exit 0
             fi
           fi
-          echo "::warning::Cloudflare 1101 detected. Dispatching the guarded delete/recreate deployment workflow."
+          echo "::warning::Explicit repair approval received; dispatching the legacy deploy-engine workflow."
           gh workflow run "$workflow" --ref main
-          echo "Repair workflow dispatched. Only Workers with confirmed 1101 signatures are eligible for same-name deletion/recreation; D1/KV are never deleted." >> "$GITHUB_STEP_SUMMARY"
+          echo "Legacy-engine repair workflow dispatched after explicit manual approval." >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Report dormant auto-repair state
+      - name: Report monitoring-only state
         if: steps.probe.outputs.incident == '1' && env.AUTO_REPAIR != 'true'
         run: |
-          echo "::warning::1101 detected, but automatic repair is explicitly disabled by WORKER_1101_AUTOREPAIR_ENABLED=false."
-          echo "1101 detected; automatic repair was explicitly disabled." >> "$GITHUB_STEP_SUMMARY"
+          echo "::warning::1101 detected. No deployment was started because automatic repair is disabled."
+          echo "1101 detected; no deployment was started. Use an explicit manual approval before any repair deployment." >> "$GITHUB_STEP_SUMMARY"
