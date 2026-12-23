@@ -65,11 +65,11 @@ test("manual diagnostic Workers use workers.dev; production deploys directly to 
   assert.doesNotMatch(isolation, /scripts\/\$name\/subdomain/);
 });
 
-test("root readiness is a simple status check; D1 health is checked separately", async () => {
+test("root readiness uses the same real D1 health contract as the Core health route", async () => {
   const workflow = await readFile(new URL("../../.github/workflows/deploy-engine.yml", import.meta.url), "utf8");
   const watchdog = await readFile(new URL("../../.github/workflows/worker-1101-watchdog.yml", import.meta.url), "utf8");
-  assert.ok(source.includes('if (path === "/" && request.method === "GET")'));
-  assert.ok(source.includes('if (path === "/api/v1/health" && request.method === "GET")'));
+  assert.ok(source.includes('if (path === "/" && request.method === "GET") return coreHealth(env);'));
+  assert.ok(source.includes('if ((path === "/health" || path === "/api/v1/health") && request.method === "GET") return coreHealth(env);'));
   assert.ok(workflow.includes("Core app root readiness probe"));
   assert.ok(workflow.includes('"$BASE/"'));
   assert.ok(workflow.includes("grep -q '\"status\":\"ready\"'"));
@@ -212,7 +212,8 @@ test("CORE i7 fleet deployment verifies Coordinator dependencies and all seven C
   assert.match(workflow, /\(\.radars \| length\) == 4/);
   assert.match(workflow, /\(\.testers \| length\) == 3/);
   assert.ok(gateway.includes("const routable=configured.length===7&&healthy.length>0"));
-  assert.match(coordinator, /url\.pathname==="\/api\/v1\/health"/);
+  assert.match(coordinator, /new Request\("https:\/\/internal\/health"\)/);
+  assert.match(coordinator, /body\?\.role==="core"/);
   assert.match(coordinator, /all\.every\(x=>x\.ok\)/);
 });
 
