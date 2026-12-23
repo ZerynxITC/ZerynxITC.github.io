@@ -21,10 +21,17 @@ export function parseCoreHosts(raw: string | undefined): string[] {
     for (const value of parsed) {
       if (typeof value !== "string") continue;
       try {
-        const url = new URL(value);
+        const rawUrl = value.trim();
+        const authority = /^https:\/\/([^/?#]+)\/?$/i.exec(rawUrl)?.[1] || "";
+        // URL normalizes an explicit default :443 port to an empty .port value,
+        // so reject ports in the raw authority before parsing.
+        if (!authority || authority.includes("@") || authority.includes(":")) continue;
+        const url = new URL(rawUrl);
         const host = url.hostname.toLowerCase();
+        // Exactly two labels precede workers.dev: Worker name + account subdomain.
+        // Match the generator's 3–63 character Workers subdomain constraint.
         const validWorkerHost =
-          /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.workers\.dev$/i.test(host);
+          /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.[a-z0-9](?:[a-z0-9-]{1,61}[a-z0-9])?\.workers\.dev$/i.test(host);
         if (url.protocol !== "https:" || url.username || url.password || url.port ||
             url.pathname !== "/" || url.search || url.hash || !validWorkerHost ||
             url.origin !== "https://" + host) continue;
