@@ -137,19 +137,9 @@ async function main() {
   if (!route.response.ok || route.payload?.success !== true || route.payload?.result?.enabled !== true) {
     throw new Error("Recreated Worker workers.dev route could not be enabled: " + JSON.stringify(route.payload?.errors || route.payload || {}));
   }
-  // Exactly one post-recreation health probe; no repeated polling loop.
-  await new Promise(resolve => setTimeout(resolve, 5000));
-  let healthy = true;
-  for (const path of paths) {
-    const result = await probe(base + path);
-    let body = null;
-    try { body = JSON.parse(result.body); } catch {}
-    const ready = isHealthyProbeResponse(path, result.status, body);
-    console.log("POSTCHECK " + worker + path + " HTTP " + result.status + " " + result.body.slice(0, 350));
-    if (result.status !== 200 || !ready || is1101(result.status, result.body)) healthy = false;
-  }
-  if (!healthy) throw new Error(worker + " was recreated and bindings preserved, but its single health probe failed.");
-  console.log("PASS: " + worker + " deleted/recreated with same name; bindings preserved; workers.dev enabled; probes healthy.");
+  // The workflow performs the single fleet-wide health check only after
+  // coordinator service bindings have been restored to reconnect the site.
+  console.log("RECREATED: " + worker + " deleted/recreated with same name; bindings preserved; workers.dev enabled.");
 }
 main().catch(error => {
   console.error("::error::" + (error instanceof Error ? error.message : String(error)));
