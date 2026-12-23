@@ -46,6 +46,14 @@ if (!/^[a-f0-9]{32}$/i.test(accountId)) throw new Error("Missing/invalid CF_ACCO
 const gatewayHosts = Array.from({ length: 4 }, (_, index) => "zerynx-gateway-" + String(index + 1).padStart(2, "0") + "." + subdomain + ".workers.dev");
 const coordinatorHost = "zerynx-coordinator-01." + subdomain + ".workers.dev";
 const targetList = WORKER_LAYOUT.map(worker => ({ name: worker.name, url: "https://" + worker.name + "." + subdomain + ".workers.dev" }));
+const coreWorkers = MAIN_WORKERS
+  .filter(worker => worker.role === "core")
+  .slice()
+  .sort((a, b) => Number(a.core) - Number(b.core));
+if (coreWorkers.length !== 7 || coreWorkers.some((worker, index) => worker.core !== index + 1)) {
+  throw new Error("CORE_WORKER_ORDER_INVALID");
+}
+const coreHosts = coreWorkers.map(worker => "https://" + worker.name + "." + subdomain + ".workers.dev");
 const toml = value => JSON.stringify(String(value));
 const service = (binding, name) => `[[services]]\nbinding = ${toml(binding)}\nservice = ${toml(name)}\n`;
 const kv = (binding, id) => `[[kv_namespaces]]\nbinding = ${toml(binding)}\nid = ${toml(id)}\n`;
@@ -99,7 +107,7 @@ for (const worker of MAIN_WORKERS) {
   } else if (worker.role === "coordinator") {
     const vars = [
       `RADAR_HOSTS_JSON = ${toml(JSON.stringify(gatewayHosts))}`,
-      `CORE_HOSTS_JSON = ${toml(JSON.stringify(targetList.filter(worker => worker.name.startsWith("zerynx-core-")).map(worker => worker.url)))}`
+      `CORE_HOSTS_JSON = ${toml(JSON.stringify(coreHosts))}`
     ].join("\n");
     const bindings = [
       ...Array.from({length:7},(_,i)=>service("CORE_0"+(i+1),"zerynx-core-0"+(i+1)+"-v2")),

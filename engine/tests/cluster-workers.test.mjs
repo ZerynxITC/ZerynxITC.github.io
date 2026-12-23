@@ -1,12 +1,53 @@
 import test from "node:test";
 import { readFile } from "node:fs/promises";
 import assert from "node:assert/strict";
-import coordinator from "../cluster/coordinator-worker.ts";
+import coordinator, { parseCoreHosts } from "../cluster/coordinator-worker.ts";
 import subscription from "../cluster/subscription-worker.ts";
 import optimizer from "../cluster/optimizer-worker.ts";
 import gateway from "../src/edge-gateway.ts";
 
 const token="cluster-test-token-with-more-than-32-characters";
+
+test("Coordinator accepts generated multi-label workers.dev fallback hosts", () => {
+  const hosts = parseCoreHosts(JSON.stringify([
+    "https://zerynx-core-01-v2.47-agent.workers.dev",
+    "https://zerynx-core-02-v2.47-agent.workers.dev",
+    "https://zerynx-core-03-v2.47-agent.workers.dev",
+    "https://zerynx-core-01-v2.47-agent.workers.dev.evil.example",
+    "http://zerynx-core-04-v2.47-agent.workers.dev",
+    "https://user@zerynx-core-05-v2.47-agent.workers.dev"
+  ]));
+  assert.deepEqual(hosts, [
+    "https://zerynx-core-01-v2.47-agent.workers.dev",
+    "https://zerynx-core-02-v2.47-agent.workers.dev",
+    "https://zerynx-core-03-v2.47-agent.workers.dev"
+  ]);
+});
+
+test("Coordinator preserves a Core HTTP 503 and exposes safe dependency diagnostics", async () => {
+  const env = { CORE_HOSTS_JSON: "[]" };
+  for (let i = 1; i <= 7; i++) {
+    const coreId = String(i).padStart(2, "0");
+    env["CORE_" + coreId] = {
+      fetch: async () => Response.json({
+        ok: false,
+        role: "core",
+        core_id: coreId,
+        status: "temporarily_unavailable",
+        databases: { main: false, radar: true, telemetry: true }
+      }, { status: 503 })
+    };
+  }
+  const response = await coordinator.fetch(new Request("https://cluster.example/api/v1/health"), env);
+  assert.equal(response.status, 503);
+  const body = await response.json();
+  assert.equal(body.cores.length, 7);
+  assert.equal(body.cores[0].status, 503);
+  assert.equal(body.cores[0].role, "core");
+  assert.equal(body.cores[0].core_id, "01");
+  assert.equal(body.cores[0].identity_match, true);
+  assert.deepEqual(body.cores[0].databases, { main: false, radar: true, telemetry: true });
+});
 test("coordinator exposes health and refuses to route without core bindings",async()=>{
  const health=await coordinator.fetch(new Request("https://cluster.example/health"),{});
  assert.equal(health.status,503);
@@ -105,7 +146,7 @@ test("coordinator preflights and selects a healthy core before forwarding writes
   const env = {};
   for (let i=1;i<=7;i++) env["CORE_0"+i] = { fetch: async request => {
     if (new URL(request.url).pathname === "/health") {
-      if (i===1) return Response.json({ok:true,role:"core"});
+      if (i===1) return Response.json({ok:true,role:"core",core_id:"01"});
       throw new Error("CORE_OFFLINE");
     }
     writeCalls++;
@@ -115,4 +156,18 @@ test("coordinator preflights and selects a healthy core before forwarding writes
   assert.equal(response.status,200);
   assert.equal((await response.json()).core,1);
   assert.equal(writeCalls,1);
+});
+
+
+test("Core fallback host parser rejects URL decorations and deduplicates entries", () => {
+  const valid = "https://zerynx-core-01-v2.47-agent.workers.dev";
+  const hosts = parseCoreHosts(JSON.stringify([
+    valid,
+    valid,
+    "https://zerynx-core-02-v2.47-agent.workers.dev:443",
+    "https://zerynx-core-03-v2.47-agent.workers.dev/health",
+    "https://zerynx-core-04-v2.47-agent.workers.dev?debug=1",
+    "https://zerynx-core-05-v2.47.workers.dev"
+  ]));
+  assert.deepEqual(hosts, [valid]);
 });

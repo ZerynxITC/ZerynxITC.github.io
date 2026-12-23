@@ -13,55 +13,121 @@ function tokenOk(request:Request,token:string|undefined):boolean{
  let diff=0;for(let i=0;i<expected.length;i++)diff|=expected.charCodeAt(i)^actual.charCodeAt(i);
  return diff===0;
 }
-function parseCoreHosts(raw:string|undefined):string[]{
- try{const x=JSON.parse(raw||"[]");return Array.isArray(x)?x.filter((v):v is string=>typeof v==="string"&&/^https:\/\/[a-z0-9-]+\.workers\.dev$/i.test(v)):[];}catch{return [];}
-}
-function coreBindings(env:Env):Fetcher[]{
- const services=[env.CORE_01,env.CORE_02,env.CORE_03,env.CORE_04,env.CORE_05,env.CORE_06,env.CORE_07];
- const hosts=parseCoreHosts(env.CORE_HOSTS_JSON);
- return services.map((service,index)=>({
-  async fetch(request:Request):Promise<Response>{
-   if(service){
-    try{
-     const response=await service.fetch(request.clone());
-     if(response.status<500)return response;
-    }catch{/* fall through to the public Worker endpoint */}
-   }
-   const host=hosts[index];
-   if(!host)throw new Error("CORE_BINDING_AND_FALLBACK_UNAVAILABLE_"+String(index+1));
-   const incoming=new URL(request.url);
-   const target=new URL(incoming.pathname+incoming.search,host);
-   return fetch(new Request(target.toString(),request.clone()));
+export function parseCoreHosts(raw: string | undefined): string[] {
+  try {
+    const parsed: unknown = JSON.parse(raw || "[]");
+    if (!Array.isArray(parsed)) return [];
+    const hosts: string[] = [];
+    for (const value of parsed) {
+      if (typeof value !== "string") continue;
+      try {
+        const rawUrl = value.trim();
+        const authority = /^https:\/\/([^/?#]+)\/?$/i.exec(rawUrl)?.[1] || "";
+        // URL normalizes an explicit default :443 port to an empty .port value,
+        // so reject ports in the raw authority before parsing.
+        if (!authority || authority.includes("@") || authority.includes(":")) continue;
+        const url = new URL(rawUrl);
+        const host = url.hostname.toLowerCase();
+        // Exactly two labels precede workers.dev: Worker name + account subdomain.
+        // Match the generator's 3–63 character Workers subdomain constraint.
+        const validWorkerHost =
+          /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.[a-z0-9](?:[a-z0-9-]{1,61}[a-z0-9])\.workers\.dev$/i.test(host);
+        if (url.protocol !== "https:" || url.username || url.password || url.port ||
+            url.pathname !== "/" || url.search || url.hash || !validWorkerHost ||
+            url.origin !== "https://" + host) continue;
+        hosts.push(url.origin);
+      } catch {
+        // Ignore malformed entries; one bad URL must not invalidate the pool.
+      }
+    }
+    return [...new Set(hosts)];
+  } catch {
+    return [];
   }
- }));
+}
+function coreBindings(env: Env): Fetcher[] {
+  const services = [env.CORE_01, env.CORE_02, env.CORE_03, env.CORE_04, env.CORE_05, env.CORE_06, env.CORE_07];
+  const hosts = parseCoreHosts(env.CORE_HOSTS_JSON);
+  return services.map((service, index) => ({
+    async fetch(request: Request): Promise<Response> {
+      let serviceResponse: Response | undefined;
+      let serviceFailed = false;
+      if (service) {
+        try {
+          const response = await service.fetch(request.clone());
+          if (response.status < 500) return response;
+          serviceResponse = response;
+        } catch (error) {
+          serviceFailed = true;
+          console.error("ZERYNX_CORE_BINDING_FETCH_FAILURE", JSON.stringify({
+            core: index + 1,
+            error_name: error instanceof Error ? error.name : "UnknownError"
+          }));
+        }
+      }
+
+      const host = hosts[index];
+      if (!host) {
+        // Preserve the actual Core HTTP response instead of converting its 5xx
+        // into a misleading status=0 when no fallback URL is configured.
+        if (serviceResponse) return serviceResponse;
+        throw new Error(serviceFailed ? "CORE_SERVICE_BINDING_FAILED" : "CORE_FALLBACK_UNAVAILABLE");
+      }
+
+      const incoming = new URL(request.url);
+      const target = new URL(incoming.pathname + incoming.search, host);
+      try {
+        return await fetch(new Request(target.toString(), request.clone()));
+      } catch (error) {
+        console.error("ZERYNX_CORE_FALLBACK_FETCH_FAILURE", JSON.stringify({
+          core: index + 1,
+          error_name: error instanceof Error ? error.name : "UnknownError"
+        }));
+        if (serviceResponse) return serviceResponse;
+        throw new Error("CORE_FALLBACK_FETCH_FAILED");
+      }
+    }
+  }));
 }
 function radarBindings(env:Env):Array<Fetcher|undefined>{return [env.RADAR_01,env.RADAR_02,env.RADAR_03,env.RADAR_04];}
-let coreHealthCacheUntil=0;
-let healthyCoreCache:Fetcher[]=[];
-let coreHealthCacheBindings:Fetcher[]=[];
-let coreHealthPromise:Promise<Fetcher[]>|null=null;
-async function getHealthyCoreBindings(env:Env):Promise<Fetcher[]>{
- const bindings=coreBindings(env);
- if(!bindings.length)return [];
- const sameBindings=bindings.length===coreHealthCacheBindings.length&&bindings.every((binding,index)=>binding===coreHealthCacheBindings[index]);
- if(!sameBindings){
-  coreHealthCacheBindings=bindings;
-  coreHealthCacheUntil=0;
-  healthyCoreCache=[];
-  coreHealthPromise=null;
- }
+let coreHealthCacheUntil = 0;
+let healthyCoreCache: Fetcher[] = [];
+let coreHealthCacheServices: Array<Fetcher | undefined> = [];
+let coreHealthCacheHosts = "";
+let coreHealthPromise: Promise<Fetcher[]> | null = null;
+async function getHealthyCoreBindings(env: Env): Promise<Fetcher[]> {
+  const bindings = coreBindings(env);
+  if (!bindings.length) return [];
+  const services: Array<Fetcher | undefined> = [
+    env.CORE_01, env.CORE_02, env.CORE_03, env.CORE_04, env.CORE_05, env.CORE_06, env.CORE_07
+  ];
+  const hostsConfig = String(env.CORE_HOSTS_JSON || "");
+  const sameBindings = services.length === coreHealthCacheServices.length &&
+    services.every((service, index) => service === coreHealthCacheServices[index]) &&
+    hostsConfig === coreHealthCacheHosts;
+  if (!sameBindings) {
+    coreHealthCacheServices = services;
+    coreHealthCacheHosts = hostsConfig;
+    coreHealthCacheUntil = 0;
+    healthyCoreCache = [];
+    coreHealthPromise = null;
+  }
  if(Date.now()<coreHealthCacheUntil)return healthyCoreCache;
  if(!coreHealthPromise){
   let pending:Promise<Fetcher[]>;
-  pending=Promise.all(bindings.map(async binding=>{
+  pending=Promise.all(bindings.map(async (binding, index)=>{
    try {
     const response=await binding.fetch(new Request("https://internal/health"));
     const body=await response.json().catch(()=>null) as Record<string,unknown>|null;
-    return response.ok&&body?.ok===true&&body?.role==="core"?binding:null;
+    const expectedCoreId = String(index + 1).padStart(2, "0");
+    return response.ok && body?.ok === true && body?.role === "core" && body?.core_id === expectedCoreId
+      ? binding : null;
    } catch{return null;}
   })).then(results=>{
    const healthy=results.filter((item):item is Fetcher=>!!item);
-   const stillCurrent=bindings.length===coreHealthCacheBindings.length&&bindings.every((binding,index)=>binding===coreHealthCacheBindings[index]);
+   const stillCurrent = services.length === coreHealthCacheServices.length &&
+     services.every((service, index) => service === coreHealthCacheServices[index]) &&
+     hostsConfig === coreHealthCacheHosts;
    if(stillCurrent){healthyCoreCache=healthy;coreHealthCacheUntil=Date.now()+3000;}
    return healthy;
   }).finally(()=>{if(coreHealthPromise===pending)coreHealthPromise=null;});
@@ -100,16 +166,53 @@ export default {
  async fetch(request:Request,env:Env):Promise<Response>{
   const url=new URL(request.url);
   if(request.method==="GET"&&["/","/health","/api/v1/health"].includes(url.pathname)){
-   const cores=coreBindings(env);
-   const radars=radarBindings(env).filter((x):x is Fetcher=>!!x);
-   const testers=[env.TESTER_01,env.TESTER_02,env.TESTER_03].filter((x):x is Fetcher=>!!x);
-   const optimizer=env.OPTIMIZER?[env.OPTIMIZER]:[];
-   const checkGroup=async(items:Fetcher[],path:string,role:string)=>Promise.all(items.map(async(binding,index)=>{
-    try{
-     const response=await binding.fetch(new Request("https://internal"+path));
-     const body=await response.json().catch(()=>null) as Record<string,unknown>|null;
-     return {index:index+1,ok:response.ok&&body?.ok===true&&body?.role===role,status:response.status,role:body?.role||null};
-    }catch{return {index:index+1,ok:false,status:0,role:null};}
+   const cores = coreBindings(env);
+   const radars = radarBindings(env).filter((x): x is Fetcher => !!x);
+   const testers = [env.TESTER_01, env.TESTER_02, env.TESTER_03].filter((x): x is Fetcher => !!x);
+   const optimizer = env.OPTIMIZER ? [env.OPTIMIZER] : [];
+   const checkGroup = async (items: Fetcher[], path: string, role: string) => Promise.all(items.map(async (binding, index) => {
+     try {
+       const response = await binding.fetch(new Request("https://internal" + path));
+       const body = await response.json().catch(() => null) as Record<string, unknown> | null;
+       const expectedCoreId = String(index + 1).padStart(2, "0");
+       const identityMatch = role !== "core" || body?.core_id === expectedCoreId;
+       const base = {
+         index: index + 1,
+         ok: response.ok && body?.ok === true && body?.role === role && identityMatch,
+         status: response.status,
+         role: body?.role || null
+       };
+       if (role !== "core") return base;
+       const databases = body?.databases as Record<string, unknown> | undefined;
+       const coreError = typeof body?.error === "string" && /^[A-Z0-9_]{1,64}$/.test(body.error)
+         ? body.error : null;
+       return {
+         ...base,
+         core_id: typeof body?.core_id === "string" ? body.core_id : null,
+         expected_core_id: expectedCoreId,
+         identity_match: identityMatch,
+         health_status: typeof body?.status === "string" ? body.status.slice(0, 64) : null,
+         core_error: coreError,
+         databases: databases ? {
+           main: databases.main === true,
+           radar: databases.radar === true,
+           telemetry: databases.telemetry === true
+         } : null
+       };
+     } catch (error) {
+       const errorName = error instanceof Error ? error.name : "UnknownError";
+       console.error("ZERYNX_COORDINATOR_HEALTH_PROBE_FAILURE", JSON.stringify({
+         role, index: index + 1, error_name: errorName
+       }));
+       return {
+         index: index + 1,
+         ok: false,
+         status: 0,
+         role: null,
+         probe_error: "FETCH_FAILED",
+         error_name: errorName
+       };
+     }
    }));
    const [coreChecks,radarChecks,testerChecks,optimizerChecks]=await Promise.all([
     checkGroup(cores,"/api/v1/health","core"),checkGroup(radars,"/health","radar"),checkGroup(testers,"/health","tester"),checkGroup(optimizer,"/health","optimizer")
