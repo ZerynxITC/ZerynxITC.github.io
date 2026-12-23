@@ -108,7 +108,7 @@ async function getHealthyCoreBindings(env: Env): Promise<Fetcher[]> {
  if(Date.now()<coreHealthCacheUntil)return healthyCoreCache;
  if(!coreHealthPromise){
   let pending:Promise<Fetcher[]>;
-  pending=Promise.all(bindings.map(async binding=>{
+  pending=Promise.all(bindings.map(async (binding, index)=>{
    try {
     const response=await binding.fetch(new Request("https://internal/health"));
     const body=await response.json().catch(()=>null) as Record<string,unknown>|null;
@@ -118,7 +118,9 @@ async function getHealthyCoreBindings(env: Env): Promise<Fetcher[]> {
    } catch{return null;}
   })).then(results=>{
    const healthy=results.filter((item):item is Fetcher=>!!item);
-   const stillCurrent=bindings.length===coreHealthCacheBindings.length&&bindings.every((binding,index)=>binding===coreHealthCacheBindings[index]);
+   const stillCurrent = services.length === coreHealthCacheServices.length &&
+     services.every((service, index) => service === coreHealthCacheServices[index]) &&
+     hostsConfig === coreHealthCacheHosts;
    if(stillCurrent){healthyCoreCache=healthy;coreHealthCacheUntil=Date.now()+3000;}
    return healthy;
   }).finally(()=>{if(coreHealthPromise===pending)coreHealthPromise=null;});
