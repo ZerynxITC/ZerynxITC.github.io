@@ -232,3 +232,89 @@ test("watchdog still detects a Cloudflare 1101 response at the root route", asyn
     globalThis.fetch = originalFetch;
   }
 });
+
+test("target allowlist rejects a valid workers.dev URL belonging to a different Worker", async () => {
+  const { parseTargets } = await import("../recovery/worker.ts");
+  assert.deepEqual(parseTargets(JSON.stringify([
+    { name: "zerynx-core-01", url: "https://zerynx-core-02.example.workers.dev" },
+    { name: "zerynx-core-02", url: "https://zerynx-core-02.example.workers.dev" }
+  ])), [
+    { name: "zerynx-core-02", url: "https://zerynx-core-02.example.workers.dev" }
+  ]);
+});
+
+test("Core probes bypass shell-only root and require real app ping plus D1 health", async () => {
+  const { probeTarget } = await import("../recovery/worker.ts");
+  const originalFetch = globalThis.fetch;
+  const paths = [];
+  globalThis.fetch = async (input) => {
+    const path = new URL(String(input)).pathname;
+    paths.push(path);
+    if (path === "/api/v1/ping") return Response.json({ ok: true, probe: "edge-rtt" });
+    if (path === "/api/v1/health") return Response.json({ ok: true, status: "ready" });
+    throw new Error("UNEXPECTED_PROBE_PATH:" + path);
+  };
+  try {
+    const result = await probeTarget({
+      name: "zerynx-core-01",
+      url: "https://zerynx-core-01.example.workers.dev"
+    });
+    assert.equal(result.failure, "healthy");
+    assert.deepEqual(paths, ["/api/v1/ping", "/api/v1/health"]);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("Core probe catches 1101 on the application ping even when shell liveness is separate", async () => {
+  const { probeTarget } = await import("../recovery/worker.ts");
+  const originalFetch = globalThis.fetch;
+  const paths = [];
+  globalThis.fetch = async (input) => {
+    paths.push(new URL(String(input)).pathname);
+    return new Response("Error code: 1101 - Worker threw exception", { status: 500 });
+  };
+  try {
+    const result = await probeTarget({
+      name: "zerynx-core-01",
+      url: "https://zerynx-core-01.example.workers.dev"
+    });
+    assert.equal(result.failure, "runtime_1101");
+    assert.deepEqual(paths, ["/api/v1/ping"]);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("one failed incident store or diagnostician service does not abort the watchdog batch", async () => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async (input) => {
+    const url = new URL(String(input));
+    if (url.hostname.startsWith("zerynx-core-01.")) {
+      return new Response("Error code: 1101 - Worker threw exception", { status: 500 });
+    }
+    if (url.pathname === "/api/v1/ping") return Response.json({ ok: true, probe: "edge-rtt" });
+    if (url.pathname === "/api/v1/health") return Response.json({ ok: true, status: "ready" });
+    throw new Error("UNEXPECTED_FETCH:" + url.href);
+  };
+  try {
+    const response = await invoke("watchdog", "/internal/scan", { offset: 0 }, {
+      TARGET_WORKERS_JSON: JSON.stringify([
+        { name: "zerynx-core-01", url: "https://zerynx-core-01.example.workers.dev" },
+        { name: "zerynx-core-02", url: "https://zerynx-core-02.example.workers.dev" }
+      ]),
+      RECOVERY_STATE: { put: async () => { throw new Error("KV_TEMPORARILY_UNAVAILABLE"); } },
+      DIAGNOSTIC: { fetch: async () => { throw new Error("DIAGNOSTIC_SERVICE_UNAVAILABLE"); } }
+    });
+    assert.equal(response.status, 200);
+    const body = await response.json();
+    assert.equal(body.ok, true);
+    assert.equal(body.checked, 2);
+    assert.equal(body.incidents.length, 1);
+    assert.equal(body.incidents[0].worker, "zerynx-core-01");
+    assert.match(body.incidents[0].state_store_error, /KV_TEMPORARILY_UNAVAILABLE/);
+    assert.match(body.incidents[0].diagnosis_error, /DIAGNOSTIC_SERVICE_UNAVAILABLE/);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
