@@ -73,3 +73,21 @@ test("generated gateway configs bind directly to all seven cores, not the coordi
   assert.match(generator,/Array\.from\(\{length:7\},\(_,i\)=>service\("CORE_0"\+\(i\+1\),"zerynx-core-0"\+\(i\+1\)\)\)/);
   assert.match(generator,/worker\.role === "gateway"[\s\S]*?config = common\(worker\.name, "\.\.\/\.\.\/src\/edge-gateway\.ts", "", bindings, true\)/);
 });
+
+
+test("coordinator preflights and selects a healthy core before forwarding writes", async () => {
+  let writeCalls = 0;
+  const env = {};
+  for (let i=1;i<=7;i++) env["CORE_0"+i] = { fetch: async request => {
+    if (new URL(request.url).pathname === "/api/v1/ping") {
+      if (i===1) return Response.json({ok:true});
+      throw new Error("CORE_OFFLINE");
+    }
+    writeCalls++;
+    return Response.json({ok:true,core:i});
+  }};
+  const response=await coordinator.fetch(new Request("https://cluster.example/api/v1/configs/create",{method:"POST",body:"{}"}),env);
+  assert.equal(response.status,200);
+  assert.equal((await response.json()).core,1);
+  assert.equal(writeCalls,1);
+});
