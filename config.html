@@ -312,7 +312,7 @@ async function generate(serverCode,button){
   if(!singleLink)throw Object.assign(new Error("اشتراک ساخته شد اما آدرس اشتراک در پاسخ موتور وجود ندارد."),{stage:"missing_subscription_url"});
   buildProgress(88,"اعتبارسنجی خروجی اشتراک");buildLog("Subscription record created successfully","success");
   buildLog(unified?"Unified client/status URL received":"Legacy engine detected; keeping compatibility links until Worker update","success");buildLog("Selected profile: "+(data.config_count||"—")+" · ۲۴ پروفایل · سه پروتکل · چند درگاه و DNS");
-  $("feedUrl").textContent=singleLink;$("dashboardLink").href=unified?singleLink:(data.dashboard_url||"/subscription.html");$("dashboardLink").textContent=unified?"وضعیت همین لینک":"مشاهده وضعیت اشتراک";$("result").classList.add("show");
+  $("feedUrl").textContent=singleLink;$("dashboardLink").href=data.dashboard_url||("/subscription.html"+(data.token?"?token="+encodeURIComponent(data.token):""));$("dashboardLink").textContent="مدیریت اشتراک";$("result").classList.add("show");
   buildProgress(100,"ساخت اشتراک با موفقیت انجام شد");$("terminalState").textContent="SUCCESS";$("terminalState").style.color="var(--green)";
   $("buildTitle").textContent="اشتراک زرینیکس آماده است";$("closeBuildBottom").disabled=false;
   buildLog("تمام شد؛ همین یک لینک را در کلاینت وارد کن یا در مرورگر باز کن.","success");
