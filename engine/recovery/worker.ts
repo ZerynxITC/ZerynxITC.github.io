@@ -104,13 +104,65 @@ export function parseTargets(raw: string | undefined): Target[] {
     if (!WORKER_LAYOUT.some((worker) => worker.name === name)) return [];
     try {
       const url = new URL(rawUrl);
-      if (url.protocol !== "https:" || !url.hostname.endsWith(".workers.dev") || url.username || url.password || url.port || url.search || url.hash || url.pathname !== "/") return [];
+      const hostname = url.hostname.toLowerCase();
+      const workerPrefix = name.toLowerCase() + ".";
+      const accountHost = hostname.startsWith(workerPrefix) ? hostname.slice(workerPrefix.length) : "";
+      if (url.protocol !== "https:" || !/^[a-z0-9-]{3,63}\.workers\.dev$/.test(accountHost) ||
+          url.username || url.password || url.port || url.search || url.hash || url.pathname !== "/") return [];
       return [{ name, url: url.origin }];
     } catch { return []; }
   });
 }
 
-export async function probeTarget(target: Target): Promise<{ failure: string; status: number; excerpt: string }> {
+export async function probeTargetexport async function probeTarget(target: Target): Promise<{ failure: string; status: number; excerpt: string }> {
+  const role = WORKER_LAYOUT.find((worker) => worker.name === target.name)?.role;
+
+  // Core root and /__boot are deliberately shell-only liveness routes. They
+  // must not be used as evidence that the dynamically imported app is alive.
+  // /api/v1/ping proves the real app module was imported and its fetch handler ran.
+  if (role === "core") {
+    let lastStatus = 0;
+    let lastBody = "";
+    for (const path of ["/api/v1/ping", "/api/v1/health"]) {
+      try {
+        const response = await fetch(target.url + path, {
+          method: "GET",
+          headers: { accept: "application/json", "cache-control": "no-store" },
+          redirect: "error",
+          signal: AbortSignal.timeout(3000)
+        });
+        lastStatus = response.status;
+        lastBody = (await response.text()).slice(0, 1200);
+        const failure = classifyWorkerFailure(lastStatus, lastBody);
+        if (failure !== "healthy") {
+          return { failure, status: lastStatus, excerpt: lastBody.slice(0, 500) };
+        }
+        let parsed: Record<string, unknown>;
+        try {
+          parsed = JSON.parse(lastBody) as Record<string, unknown>;
+        } catch {
+          return { failure: "unavailable", status: lastStatus, excerpt: "INVALID_APPLICATION_HEALTH_JSON" };
+        }
+        if (parsed.ok !== true) {
+          return { failure: "unavailable", status: lastStatus, excerpt: lastBody.slice(0, 500) };
+        }
+        if (path === "/api/v1/ping" && parsed.probe !== "edge-rtt") {
+          return { failure: "unavailable", status: lastStatus, excerpt: "APPLICATION_PING_SIGNATURE_MISMATCH" };
+        }
+        if (path === "/api/v1/health" && parsed.status !== "ready") {
+          return { failure: "http_5xx", status: lastStatus, excerpt: lastBody.slice(0, 500) };
+        }
+      } catch (error) {
+        return {
+          failure: "unavailable",
+          status: 0,
+          excerpt: error instanceof Error ? error.message.slice(0, 300) : "FETCH_FAILED"
+        };
+      }
+    }
+    return { failure: "healthy", status: lastStatus, excerpt: lastBody.slice(0, 500) };
+  }
+
   let lastStatus = 0, lastBody = "";
   let failure: ReturnType<typeof classifyWorkerFailure> = "unavailable";
   try {
@@ -165,7 +217,7 @@ export async function probeTarget(target: Target): Promise<{ failure: string; st
     : { failure: "unavailable", status: lastStatus, excerpt: "HEALTH_ENDPOINT_NOT_FOUND" };
 }
 
-async function callService(service: Fetcher | undefined, path: string, token: string, payload: unknown): Promise<Response> {
+async function callServiceasync function callService(service: Fetcher | undefined, path: string, token: string, payload: unknown): Promise<Response> {
   if (!service) return json({ ok: false, error: "SERVICE_BINDING_NOT_CONFIGURED" }, 503);
   return service.fetch(new Request("https://internal" + path, {
     method: "POST",
@@ -181,29 +233,68 @@ async function runWatchdog(env: Env, offset = 0): Promise<Response> {
   const batch = targets.slice(start, start + 5);
   const token = String(env.RECOVERY_TOKEN || "");
   const checked = await Promise.all(batch.map(async (target) => {
-    const result = await probeTarget(target);
+    let result: { failure: string; status: number; excerpt: string };
+    try {
+      result = await probeTarget(target);
+    } catch (error) {
+      result = {
+        failure: "unavailable",
+        status: 0,
+        excerpt: error instanceof Error ? error.message.slice(0, 300) : "PROBE_FAILED"
+      };
+    }
     if (result.failure === "healthy") return null;
+
     const incident: Incident = {
       id: crypto.randomUUID(), worker: target.name, url: target.url,
       failure: result.failure, status: result.status, observed_at: Date.now(), excerpt: result.excerpt
     };
+    let stateStoreError: string | undefined;
     if (env.RECOVERY_STATE) {
-      await env.RECOVERY_STATE.put("zerynx-core-i7:recovery:incident:" + incident.id, JSON.stringify(incident), { expirationTtl: 7 * 86400 });
-    }
-    const diagnosis = await callService(env.DIAGNOSTIC, "/internal/diagnose", token, incident);
-    if (diagnosis.ok) {
-      const evidence = await diagnosis.json().catch(() => null);
-      if (evidence && (evidence as Record<string, unknown>).failure === "runtime_1101") {
-        const repairResponse = await callService(env.REPAIR, "/internal/repair", token, { incident, evidence });
-        return { ...incident, repair_status: repairResponse.status };
+      try {
+        await env.RECOVERY_STATE.put(
+          "zerynx-core-i7:recovery:incident:" + incident.id,
+          JSON.stringify(incident),
+          { expirationTtl: 7 * 86400 }
+        );
+      } catch (error) {
+        stateStoreError = error instanceof Error ? error.message.slice(0, 200) : "KV_WRITE_FAILED";
+        console.error("ZERYNX_RECOVERY_INCIDENT_STORE_FAILURE", target.name, stateStoreError);
       }
     }
-    return incident;
+
+    try {
+      const diagnosis = await callService(env.DIAGNOSTIC, "/internal/diagnose", token, incident);
+      if (diagnosis.ok) {
+        const evidence = await diagnosis.json().catch(() => null);
+        if (evidence && (evidence as Record<string, unknown>).failure === "runtime_1101") {
+          const repairResponse = await callService(env.REPAIR, "/internal/repair", token, { incident, evidence });
+          return {
+            ...incident,
+            ...(stateStoreError ? { state_store_error: stateStoreError } : {}),
+            repair_status: repairResponse.status
+          };
+        }
+      }
+      return {
+        ...incident,
+        ...(stateStoreError ? { state_store_error: stateStoreError } : {}),
+        diagnosis_status: diagnosis.status
+      };
+    } catch (error) {
+      const diagnosisError = error instanceof Error ? error.message.slice(0, 300) : "DIAGNOSIS_SERVICE_FAILED";
+      console.error("ZERYNX_RECOVERY_DIAGNOSIS_FAILURE", target.name, diagnosisError);
+      return {
+        ...incident,
+        ...(stateStoreError ? { state_store_error: stateStoreError } : {}),
+        diagnosis_error: diagnosisError
+      };
+    }
   }));
   return json({ ok: true, total_targets: targets.length, checked: batch.length, next_offset: (start + batch.length) % targets.length, incidents: checked.filter(Boolean) });
 }
 
-async function watchdog(request: Request, env: Env): Promise<Response> {
+async function watchdogasync function watchdog(request: Request, env: Env): Promise<Response> {
   if (!authorized(request, env)) return json({ ok: false, error: "UNAUTHORIZED" }, 401);
   const body = await readBody(request);
   if (!body) return json({ ok: false, error: "INVALID_OR_OVERSIZED_JSON" }, 400);
