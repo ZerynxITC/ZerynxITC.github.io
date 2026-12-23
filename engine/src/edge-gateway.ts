@@ -32,7 +32,7 @@ async function getHealthyCoreBindings(env:Env):Promise<Fetcher[]>{
   })).then(results=>{
    const healthy=results.filter((item):item is Fetcher=>!!item);
    const stillCurrent=bindings.length===coreHealthCacheBindings.length&&bindings.every((binding,index)=>binding===coreHealthCacheBindings[index]);
-   if(stillCurrent){healthyCoreCache=healthy;coreHealthCacheUntil=Date.now()+3000;}
+   if(stillCurrent){healthyCoreCache=healthy;coreHealthCacheUntil=Date.now()+15_000;}
    return healthy;
   }).finally(()=>{if(coreHealthPromise===pending)coreHealthPromise=null;});
   coreHealthPromise=pending;
