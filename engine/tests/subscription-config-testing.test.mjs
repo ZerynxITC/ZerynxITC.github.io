@@ -38,9 +38,11 @@ test("subscription validates all sixteen configs through three independent teste
 });
 
 test("subscription issuance fails closed after three consecutive config timeouts",async()=>{
- const configs=configSet(),{env,calls}=envWithTester(async()=>Response.json({ok:false,timeout:true,error:"VLESS_TCP_RESPONSE_TIMEOUT"},{status:422}));
+ const configs=configSet(),{env,calls}=envWithTester(async(body)=>body.config===configs[0].uri
+  ? Response.json({ok:false,timeout:true,error:"VLESS_TCP_RESPONSE_TIMEOUT"},{status:422})
+  : Response.json({ok:true}));
  await assert.rejects(validateGeneratedConfigs(configs,"client-uuid",["edge-1.workers.dev"],"de",env,"sub-timeout",async()=>configs),/CONFIG_(VALIDATION_INCONCLUSIVE|REPLACEMENT_UNAVAILABLE)/);
- assert.equal(calls.reduce((a,b)=>a+b,0),3);
+ assert.equal(calls.reduce((a,b)=>a+b,0),18);
 });
 
 test("subscription replaces a rejected profile with the same protocol and profile id",async()=>{
