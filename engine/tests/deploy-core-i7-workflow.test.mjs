@@ -5,6 +5,8 @@ import { readFile } from "node:fs/promises";
 const workflow = await readFile(new URL("../../.github/workflows/deploy-core-i7.yml", import.meta.url), "utf8");
 const provision = await readFile(new URL("../scripts/provision-cloudflare.mjs", import.meta.url), "utf8");
 const replacementScript = await readFile(new URL("../scripts/replace-worker-on-1101.mjs", import.meta.url), "utf8");
+const coreEntry = await readFile(new URL("../src/core-entry.ts", import.meta.url), "utf8");
+const generator = await readFile(new URL("../cluster/generate-configs.mjs", import.meta.url), "utf8");
 
 test("CORE i7 production deployment is manual-only and requires explicit confirmation", () => {
   assert.match(workflow, /workflow_dispatch:/);
@@ -54,4 +56,13 @@ test("CORE i7 deployment contains no dedicated 1101 probes or replacement stage"
   assert.match(workflow, /curl -sS --max-time 20/);
   assert.doesNotMatch(workflow, /wrangler tail|health_path|zerynx-health-runtime-retry/);
   assert.equal((workflow.match(/curl -sS --max-time/g) || []).length, 1);
+});
+
+
+test("Core v2 uses a guarded dynamic-import entrypoint to contain boot and request exceptions", () => {
+  assert.match(generator, /\.\.\/\.\.\/src\/core-entry\\.ts/);
+  assert.match(coreEntry, /await loadApp\\(\\)/);
+  assert.match(coreEntry, /ZERYNX_CORE_RUNTIME_CAUGHT/);
+  assert.match(coreEntry, /CORE_RUNTIME_UNAVAILABLE/);
+  assert.match(coreEntry, /status: 503/);
 });
