@@ -216,26 +216,52 @@ jobs:
           coordinator_secrets="$(mktemp)"
           maintenance_config="cluster/generated/wrangler.zerynx-coordinator-01.maintenance.toml"
           coordinator_config="cluster/generated/wrangler.zerynx-coordinator-01.toml"
-          restore_coordinator() {
-            echo "::notice::Restoring coordinator Core service bindings."
-            npx wrangler deploy --config "$coordinator_config" --secrets-file "$coordinator_secrets"
+          needs_rebind=false
+          cleanup() {
+            if [[ "$needs_rebind" == true && -f "$maintenance_config" ]]; then
+              echo "::notice::Restoring coordinator Core service bindings after confirmed 1101 replacement checks."
+              npx wrangler deploy --config "$coordinator_config" --secrets-file "$coordinator_secrets"
+            fi
             rm -f "$maintenance_config" "$secrets_file" "$coordinator_secrets"
           }
-          trap restore_coordinator EXIT
+          trap cleanup EXIT
           jq -n --arg tester "$TESTER_TOKEN" --arg internal "$INTERNAL_TOKENS_JSON" \
             '{TESTER_TOKEN:$tester,INTERNAL_TOKENS_JSON:$internal}' > "$secrets_file"
           jq -n --arg cluster "$CLUSTER_INTERNAL_TOKEN" --arg radar "$RADAR_TOKEN" --arg tester "$TESTER_TOKEN" \
             '{CLUSTER_INTERNAL_TOKEN:$cluster,RADAR_TOKEN:$radar,TESTER_TOKEN:$tester}' > "$coordinator_secrets"
           chmod 600 "$secrets_file" "$coordinator_secrets"
+          # First inspect every Core without changing production. Detach Coordinator
+          # bindings only when the check-only probe confirms a Cloudflare 1101.
+          for config in cluster/generated/wrangler.zerynx-core-*.toml; do
+            set +e
+            node scripts/replace-worker-on-1101.mjs \
+              --config "$config" \
+              --secrets-file "$secrets_file" \
+              --subdomain "$CF_WORKERS_SUBDOMAIN" \
+              --probe-path /api/v1/ping \
+              --probe-path /api/v1/health \
+              --check-only
+            result=$?
+            set -e
+            if [[ "$result" -eq 10 ]]; then needs_rebind=true; fi
+            if [[ "$result" -ne 0 && "$result" -ne 10 ]]; then
+              echo "::error::1101 preflight failed with exit $result; refusing to alter Coordinator bindings."
+              exit "$result"
+            fi
+          done
+          if [[ "$needs_rebind" != true ]]; then
+            echo "No Core Worker returned a confirmed 1101 signature. Coordinator bindings remain untouched; no Worker will be deleted."
+            exit 0
+          fi
           node --input-type=module - "$coordinator_config" "$maintenance_config" <<'NODE'
           import { readFile, writeFile } from "node:fs/promises";
           const [source, target] = process.argv.slice(2);
           const input = await readFile(source, "utf8");
-          const sections = input.split(/(?=^\[\[services\]\]\s*$)/m);
+          const sections = input.split(/(?=^\\[\\[services\\]\\]\\s*$)/m);
           let removed = 0;
           const output = sections.filter(section => {
-            if (!/^\[\[services\]\]\s*$/m.test(section)) return true;
-            const binding = /^binding\s*=\s*["']([^"']+)["']/m.exec(section);
+            if (!/^\\[\\[services\\]\\]\\s*$/m.test(section)) return true;
+            const binding = /^binding\\s*=\\s*["']([^"']+)["']/m.exec(section);
             if (binding && /^CORE_0[1-7]$/.test(binding[1])) { removed++; return false; }
             return true;
           }).join("");
