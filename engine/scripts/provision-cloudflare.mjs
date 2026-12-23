@@ -126,8 +126,8 @@ const config = template
   .replaceAll("__RATE_LIMIT_KV_ID__", rateLimitId)
   .replaceAll("__BOT_STATE_KV_ID__", botStateId)
    .replaceAll("__WORKERS_SUBDOMAIN__", workersSubdomain)
-  .replaceAll("__NODE_HOST_ALLOWLIST__", ["zerynx-engine-prod-v2", "zerynx-edge-canary-01", "zerynx-edge-replacement-02", "zerynx-edge-replacement-03", "zerynx-edge-replacement-04"].map((name) => `${name}.${workersSubdomain}.workers.dev`).join(","))
-  .replaceAll("__EDGE_WORKER_HOSTS__", ["zerynx-edge-canary-01", "zerynx-edge-replacement-02", "zerynx-edge-replacement-03", "zerynx-edge-replacement-04"].map((name) => `${name}.${workersSubdomain}.workers.dev`).join(","));
+  .replaceAll("__NODE_HOST_ALLOWLIST__", ["zerynx-coordinator-01", "zerynx-gateway-01", "zerynx-gateway-02", "zerynx-gateway-03", "zerynx-gateway-04"].map((name) => `${name}.${workersSubdomain}.workers.dev`).join(","))
+  .replaceAll("__EDGE_WORKER_HOSTS__", ["zerynx-gateway-01", "zerynx-gateway-02", "zerynx-gateway-03", "zerynx-gateway-04"].map((name) => `${name}.${workersSubdomain}.workers.dev`).join(","));
 
 if (config.includes("__D1_DATABASE_ID__") || config.includes("__RADAR_D1_DATABASE_ID__") || config.includes("__TELEMETRY_D1_DATABASE_ID__") || config.includes("__RATE_LIMIT_KV_ID__") || config.includes("__BOT_STATE_KV_ID__") || config.includes("__WORKERS_SUBDOMAIN__") || config.includes("__NODE_HOST_ALLOWLIST__") || config.includes("__EDGE_WORKER_HOSTS__")) {
   throw new Error("Cloudflare resource placeholders were not fully resolved.");
