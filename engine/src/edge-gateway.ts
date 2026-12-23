@@ -6,20 +6,36 @@ interface Env {
 const json=(body:unknown,status=200)=>Response.json(body,{status,headers:{"cache-control":"no-store"}});
 function coreBindings(env:Env):Fetcher[]{return [env.CORE_01,env.CORE_02,env.CORE_03,env.CORE_04,env.CORE_05,env.CORE_06,env.CORE_07].filter((x):x is Fetcher=>!!x);}
 function hash(value:string):number{let h=2166136261;for(const c of value)h=Math.imul(h^c.charCodeAt(0),16777619);return h>>>0;}
+let coreHealthCacheUntil=0;
+let healthyCoreCache:Fetcher[]=[];
+let coreHealthPromise:Promise<Fetcher[]>|null=null;
+async function getHealthyCoreBindings(env:Env):Promise<Fetcher[]>{
+ const bindings=coreBindings(env);
+ if(!bindings.length)return [];
+ if(Date.now()<coreHealthCacheUntil)return healthyCoreCache;
+ if(!coreHealthPromise){
+  coreHealthPromise=Promise.all(bindings.map(async binding=>{
+   try{return (await binding.fetch(new Request("https://internal/api/v1/ping"))).ok?binding:null;}
+   catch{return null;}
+  })).then(results=>{
+   healthyCoreCache=results.filter((item):item is Fetcher=>!!item);
+   coreHealthCacheUntil=Date.now()+3000;
+   return healthyCoreCache;
+  }).finally(()=>{coreHealthPromise=null;});
+ }
+ return coreHealthPromise;
+}
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const url=new URL(request.url);
-    const cores=coreBindings(env);
+    const configured=coreBindings(env);
     if(request.method==="GET"&&url.pathname==="/health"){
-      if(!cores.length)return json({ok:false,role:"gateway",healthy_cores:0,total_cores:7,status:"upstream_missing"},503);
-      const checks=await Promise.all(cores.map(async(core,index)=>{
-        try{const response=await core.fetch(new Request("https://internal/api/v1/ping"));return {core:index+1,ok:response.ok,status:response.status};}
-        catch{return {core:index+1,ok:false,status:0};}
-      }));
-      const healthy=checks.filter(item=>item.ok).length;
-      return json({ok:healthy>0,role:"gateway",healthy_cores:healthy,total_cores:7,checks,status:healthy>0?"ready":"upstream_unavailable"},healthy>0?200:503);
+      if(!configured.length)return json({ok:false,role:"gateway",healthy_cores:0,total_cores:7,status:"upstream_missing"},503);
+      const healthy=await getHealthyCoreBindings(env);
+      return json({ok:healthy.length>0,role:"gateway",healthy_cores:healthy.length,total_cores:7,status:healthy.length>0?"ready":"upstream_unavailable"},healthy.length>0?200:503);
     }
-    if(!cores.length)return json({ok:false,error:"GATEWAY_CORE_BINDINGS_MISSING"},503);
+    const cores=await getHealthyCoreBindings(env);
+    if(!cores.length)return json({ok:false,error:"NO_HEALTHY_CORE_UPSTREAMS"},503);
     const readOnly=request.method==="GET"||request.method==="HEAD";
     const source=(request.headers.get("cf-connecting-ip")||"anonymous")+"|"+url.pathname+"|"+url.search;
     const start=hash(source)%cores.length;
