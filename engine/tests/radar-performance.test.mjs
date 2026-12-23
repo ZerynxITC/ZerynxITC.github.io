@@ -146,8 +146,10 @@ test("1101 watchdog scans every Worker and uses a bounded, opt-in repair budget"
   const watchdog = await readFile(new URL("../../.github/workflows/worker-1101-watchdog.yml", import.meta.url), "utf8");
   for (const worker of ["zerynx-engine-prod-v2", "zerynx-config-edge-2", "zerynx-config-edge-3", "zerynx-config-edge-4"]) assert.ok(watchdog.includes(worker));
   assert.match(watchdog, /cron: "\*\/5 \* \* \* \*"/);
-  assert.match(watchdog, /enable_auto_repair:[\\s\\S]*?default: false/);
-  assert.match(watchdog, /AUTO_REPAIR: \\$\\{\\{ inputs\\.enable_auto_repair == true \\}\\}/);
+  const approvalInput = watchdog.indexOf("enable_auto_repair:");
+  const approvalDefault = watchdog.indexOf("default: false", approvalInput);
+  assert.ok(approvalInput >= 0 && approvalDefault > approvalInput);
+  assert.ok(watchdog.includes("AUTO_REPAIR: ${{ inputs.enable_auto_repair == true }}"));
   assert.match(watchdog, /Checkout repository for explicit repair dispatch/);
   assert.match(watchdog, /Dispatch bounded legacy-engine repair only after explicit approval/);
   assert.match(watchdog, /recent_count/);
