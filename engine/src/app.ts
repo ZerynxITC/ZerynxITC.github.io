@@ -191,7 +191,7 @@ async function probeNodes(env: Env): Promise<void> {
       if (base.protocol !== "https:" || !allowedHosts.has(base.hostname.toLowerCase())) {
         throw new Error("NODE_HOST_NOT_ALLOWLISTED");
       }
-      const target = new URL(String(node.health_path || "/api/v1/health"), base);
+      const target = new URL(String(node.health_path || "/health"), base);
       if (target.origin !== base.origin) throw new Error("CROSS_ORIGIN_HEALTH_PATH");
       const key = target.toString();
       const group = groups.get(key) || { target, nodes: [], local: canonicalOrigin !== null && target.origin === canonicalOrigin };
@@ -992,7 +992,7 @@ async function probeSubscriptionEdge(host: string): Promise<boolean> {
   if (cached && now - cached.checkedAt < SUBSCRIPTION_EDGE_PROBE_CACHE_MS) return cached.ok;
   let ok = false;
   try {
-    const response = await fetch("https://" + host + "/api/v1/health", {
+    const response = await fetch("https://" + host + "/health", {
       method: "GET",
       headers: { "accept": "application/json", "cache-control": "no-store" },
       signal: AbortSignal.timeout(SUBSCRIPTION_EDGE_PROBE_TIMEOUT_MS),
