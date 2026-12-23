@@ -98,7 +98,8 @@ for (const worker of MAIN_WORKERS) {
     config = common(worker.name, "../optimizer-worker.ts", "", "", true);
   } else if (worker.role === "coordinator") {
     const vars = [
-      `RADAR_HOSTS_JSON = ${toml(JSON.stringify(gatewayHosts))}`
+      `RADAR_HOSTS_JSON = ${toml(JSON.stringify(gatewayHosts))}`,
+      `CORE_HOSTS_JSON = ${toml(JSON.stringify(targetList.filter(worker => worker.name.startsWith("zerynx-core-")).map(worker => worker.url)))}`
     ].join("\n");
     const bindings = [
       ...Array.from({length:7},(_,i)=>service("CORE_0"+(i+1),"zerynx-core-0"+(i+1)+"-v2")),
