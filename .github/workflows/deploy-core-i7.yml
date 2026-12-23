@@ -249,7 +249,6 @@ jobs:
               --config "$config" \
               --secrets-file "$secrets_file" \
               --subdomain "$CF_WORKERS_SUBDOMAIN" \
-              --probe-path /api/v1/ping \
               --probe-path /api/v1/health
           done
 
