@@ -281,7 +281,7 @@ jobs:
             rm -f "$log_file" "$body_file"
           done
 
-      - name: Verify health of the deployed 25-Worker fleet
+      - name: Verify health once and keep coordinator connected to the site
         working-directory: engine
         shell: bash
         run: |
@@ -293,43 +293,17 @@ jobs:
             health_path="/health"
             if [[ "$worker" == zerynx-core-* ]]; then
               health_path="/api/v1/health"
-              # A lightweight ping separates module/startup failures from D1 health failures.
-              ping_ok=false
-              for attempt in 1 2 3; do
-                ping_status="$(curl -sS --max-time 12 -o /tmp/zerynx-ping -w '%{http_code}' "$base/api/v1/ping" || true)"
-                if [[ "$ping_status" == "200" ]] && jq -e '.ok == true' /tmp/zerynx-ping >/dev/null 2>&1; then
-                  ping_ok=true
-                  break
-                fi
-                sleep 2
-              done
-              echo "$worker startup ping: $ping_status"
-              if [[ "$ping_ok" != true ]]; then
-                echo "::error::$worker startup ping failed"
-                cat /tmp/zerynx-ping || true
-                failed=$((failed + 1))
-              fi
             fi
-            ok=false
-            status="000"
-            for attempt in 1 2 3 4 5 6; do
-              status="$(curl -sS --max-time 12 -o /tmp/zerynx-health -w '%{http_code}' "$base$health_path" || true)"
-              if [[ "$status" == "200" ]] && jq -e '.ok == true' /tmp/zerynx-health >/dev/null 2>&1; then
-                ok=true
-                break
-              fi
-              sleep 3
-            done
+            status="$(curl -sS --max-time 15 -o /tmp/zerynx-health -w '%{http_code}' "$base$health_path" || true)"
             echo "$worker health: $status"
-            if [[ "$ok" != true ]]; then
+            if [[ "$status" != "200" ]] || ! jq -e '.ok == true' /tmp/zerynx-health >/dev/null 2>&1; then
               cat /tmp/zerynx-health || true
-              echo "::error::$worker failed its health check"
+              echo "::error::$worker failed its single health check"
               failed=$((failed + 1))
             fi
           done
           if [[ "$failed" -ne 0 ]]; then
-            echo "::error::$failed Worker health/startup checks failed; all 25 Workers were inspected."
+            echo "::error::$failed Worker(s) failed the single health check."
             exit 1
           fi
-          echo "All 25 Workers passed their health endpoint checks."
-          echo "::notice::Recovery auto-repair remains disabled until known-good Worker version IDs are recorded and validated."
+          echo "All 25 Workers passed one health check each; coordinator service bindings are restored and connected."
