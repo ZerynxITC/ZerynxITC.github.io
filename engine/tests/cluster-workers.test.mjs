@@ -67,13 +67,17 @@ test("gateway does not replay state-changing requests across cores", async () =>
   assert.equal(postCalls,1);
 });
 
-test("gateway health is degraded only when every core binding is unavailable", async () => {
+test("gateway health requires all seven configured and healthy Core bindings", async () => {
   const env={CORE_01:{fetch:async()=>Response.json({ok:true})}};
   const response=await gateway.fetch(new Request("https://gateway.example/health"),env);
-  assert.equal(response.status,200);
+  assert.equal(response.status,503);
   const body=await response.json();
+  assert.equal(body.ok,false);
   assert.equal(body.role,"gateway");
+  assert.equal(body.configured_cores,1);
   assert.equal(body.healthy_cores,1);
+  assert.equal(body.total_cores,7);
+  assert.equal(body.status,"upstream_degraded");
 });
 
 
