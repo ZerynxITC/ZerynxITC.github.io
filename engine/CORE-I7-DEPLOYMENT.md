@@ -8,8 +8,8 @@
 - 4 gateway Workers and 2 subscription-delivery Workers
 - 1 coordinator and 1 shared optimizer Worker
 - 5 isolated recovery Workers
-- **27 generated Worker deployments total** (22 main + 5 recovery), including seven isolated Core replacements named `zerynx-core-01-v1` through `zerynx-core-07-v1`
-- Existing Core Workers are left untouched during replacement rollout; Gateway and Coordinator service bindings point to the new `-v1` names
+- **27 generated Worker deployments total** (22 main + 5 recovery), including seven isolated Core replacements named `zerynx-core-01-v2` through `zerynx-core-07-v2`
+- Existing Core Workers are left untouched during replacement rollout; Gateway and Coordinator service bindings point to the new `-v2` names
 
 The 42 logical repositories, 28 engine modules, 28 gateway paths and 14 optimizer passes are logical components mapped onto this fleet. They are not additional Cloudflare Workers.
 
@@ -48,11 +48,11 @@ Never commit these values to the repository or place them in Wrangler TOML varia
 ## Deployment order and migration targets
 
 The workflow applies migrations before deploying:
-1. Main schema to `zerynx-config-engine` through core-01-v1's `DB` binding.
+1. Main schema to `zerynx-config-engine` through core-01-v2's `DB` binding.
 2. Radar schema to `zerynx-config-radar` through radar-pool-01's `RADAR_DB` binding.
 3. Recovery budget schema to `zerynx-config-telemetry` through recovery-repair's `DB` binding.
 
-It then deploys tester, radar and optimizer dependencies; seven Core v1 replacements; coordinator; gateways and subscription delivery; and finally the five recovery Workers.
+It then deploys tester, radar and optimizer dependencies; seven Core v2 replacements; coordinator; gateways and subscription delivery; and finally the five recovery Workers.
 
 ## Recovery activation after first deployment
 
@@ -66,4 +66,4 @@ Until those steps are complete, the recovery plane still monitors and diagnoses 
 
 ## Important boundary
 
-The workflow above is the deployment mechanism, not proof of a live deployment. It has not been run against Cloudflare. The current code branch and CI/dry-run results are separate from account provisioning, live D1/KV bindings, real secrets, live route health, and post-deployment validation.
+The deployment workflow is not proof of live runtime health. Core v2 uses a guarded dynamic-import entrypoint: module-load or application exceptions are logged and returned as controlled HTTP 503 responses instead of escaping from the fetch handler. This reduces application-originated 1101 crashes but cannot guarantee against Cloudflare platform failures, isolate termination, resource exhaustion, or external outages. The old Core v1 workers remain untouched during the replacement rollout.
