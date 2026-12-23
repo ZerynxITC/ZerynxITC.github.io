@@ -27,7 +27,7 @@ export async function dispatchCoreRequest(
 ): Promise<Response> {
   try {
     const app = await loadApp();
-    const pathname = new URL(request.url).pathname.replace(/\\/+$/, "") || "/";
+    const pathname = new URL(request.url).pathname.replace(/\/+$/, "") || "/";
     const isHealthRequest = request.method === "GET" &&
       (pathname === "/" || pathname === "/health" || pathname === "/api/v1/health");
 
