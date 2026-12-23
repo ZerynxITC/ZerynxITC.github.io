@@ -24,8 +24,11 @@ async function getHealthyCoreBindings(env:Env):Promise<Fetcher[]>{
  if(!coreHealthPromise){
   let pending:Promise<Fetcher[]>;
   pending=Promise.all(bindings.map(async binding=>{
-   try{return (await binding.fetch(new Request("https://internal/health"))).ok?binding:null;}
-   catch{return null;}
+   try {
+    const response=await binding.fetch(new Request("https://internal/health"));
+    const body=await response.json().catch(()=>null) as Record<string,unknown>|null;
+    return response.ok&&body?.ok===true&&body?.role==="core"?binding:null;
+   } catch{return null;}
   })).then(results=>{
    const healthy=results.filter((item):item is Fetcher=>!!item);
    const stillCurrent=bindings.length===coreHealthCacheBindings.length&&bindings.every((binding,index)=>binding===coreHealthCacheBindings[index]);
