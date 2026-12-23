@@ -1,4 +1,4 @@
-name: ZERYNX Safe Core Deploy (no D1 migrations)
+name: ZERYNX Legacy Single-Worker Deploy (disabled; use CORE i7 fleet)
 
 on:
   push:
@@ -17,7 +17,7 @@ concurrency:
 
 jobs:
   deploy:
-    if: github.event_name == 'workflow_dispatch'
+    if: false
     runs-on: ubuntu-latest
     timeout-minutes: 20
     env:
