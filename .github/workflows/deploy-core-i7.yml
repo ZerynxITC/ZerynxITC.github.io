@@ -23,7 +23,7 @@ jobs:
     environment: cloudflare-production
     timeout-minutes: 60
     env:
-      CF_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
       CF_ALLOW_RESOURCE_CREATE: "false"
     steps:
       - uses: actions/checkout@v4
@@ -36,10 +36,10 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          test "${#CF_API_TOKEN}" -ge 32 || { echo "::error::CLOUDFLARE_API_TOKEN is missing or invalid"; exit 1; }
+          test "${#CLOUDFLARE_API_TOKEN}" -ge 32 || { echo "::error::CLOUDFLARE_API_TOKEN is missing or invalid"; exit 1; }
           api() {
             curl --fail-with-body --silent --show-error --retry 4 --retry-all-errors --retry-delay 2 \
-              -H "Authorization: Bearer $CF_API_TOKEN" \
+              -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
               -H "Content-Type: application/json" "$1"
           }
           accounts="$(api 'https://api.cloudflare.com/client/v4/accounts?per_page=100')"
@@ -97,7 +97,7 @@ jobs:
           npm run typecheck
           npm test
 
-      - name: Reuse existing or create missing D1/KV resources (exactly three D1 and two KV)
+      - name: Verify and reuse existing D1/KV resources (creation disabled; exactly three D1 and two KV)
         working-directory: engine
         run: node scripts/provision-cloudflare.mjs
 
@@ -202,7 +202,7 @@ jobs:
           deployment_file="$(mktemp)"
           trap 'rm -f "$recovery_file" "$deployment_file"' EXIT
           jq -n --arg token "$RECOVERY_TOKEN" '{RECOVERY_TOKEN:$token}' > "$recovery_file"
-          jq -n --arg token "$RECOVERY_TOKEN" --arg cf "$CF_API_TOKEN" \
+          jq -n --arg token "$RECOVERY_TOKEN" --arg cf "$CLOUDFLARE_API_TOKEN" \
             '{RECOVERY_TOKEN:$token,CLOUDFLARE_API_TOKEN:$cf}' > "$deployment_file"
           chmod 600 "$recovery_file" "$deployment_file"
           npx wrangler deploy --config recovery/generated/wrangler.zerynx-recovery-validator.toml --secrets-file "$recovery_file"

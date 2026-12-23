@@ -1,11 +1,11 @@
 import { readFile, writeFile } from "node:fs/promises";
 
 const accountId = process.env.CF_ACCOUNT_ID;
-const apiToken = process.env.CF_API_TOKEN;
+const apiToken = process.env.CLOUDFLARE_API_TOKEN;
 const workersSubdomain = process.env.CF_WORKERS_SUBDOMAIN;
 const allowResourceCreate = process.env.CF_ALLOW_RESOURCE_CREATE === "true";
 if (!accountId || !apiToken || !workersSubdomain || !/^[a-zA-Z0-9-]+$/.test(workersSubdomain)) {
-  throw new Error("Missing CF_ACCOUNT_ID, CF_API_TOKEN, or valid CF_WORKERS_SUBDOMAIN from Cloudflare account metadata.");
+  throw new Error("Missing CF_ACCOUNT_ID, CLOUDFLARE_API_TOKEN, or valid CF_WORKERS_SUBDOMAIN from Cloudflare account metadata.");
 }
 
 const base = "https://api.cloudflare.com/client/v4";
@@ -40,7 +40,7 @@ async function cf(path, options = {}) {
     // 9109 means the Cloudflare user behind the token was deactivated. Retrying
     // cannot repair account authorization and would only add avoidable API load.
     if (String(errors).includes("9109") || /user was deactivated/i.test(errors)) {
-      throw new Error(`Cloudflare authentication is blocked because the token owner is deactivated (9109) at ${path}. Replace CF_API_TOKEN with a token created by an active member of the intended Cloudflare account; no automatic retry was attempted.`);
+      throw new Error(`Cloudflare authentication is blocked because the token owner is deactivated (9109) at ${path}. Replace CLOUDFLARE_API_TOKEN with a token created by an active member of the intended Cloudflare account; no automatic retry was attempted.`);
     }
 
     const transient = response.status === 429 || response.status >= 500 ||

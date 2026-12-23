@@ -43,11 +43,15 @@ test("CORE i7 deploy uses dependency order and deploys the guarded recovery plan
   assert.match(workflow, /wrangler\.zerynx-recovery-repair\.toml/);
   assert.doesNotMatch(workflow, /AUTO_REPAIR_ENABLED: "true"/);
   assert.match(workflow, /CLOUDFLARE_API_TOKEN/);
+  assert.match(workflow, /CLOUDFLARE_API_TOKEN: \\$\{\\{ secrets\\.CLOUDFLARE_API_TOKEN \\}\\}/);
+  assert.doesNotMatch(workflow, /CF_API_TOKEN/);
+  assert.match(provision, /process\\.env\\.CLOUDFLARE_API_TOKEN/);
+  assert.doesNotMatch(provision, /process\\.env\\.CF_API_TOKEN/);
 });
 
 test("existing D1/KV resources are reused and missing resources are not auto-created", () => {
   assert.match(workflow, /CF_ALLOW_RESOURCE_CREATE: "false"/);
-  assert.match(workflow, /Reuse existing or create missing D1\/KV resources/);
+  assert.match(workflow, /Verify and reuse existing D1\/KV resources \(creation disabled; exactly three D1 and two KV\)/);
   assert.match(provision, /const found = \(existing \|\| \[\]\)\.find\(\(item\) => item\.name === name\);[\s\S]*?if \(found\) return found\.uuid;[\s\S]*?if \(!allowResourceCreate\)/);
   assert.match(provision, /const found = \(existing \|\| \[\]\)\.find\(\(item\) => item\.title === title\);[\s\S]*?if \(found\) return found\.id;[\s\S]*?if \(!allowResourceCreate\)/);
   assert.match(provision, /POST/);
