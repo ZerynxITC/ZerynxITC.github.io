@@ -12,7 +12,7 @@ export const CONFIGS_PER_SUBSCRIPTION = 16 as const;
 export const VLESS_PER_SUBSCRIPTION = 8 as const;
 export const TROJAN_PER_SUBSCRIPTION = 8 as const;
 export const TESTER_WORKERS = 3 as const;
-export const MAIN_WORKER_COUNT = 20 as const;
+export const MAIN_WORKER_COUNT = 22 as const;
 export const RECOVERY_WORKER_COUNT = 5 as const;
 export const TOTAL_WORKER_COUNT = MAIN_WORKER_COUNT + RECOVERY_WORKER_COUNT;
 
@@ -32,7 +32,7 @@ export const MAIN_WORKERS: readonly WorkerDefinition[] = [
   ...Array.from({ length: 7 }, (_, i) => ({ name: `zerynx-core-${String(i + 1).padStart(2, "0")}`, role: "core" as const, core: i + 1, responsibility: "logical core runtime and task ownership" })),
   ...Array.from({ length: 4 }, (_, i) => ({ name: `zerynx-radar-pool-${String(i + 1).padStart(2, "0")}`, role: "radar" as const, responsibility: "distributed IP/DNS radar scheduling and collection" })),
   ...Array.from({ length: 3 }, (_, i) => ({ name: `zerynx-config-tester-${String(i + 1).padStart(2, "0")}`, role: "tester" as const, responsibility: "isolated subscription config validation" })),
-  ...Array.from({ length: 2 }, (_, i) => ({ name: `zerynx-gateway-${String(i + 1).padStart(2, "0")}`, role: "gateway" as const, responsibility: "active edge routing and failover" })),
+  ...Array.from({ length: 4 }, (_, i) => ({ name: `zerynx-gateway-${String(i + 1).padStart(2, "0")}`, role: "gateway" as const, responsibility: "active edge routing and failover" })),
   ...Array.from({ length: 2 }, (_, i) => ({ name: `zerynx-subscription-${String(i + 1).padStart(2, "0")}`, role: "subscription" as const, responsibility: "atomic config snapshot and subscription delivery" })),
   { name: "zerynx-optimizer-01", role: "optimizer", responsibility: "quality/performance analysis and safe tuning" },
   { name: "zerynx-coordinator-01", role: "coordinator", responsibility: "cluster coordination, leases and dispatch" }
@@ -106,7 +106,7 @@ export function validateWorkerLayout(layout: readonly WorkerDefinition[] = WORKE
   if (new Set(names).size !== names.length) throw new Error("DUPLICATE_WORKER_NAME");
   const count = (role: WorkerRole) => layout.filter(x => x.role === role).length;
   if (count("core") !== 7 || count("radar") !== 4 || count("tester") !== 3 ||
-      count("gateway") !== 2 || count("subscription") !== 2 || count("optimizer") !== 1 ||
+      count("gateway") !== 4 || count("subscription") !== 2 || count("optimizer") !== 1 ||
       count("coordinator") !== 1 || count("watchdog") !== 1 || count("diagnostician") !== 1 ||
       count("repair") !== 1 || count("deployment") !== 1 || count("validator") !== 1) {
     throw new Error("WORKER_ROLE_COUNT_MISMATCH");
