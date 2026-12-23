@@ -46,7 +46,7 @@ test("new subscriptions generate 24 VLESS Trojan and Shadowsocks profiles across
   assert.match(worker, /selectProfileEndpoint\(rankedTargets, index \+ TRANSPORT_PROFILES\.length, endpointRotation \+ 1\)/);
   assert.match(worker, /selectProfileEndpoint\(rankedTargets, index, endpointRotation\)/);
   assert.match(worker, /generateEdgeTransportProfiles\(clientUuid, rotatedHosts, route, env\.RADAR_DB, 1, shadowsocksPassword\)/);
-  assert.match(worker, /const routeTargets = hosts.slice(0, 1)/);
+  assert.match(worker, /const routeTargets = hosts\.slice\(0, 1\)/);
 });
 
 test("public config pages and Cloudflare provisioner use the clean live Worker identity", () => {
