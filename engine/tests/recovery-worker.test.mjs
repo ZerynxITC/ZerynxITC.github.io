@@ -313,8 +313,68 @@ test("one failed incident store or diagnostician service does not abort the watc
     assert.equal(body.incidents.length, 1);
     assert.equal(body.incidents[0].worker, "zerynx-core-01");
     assert.match(body.incidents[0].state_store_error, /KV_TEMPORARILY_UNAVAILABLE/);
-    assert.match(body.incidents[0].diagnosis_error, /DIAGNOSTIC_SERVICE_UNAVAILABLE/);
+    assert.equal(body.incidents[0].diagnosis_status, 502);
+    assert.equal("diagnosis_error" in body.incidents[0], false);
   } finally {
     globalThis.fetch = originalFetch;
   }
+});
+
+
+test("diagnostician reports storage failure without crashing and does not mislabel bindings as checked", async () => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async (input) => {
+    const path = new URL(String(input)).pathname;
+    if (path === "/api/v1/ping") return Response.json({ ok: true, probe: "edge-rtt" });
+    if (path === "/api/v1/health") return Response.json({ ok: true, status: "ready" });
+    throw new Error("UNEXPECTED_PROBE_PATH:" + path);
+  };
+  try {
+    const response = await invoke("diagnostician", "/internal/diagnose", {
+      worker: "zerynx-core-01", id: "incident-123456"
+    }, {
+      TARGET_WORKERS_JSON: JSON.stringify([
+        { name: "zerynx-core-01", url: "https://zerynx-core-01.example.workers.dev" }
+      ]),
+      RECOVERY_STATE: { put: async () => { throw new Error("KV_READ_ONLY"); } }
+    });
+    assert.equal(response.status, 200);
+    const body = await response.json();
+    assert.equal(body.failure, "healthy");
+    assert.equal(body.checks.runtime_probe, "passed");
+    assert.equal(body.checks.binding_configuration, "not_inspected");
+    assert.equal(body.checks.database_queries, "not_independently_probed");
+    assert.match(body.state_store_error, /KV_READ_ONLY/);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("repair fails closed when incident state cannot be persisted", async () => {
+  let dispatched = false;
+  const DB = {
+    prepare(sql) {
+      return {
+        bind(...values) {
+          if (sql.startsWith("DELETE")) return { run: async () => ({}) };
+          return { first: async () => ({ id: values[0] }) };
+        }
+      };
+    }
+  };
+  const response = await invoke("repair", "/internal/repair", {
+    incident: { id: "incident-123456", worker: "zerynx-core-01" },
+    evidence: { failure: "runtime_1101" }
+  }, {
+    AUTO_REPAIR_ENABLED: "true",
+    DB,
+    RECOVERY_STATE: { put: async () => { throw new Error("KV_WRITE_DENIED"); } },
+    DEPLOYMENT: { fetch: async () => { dispatched = true; return Response.json({ ok: true }); } },
+    KNOWN_GOOD_VERSIONS_JSON: JSON.stringify({
+      "zerynx-core-01": "12345678-1234-4234-9234-123456789012"
+    })
+  });
+  assert.equal(response.status, 503);
+  assert.equal((await response.json()).error, "RECOVERY_STATE_WRITE_FAILED");
+  assert.equal(dispatched, false);
 });
