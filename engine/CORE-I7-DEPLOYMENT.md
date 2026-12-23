@@ -2,15 +2,16 @@
 
 ## Current release shape
 
-- 7 logical cores
+- 7 logical core Workers
 - 70 logical radar tasks (35 IP + 35 DNS), distributed over 4 radar Workers
-- 3 independent config-tester Workers
-- 2 gateway Workers and 2 subscription-delivery Workers
+- 3 config-tester Workers
+- 4 route-specific gateway Workers (one preferred ingress per logical route)
+- 2 subscription-delivery Workers
 - 1 coordinator and 1 shared optimizer Worker
 - 5 isolated recovery Workers
 - **27 generated Worker deployments total** (22 main + 5 recovery)
 
-The 42 logical repositories, 28 engine modules, 28 gateway paths and 14 optimizer passes are logical components mapped onto this fleet. They are not additional Cloudflare Workers.
+The four gateway Workers are separate Cloudflare ingress hostnames. They are not dedicated physical servers in Germany, the UK, the US, or Türkiye: workers.dev Workers run on Cloudflare's global edge. Country names in the product are logical route/plan labels, not a guarantee of geographic egress.
 
 ## Cloudflare storage footprint
 
@@ -18,51 +19,42 @@ The generated fleet intentionally shares:
 - 3 physical D1 databases: `zerynx-config-engine`, `zerynx-config-radar`, `zerynx-config-telemetry`
 - 2 physical KV namespaces: `zerynx-config-engine-rate-limit`, `zerynx-config-engine-state`
 
-Each core receives bindings to the shared stores. Do not create 21 D1 databases or 14 KV namespaces; the logical per-core stores are partitioned by ownership/keys inside these shared resources.
+Each core receives bindings to the shared stores. Do not create per-core physical duplicates; logical per-core stores are partitioned by ownership/keys inside these shared resources.
 
-## Safe deployment entrypoint
+## Deployment entrypoint
 
 Use the GitHub Actions workflow **ZERYNX CORE i7 — Guarded Fleet Deployment** at `.github/workflows/deploy-core-i7.yml`.
 
-It is manual-only. A deployment cannot start unless the `confirm_deploy` input is checked. It runs type checking, the full test suite, generates and validates all 25 configs, dry-runs all bundles, applies the three D1 migration sets, deploys in service-binding dependency order, and checks all 25 health endpoints.
+It is manual-only and requires `confirm_deploy=true`. The workflow discovers the Cloudflare account and workers.dev subdomain using the API token, creates missing D1/KV resources when authorized by the workflow, runs type checks and unit tests, generates and validates all 27 Worker configs, dry-runs all bundles, applies the three migration sets, and deploys in service-binding dependency order.
 
-The optional `bootstrap_resources` input defaults to false. Leave it false when the named D1/KV resources already exist. Enable it only when you intentionally authorize creation of missing resources in the selected Cloudflare account.
+Runtime Worker health probes and automatic 1101 deletion/recreation are intentionally skipped. A successful Actions run confirms that Cloudflare accepted the deployment operations; it does not prove that every Worker or generated client config works end-to-end.
 
-## GitHub repository configuration required at deployment time
+## GitHub repository configuration
 
-Repository variables:
-- `CF_ACCOUNT_ID`: 32-character Cloudflare account ID
-- `CF_WORKERS_SUBDOMAIN`: the account's workers.dev subdomain
+Required secret:
+- `CLOUDFLARE_API_TOKEN`: token for the intended Cloudflare account with permission to read account/Workers metadata, deploy Workers, and manage D1/KV resources.
 
-Repository or `cloudflare-production` environment secrets:
-- `CLOUDFLARE_API_TOKEN`: token for deploying Workers and managing the required D1/KV resources; the same token is installed on the recovery deployment Worker so guarded rollback can call the Cloudflare API
-- `CORE_TESTER_TOKEN`: 32+ character shared token for core-to-tester authentication
-- `CORE_RADAR_TOKEN`: 32+ character shared token for coordinator-to-radar authentication
-- `CORE_CLUSTER_INTERNAL_TOKEN`: 32+ character token for coordinator/optimizer internal calls
-- `CORE_RECOVERY_TOKEN`: 32+ character token shared by the five recovery Workers
-- `CORE_INTERNAL_TOKENS_JSON`: JSON object containing `admin` and `usage` values, each a 32+ character token; example shape only: `{"admin":"<32+ chars>","usage":"<32+ chars>"}`
-
-Never commit these values to the repository or place them in Wrangler TOML variables.
+The workflow generates masked internal tester, radar, coordinator, recovery, admin, and usage credentials in the ephemeral runner. Do not paste these credentials into chat or commit them to the repository.
 
 ## Deployment order and migration targets
 
 The workflow applies migrations before deploying:
-1. Main schema to `zerynx-config-engine` through core-01's `DB` binding.
+1. Main schema, including route-readiness migration `0017_route_readiness_health_path.sql`, to `zerynx-config-engine` through core-01's `DB` binding.
 2. Radar schema to `zerynx-config-radar` through radar-pool-01's `RADAR_DB` binding.
 3. Recovery budget schema to `zerynx-config-telemetry` through recovery-repair's `DB` binding.
 
-It then deploys tester, radar and optimizer dependencies; seven cores; coordinator; gateways and subscription delivery; and finally the five recovery Workers.
+It then deploys tester, radar and optimizer dependencies; seven cores; coordinator; four gateways and two subscription-delivery Workers; and finally the five recovery Workers.
 
-## Recovery activation after first deployment
+## Route readiness and config delivery
 
-Automatic repair deliberately remains disabled on first deployment. A safe rollback requires a real known-good version UUID for every target Worker. After the first successful fleet health check:
-1. Record the verified Worker version UUIDs from Cloudflare.
-2. Set `KNOWN_GOOD_VERSIONS_JSON` on `zerynx-recovery-repair` with the 25 Worker-name-to-version-UUID mappings.
-3. Verify bindings and rollback compatibility.
-4. Only then change `AUTO_REPAIR_ENABLED` to `true` on the repair Worker.
+Each logical route maps to its own preferred gateway hostname, with a healthy configured gateway available as fallback. The route-status refresh uses the lightweight `/health` readiness endpoint, which checks required config-issuance bindings without running a full fleet-wide runtime probe. Full dependency diagnostics remain separate at `/api/v1/health`.
 
-Until those steps are complete, the recovery plane still monitors and diagnoses incidents but fails closed instead of attempting an unsafe rollback.
+New subscriptions are generated as 24 profiles: 8 VLESS, 8 Trojan, and 8 Shadowsocks. The config-tester service validates generated profiles before the subscription is persisted. Repeated timeouts are retained as unverified rather than falsely reported as passed; a hard rejection must be replaced or issuance fails.
+
+## Recovery activation
+
+Automatic repair remains disabled. Do not enable it until the 27 Worker version IDs, settings, bindings, and rollback compatibility have been reviewed and recorded. Until then, the recovery plane must fail closed rather than attempt an unsafe rollback.
 
 ## Important boundary
 
-The workflow above is the deployment mechanism, not proof of a live deployment. It has not been run against Cloudflare. The current code branch and CI/dry-run results are separate from account provisioning, live D1/KV bindings, real secrets, live route health, and post-deployment validation.
+The current branch contains the corrected 27-Worker topology and route-readiness changes. They require a new manual deployment before they take effect in Cloudflare. Do not describe the new four-gateway topology as deployed until that workflow run succeeds.
