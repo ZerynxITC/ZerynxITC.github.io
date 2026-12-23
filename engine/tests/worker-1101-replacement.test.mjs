@@ -32,9 +32,9 @@ test("replacement never calls D1 or KV delete endpoints", () => {
   assert.doesNotMatch(helper, /\/storage\/kv\/namespaces[^\n]*DELETE/i);
 });
 
-test("runtime failure after recreation is reported rather than marked repaired", () => {
-  assert.match(helper, /runtime checks still fail/);
-  assert.match(helper, /root cause remains unresolved/i);
+test("replacement defers the single health check until coordinator reconnection", () => {
+  assert.match(helper, /single fleet-wide health check only after/);
+  assert.doesNotMatch(helper, /POSTCHECK/);
 });
 
 test("replacement fingerprints all binding configuration rather than only binding names and types", async () => {
@@ -46,13 +46,14 @@ test("replacement fingerprints all binding configuration rather than only bindin
   assert.notDeepEqual(original, differentResource);
 });
 
-test("production Worker deletion is blocked until a separate candidate passes runtime and binding checks", () => {
-  const candidate = helper.indexOf("await validateReplacementCandidate(");
+test("confirmed 1101 Worker is directly recreated after binding snapshot and dry-run", () => {
+  const snapshot = helper.indexOf("const expected = bindingSignature(before.payload.result.bindings)");
+  const dryRun = helper.indexOf("if (!wrangler(configPath, secretFile, true, worker))");
   const deletionMarker = 'const deleted = await apiCall(api + "/workers/scripts/" + encodeURIComponent(worker), { method: "DELETE" });';
-  const deletion = helper.lastIndexOf(deletionMarker);
-  assert.ok(candidate >= 0 && deletion > candidate);
-  assert.match(helper, /Candidate binding fingerprint does not match/);
-  assert.match(helper, /Candidate runtime checks failed; production Worker was not deleted/);
+  const deletion = helper.indexOf(deletionMarker);
+  assert.ok(snapshot >= 0 && dryRun > snapshot && deletion > dryRun);
+  assert.doesNotMatch(helper, /validateReplacementCandidate/);
+  assert.match(helper, /Do not spend time on disposable candidate Workers/);
 });
 
 test("replacement readiness requires the exact app ping and fully healthy D1 health signatures", async () => {
