@@ -129,12 +129,15 @@ async function health(env: Env): Promise<Response> {
       probeAuxiliaryD1(env.RADAR_DB),
       probeAuxiliaryD1(env.TELEMETRY_DB)
     ]);
-    const main = results[0].status === "fulfilled" ? results[0].value : null;
+    const mainResponse = results[0].status === "fulfilled" ? results[0].value : null;
+    const mainPayload = mainResponse
+      ? await mainResponse.json().catch(() => null) as { ok?: unknown } | null
+      : null;
     const radarOk = results[1].status === "fulfilled" && results[1].value === true;
     const telemetryOk = results[2].status === "fulfilled" && results[2].value === true;
-    const mainOk = Boolean(main?.ok);
+    const mainOk = mainResponse?.ok === true && mainPayload?.ok === true;
     const ok = mainOk && radarOk && telemetryOk;
-    if (!main) console.error("ZERYNX_HEALTH_MAIN_PROBE_REJECTED");
+    if (!mainOk) console.error("ZERYNX_HEALTH_MAIN_PROBE_FAILED");
     if (results[1].status === "rejected") console.error("ZERYNX_HEALTH_RADAR_PROBE_REJECTED");
     if (results[2].status === "rejected") console.error("ZERYNX_HEALTH_TELEMETRY_PROBE_REJECTED");
     return json({ ok, status: ok ? "ready" : "temporarily_unavailable",
