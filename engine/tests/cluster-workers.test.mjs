@@ -12,6 +12,9 @@ test("coordinator exposes health and refuses to route without core bindings",asy
  assert.equal(health.status,503);
  const healthBody=await health.json();
  assert.equal(healthBody.ok,false);
+ const root=await coordinator.fetch(new Request("https://cluster.example/"),{});
+ assert.equal(root.status,503);
+ assert.equal((await root.json()).role,"coordinator");
  const route=await coordinator.fetch(new Request("https://cluster.example/api/v1/configs/create",{method:"POST"}),{});
  assert.equal(route.status,503);
 });
@@ -24,6 +27,9 @@ test("subscription delivery forwards only approved subscription routes",async()=
  const CORE={fetch:async request=>{forwarded=true;return Response.json({ok:true,path:new URL(request.url).pathname});}};
  const ok=await subscription.fetch(new Request("https://sub.example/api/v1/configs/create",{method:"POST"}),{CORE});
  assert.equal(ok.status,200);assert.equal(forwarded,true);
+ const root=await subscription.fetch(new Request("https://sub.example/"),{CORE});
+ assert.equal(root.status,200);
+ assert.equal((await root.json()).role,"subscription-delivery");
  const bad=await subscription.fetch(new Request("https://sub.example/admin"),{CORE});
  assert.equal(bad.status,404);
 });
@@ -32,6 +38,8 @@ test("optimizer requires internal auth and ranks supplied candidates",async()=>{
  assert.equal(bad.status,401);
  const good=await optimizer.fetch(new Request("https://opt.example/internal/optimize",{method:"POST",headers:{authorization:"Bearer "+token,"content-type":"application/json"},body:JSON.stringify({candidates:[{value:"fast",evidence:{latencyMs:50,successRate:1,freshnessSeconds:1,sampleCount:10}}]})}),{INTERNAL_TOKEN:token});
  assert.equal(good.status,200);const body=await good.json();assert.equal(body.ranked[0].value,"fast");
+ const root=await optimizer.fetch(new Request("https://opt.example/"),{INTERNAL_TOKEN:token});
+ assert.equal(root.status,200);assert.equal((await root.json()).role,"optimizer");
 });
 
 
@@ -72,6 +80,9 @@ test("gateway remains routable with one healthy Core and reports degraded capaci
   for(let i=1;i<=7;i++) env["CORE_0"+i]={fetch:async()=>Response.json({ok:i===1},{status:i===1?200:503})};
   const response=await gateway.fetch(new Request("https://gateway.example/health"),env);
   assert.equal(response.status,200);
+  const root=await gateway.fetch(new Request("https://gateway.example/"),env);
+  assert.equal(root.status,200);
+  assert.equal((await root.json()).role,"gateway");
   const body=await response.json();
   assert.equal(body.ok,true);
   assert.equal(body.role,"gateway");
