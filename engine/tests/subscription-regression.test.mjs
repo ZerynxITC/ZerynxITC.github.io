@@ -83,6 +83,8 @@ test("public issuance lock is acquired only after transport profiles are generat
 
 
 test("config and subscription pages retry only idempotent reads across the gateway pool", () => {
+  assert.match(configPage, /async function chooseWriteAPI\(\)/);
+  assert.match(configPage, /const base=await chooseWriteAPI\(\);[\s\S]*?return fetch\(base\+path,options\)/);
   for (const page of [configPage, dashboard]) {
     assert.match(page, /safeToRetry=method==="GET"\|\|method==="HEAD"\|\|method==="OPTIONS"/);
     assert.match(page, /if\(safeToRetry&&\[502,503,504\]\.includes\(response\.status\)/);
