@@ -215,3 +215,17 @@ test("safe release deploys the rotated internal token and verifies real Edge rou
   assert.match(workflow, /api\/v1\/trojan\/de-balanced/);
   assert.match(workflow, /test "\$protocol_status" = "426"/);
 });
+
+test("CORE i7 fleet deployment verifies Coordinator dependencies and all seven Core upstreams on every Gateway", async () => {
+  const workflow = await readFile(new URL("../../.github/workflows/deploy-core-i7.yml", import.meta.url), "utf8");
+  const gateway = await readFile(new URL("../src/edge-gateway.ts", import.meta.url), "utf8");
+  const coordinator = await readFile(new URL("../cluster/coordinator-worker.ts", import.meta.url), "utf8");
+  assert.match(workflow, /health_path="\/api\/v1\/health"/);
+  assert.match(workflow, /\.healthy_cores == 7 and \.total_cores == 7/);
+  assert.match(workflow, /\(\.cores \| length\) == 7/);
+  assert.match(workflow, /\(\.radars \| length\) == 4/);
+  assert.match(workflow, /\(\.testers \| length\) == 3/);
+  assert.match(gateway, /configured\.length===7&&healthy\.length===7/);
+  assert.match(coordinator, /url\.pathname==="\/api\/v1\/health"/);
+  assert.match(coordinator, /all\.every\(x=>x\.ok\)/);
+});
