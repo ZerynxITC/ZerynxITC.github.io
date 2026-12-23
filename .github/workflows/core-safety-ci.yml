@@ -1,0 +1,56 @@
+name: ZERYNX Core Safety CI
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "engine/**"
+      - ".github/workflows/core-safety-ci.yml"
+      - ".github/workflows/deploy-core-i7.yml"
+  pull_request:
+    paths:
+      - "engine/**"
+      - ".github/workflows/core-safety-ci.yml"
+      - ".github/workflows/deploy-core-i7.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: zerynx-core-safety-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install engine dependencies
+        working-directory: engine
+        run: npm install --no-audit --no-fund
+      - name: Type-check all Worker entrypoints
+        working-directory: engine
+        run: npm run typecheck
+      - name: Run unit and regression tests
+        working-directory: engine
+        run: npm test
+      - name: Generate CI-only fleet configs
+        working-directory: engine
+        run: node --experimental-strip-types cluster/generate-configs.mjs --ci
+      - name: Validate all generated Worker bindings and entrypoints
+        working-directory: engine
+        run: npm run validate:fleet
+      - name: Bundle all seven Core v2 entrypoints without deployment
+        working-directory: engine
+        shell: bash
+        run: |
+          set -euo pipefail
+          for config in cluster/generated/wrangler.zerynx-core-*-v2.toml; do
+            worker="$(basename "$config" .toml)"
+            npx wrangler deploy --dry-run --outdir "/tmp/$worker" --config "$config"
+          done
