@@ -226,7 +226,7 @@ jobs:
             echo "::error::The single Coordinator health endpoint did not return HTTP 200."
             exit 1
           fi
-          jq -e '.ok == true and .role == "coordinator" and (.cores | length) == 7 and (.radars | length) == 4 and (.testers | length) == 3 and (.optimizer | length) == 1 and ([.cores[],.radars[],.testers[],.optimizer[]] | all(.ok == true))' "$response_file" >/dev/null || {
+          jq -e '.ok == true and .role == "coordinator" and (.cores | length) == 7 and (.radars | length) == 4 and (.testers | length) == 3 and (.optimizer | length) == 1 and ([.cores[],.radars[],.testers[],.optimizer[]] | all(.ok == true)) and ([.cores[] | select(.databases.main != true or .databases.radar != true or .databases.telemetry != true or .kv.rate_limit != true or .kv.bot_state != true)] | length == 0)' "$response_file" >/dev/null || {
             cat "$response_file"
             echo "::error::Coordinator reported one or more unhealthy internal dependencies."
             exit 1
