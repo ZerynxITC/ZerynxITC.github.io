@@ -10,7 +10,7 @@ function authorized(request:Request,env:Env):boolean{
 export default {
  async fetch(request:Request,env:Env):Promise<Response>{
   const url=new URL(request.url);
-  if(request.method==="GET"&&url.pathname==="/health"){const ready=String(env.INTERNAL_TOKEN||"").length>=32;return json({ok:ready,role:"optimizer",status:ready?"ready":"configuration_missing"},ready?200:503);}
+  if(request.method==="GET"&&(url.pathname==="/health"||url.pathname==="/")){const ready=String(env.INTERNAL_TOKEN||"").length>=32;return json({ok:ready,role:"optimizer",status:ready?"ready":"configuration_missing"},ready?200:503);}
   if(request.method!=="POST"||url.pathname!=="/internal/optimize")return json({ok:false,error:"NOT_FOUND"},404);
   if(!authorized(request,env))return json({ok:false,error:"UNAUTHORIZED"},401);
   const body=await request.json().catch(()=>null) as Record<string,unknown>|null;
