@@ -81,7 +81,7 @@ for (const worker of MAIN_WORKERS) {
     ].join("\n");
     const extras = d1 + radarD1 + telemetryD1 + kv("RATE_LIMIT", realRate) + kv("BOT_STATE", realState) +
       [1,2,3].map(i => service("TESTER_0" + i, "zerynx-config-tester-0" + i)).join("");
-    config = common(worker.name, "../../src/app.ts", vars, extras, true);
+    config = common(worker.name, "../../src/guarded-entry.ts", vars, extras, true);
   } else if (worker.role === "radar") {
     const pool = Number(worker.name.slice(-2));
     const vars = [`RADAR_POOL_ID = ${toml(pool)}`, `RADAR_HOST_ALLOWLIST = ${toml(JSON.stringify(gatewayHosts))}`].join("\n");
