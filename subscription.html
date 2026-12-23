@@ -58,11 +58,25 @@ body{min-height:100vh;background:radial-gradient(ellipse at 12% 18%,#5a66d51c,tr
 <script src="/assets/qrcode.min.js"></script>
 <script>
 (function(){
-"use strict";const API="https://zerynx-coordinator-01.47-agent.workers.dev",token=new URLSearchParams(location.search).get("token")||"", $=id=>document.getElementById(id);
+"use strict";const API="https://zerynx-coordinator-01.47-agent.workers.dev";
+const API_POOL=[API,"https://zerynx-gateway-01.47-agent.workers.dev","https://zerynx-gateway-02.47-agent.workers.dev","https://zerynx-gateway-03.47-agent.workers.dev","https://zerynx-gateway-04.47-agent.workers.dev"];
+let activeAPI=API;
+async function apiFetch(path,options={}){
+ let lastError=null;
+ for(let i=0;i<API_POOL.length;i++){
+  try{
+   const response=await fetch(API_POOL[i]+path,options);
+   if([502,503,504].includes(response.status)&&i<API_POOL.length-1){lastError=new Error("GATEWAY_HTTP_"+response.status);try{await response.body?.cancel();}catch{}continue;}
+   activeAPI=API_POOL[i];return response;
+  }catch(error){lastError=error;}
+ }
+ throw lastError||new Error("ALL_GATEWAYS_UNAVAILABLE");
+}
+const token=new URLSearchParams(location.search).get("token")||"", $=id=>document.getElementById(id);
 function bytes(v){if(v===null||v===undefined)return"نامحدود";let n=Number(v),u=["B","KB","MB","GB","TB"],i=0;while(n>=1024&&i<u.length-1){n/=1024;i++;}return n.toFixed(i?2:0)+" "+u[i];}
 function fail(m){$("error").textContent=m;$("error").classList.add("show");$("content").hidden=true;}
 async function load(){if(!token){$("empty").hidden=false;return;}$("empty").hidden=true;$("error").classList.remove("show");try{
- const r=await fetch(API+"/api/v1/subscriptions/"+encodeURIComponent(token),{cache:"no-store",headers:{"X-Zerynx-Subscription-Mode":"status"}});
+ const r=await apiFetch("/api/v1/subscriptions/"+encodeURIComponent(token),{cache:"no-store",headers:{"X-Zerynx-Subscription-Mode":"status"}});
  const raw=await r.text();let d;try{d=JSON.parse(raw);}catch{throw new Error("پاسخ موتور معتبر نیست (HTTP "+r.status+"): "+raw.slice(0,180));}
  if(!r.ok||!d.ok)throw new Error("خطای موتور (HTTP "+r.status+"): "+String(d.error||"SUBSCRIPTION_LOOKUP_FAILED"));
  const s=d.subscription;if(!s)throw new Error("پاسخ موتور فاقد اطلاعات اشتراک است.");
