@@ -157,3 +157,17 @@ test("coordinator preflights and selects a healthy core before forwarding writes
   assert.equal((await response.json()).core,1);
   assert.equal(writeCalls,1);
 });
+
+
+test("Core fallback host parser rejects URL decorations and deduplicates entries", () => {
+  const valid = "https://zerynx-core-01-v2.47-agent.workers.dev";
+  const hosts = parseCoreHosts(JSON.stringify([
+    valid,
+    valid,
+    "https://zerynx-core-02-v2.47-agent.workers.dev:443",
+    "https://zerynx-core-03-v2.47-agent.workers.dev/health",
+    "https://zerynx-core-04-v2.47-agent.workers.dev?debug=1",
+    "https://zerynx-core-05-v2.47.workers.dev"
+  ]));
+  assert.deepEqual(hosts, [valid]);
+});
