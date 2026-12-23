@@ -34,7 +34,8 @@ test("Coordinator preserves a Core HTTP 503 and exposes safe dependency diagnost
         role: "core",
         core_id: coreId,
         status: "temporarily_unavailable",
-        databases: { main: false, radar: true, telemetry: true }
+        databases: { main: false, radar: true, telemetry: true },
+        kv: { rate_limit: true, bot_state: false }
       }, { status: 503 })
     };
   }
@@ -47,6 +48,7 @@ test("Coordinator preserves a Core HTTP 503 and exposes safe dependency diagnost
   assert.equal(body.cores[0].core_id, "01");
   assert.equal(body.cores[0].identity_match, true);
   assert.deepEqual(body.cores[0].databases, { main: false, radar: true, telemetry: true });
+  assert.deepEqual(body.cores[0].kv, { rate_limit: true, bot_state: false });
 });
 test("coordinator exposes health and refuses to route without core bindings",async()=>{
  const health=await coordinator.fetch(new Request("https://cluster.example/health"),{});
