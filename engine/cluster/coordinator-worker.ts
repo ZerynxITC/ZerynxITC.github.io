@@ -128,7 +128,7 @@ async function getHealthyCoreBindings(env: Env): Promise<Fetcher[]> {
    const stillCurrent = services.length === coreHealthCacheServices.length &&
      services.every((service, index) => service === coreHealthCacheServices[index]) &&
      hostsConfig === coreHealthCacheHosts;
-   if(stillCurrent){healthyCoreCache=healthy;coreHealthCacheUntil=Date.now()+3000;}
+   if(stillCurrent){healthyCoreCache=healthy;coreHealthCacheUntil=Date.now()+15_000;}
    return healthy;
   }).finally(()=>{if(coreHealthPromise===pending)coreHealthPromise=null;});
   coreHealthPromise=pending;
