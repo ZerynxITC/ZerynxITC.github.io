@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { selectProfileEndpoint } from "../src/endpoint-selector.ts";
+import { selectProfileEndpoint, benchmarkProfileTargets } from "../src/endpoint-selector.ts";
 
 const targets = [
   { host: "edge-1.workers.dev", addresses: ["104.16.1.1", "104.16.1.2"] },
@@ -36,4 +36,32 @@ test("single-gateway recovery rotation selects a different DNS IP for replacemen
   const replacement = selectProfileEndpoint(isolated, 0, 1);
   assert.equal(first.host, replacement.host);
   assert.notEqual(first.address, replacement.address);
+});
+
+
+test("gateway latency benchmark is cached and concurrent cold starts are deduplicated", async () => {
+  const originalFetch = globalThis.fetch;
+  let calls = 0;
+  globalThis.fetch = (async () => {
+    calls++;
+    await Promise.resolve();
+    return new Response(JSON.stringify({ ok: true }), { status: 200, headers: { "content-type": "application/json" } });
+  }) as typeof fetch;
+  try {
+    const isolated = [
+      { host: "cache-gateway-a.workers.dev", addresses: ["104.16.9.1"] },
+      { host: "cache-gateway-b.workers.dev", addresses: ["104.16.9.2"] }
+    ];
+    const [first, concurrent] = await Promise.all([
+      benchmarkProfileTargets(isolated),
+      benchmarkProfileTargets(isolated)
+    ]);
+    const cached = await benchmarkProfileTargets(isolated);
+    assert.equal(first.length, 2);
+    assert.deepEqual(concurrent.map(item => item.host), first.map(item => item.host));
+    assert.deepEqual(cached.map(item => item.host), first.map(item => item.host));
+    assert.equal(calls, 2);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
 });
