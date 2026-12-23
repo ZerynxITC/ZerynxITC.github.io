@@ -35,3 +35,20 @@ test("runtime failure after recreation is reported rather than marked repaired",
   assert.match(helper, /runtime checks still fail/);
   assert.match(helper, /root cause remains unresolved/i);
 });
+
+test("replacement fingerprints all binding configuration rather than only binding names and types", async () => {
+  const { bindingSignature } = await import("../scripts/worker-binding-signature.mjs");
+  const original = bindingSignature([{ name: "DB", type: "d1", id: "database-a" }]);
+  const sameDifferentKeyOrder = bindingSignature([{ type: "d1", id: "database-a", name: "DB" }]);
+  const differentResource = bindingSignature([{ name: "DB", type: "d1", id: "database-b" }]);
+  assert.deepEqual(original, sameDifferentKeyOrder);
+  assert.notDeepEqual(original, differentResource);
+});
+
+test("production Worker deletion is blocked until a separate candidate passes runtime and binding checks", () => {
+  const candidate = helper.indexOf("await validateReplacementCandidate(");
+  const deletion = helper.indexOf('method: "DELETE"');
+  assert.ok(candidate >= 0 && deletion > candidate);
+  assert.match(helper, /Candidate binding fingerprint does not match/);
+  assert.match(helper, /Candidate runtime checks failed; production Worker was not deleted/);
+});
