@@ -227,4 +227,41 @@ jobs:
             exit 1
           }
           echo "Single health endpoint passed: all seven Core v2 bindings and coordinator dependencies reported healthy."
-          echo "::notice::No ping probes, per-Worker health loops, retries, or 1101 probes are performed by this workflow."
+
+      - name: Verify all four route gateways and both subscription delivery workers
+        working-directory: engine
+        shell: bash
+        run: |
+          set -euo pipefail
+          response_file="$(mktemp)"
+          trap 'rm -f "$response_file"' EXIT
+          for index in 01 02 03 04; do
+            base="https://zerynx-gateway-$index.$CF_WORKERS_SUBDOMAIN.workers.dev"
+            status="$(curl -sS --max-time 20 -o "$response_file" -w '%{http_code}' "$base/health" || true)"
+            [[ "$status" == "200" ]] || { cat "$response_file"; echo "::error::Gateway $index health returned HTTP $status."; exit 1; }
+            jq -e '.ok == true and .role == "gateway" and .configured_cores == 7 and .healthy_cores == 7 and .status == "ready"' "$response_file" >/dev/null || {
+              cat "$response_file"
+              echo "::error::Gateway $index is not fully ready."
+              exit 1
+            }
+            status="$(curl -sS --max-time 20 -o "$response_file" -w '%{http_code}' "$base/api/v1/capacity" || true)"
+            [[ "$status" == "200" ]] || { cat "$response_file"; echo "::error::Gateway $index capacity route returned HTTP $status."; exit 1; }
+            jq -e '.ok == true and (.plans | length) == 4' "$response_file" >/dev/null || {
+              cat "$response_file"
+              echo "::error::Gateway $index did not serve the four logical route plans."
+              exit 1
+            }
+            echo "Gateway $index passed health and API route checks."
+          done
+          for index in 01 02; do
+            endpoint="https://zerynx-subscription-$index.$CF_WORKERS_SUBDOMAIN.workers.dev/health"
+            status="$(curl -sS --max-time 20 -o "$response_file" -w '%{http_code}' "$endpoint" || true)"
+            [[ "$status" == "200" ]] || { cat "$response_file"; echo "::error::Subscription delivery $index health returned HTTP $status."; exit 1; }
+            jq -e '.ok == true and .role == "subscription-delivery" and .status == "ready"' "$response_file" >/dev/null || {
+              cat "$response_file"
+              echo "::error::Subscription delivery $index is not ready."
+              exit 1
+            }
+            echo "Subscription delivery $index passed health check."
+          done
+          echo "::notice::Only one-time post-deploy health/API checks ran; no periodic health loop or 1101 replacement was performed."
