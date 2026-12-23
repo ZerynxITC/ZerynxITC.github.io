@@ -13,7 +13,8 @@ test("1101 replacement is gated by a precise runtime signature", () => {
 test("replacement snapshots settings and dry-runs before the destructive API call", () => {
   const snapshot = helper.indexOf("const before = await settings(worker)");
   const dryRun = helper.indexOf("if (!wrangler(configPath, secretFile, true, worker))");
-  const deletion = helper.indexOf('method: "DELETE"');
+  const deletionMarker = 'const deleted = await apiCall(api + "/workers/scripts/" + encodeURIComponent(worker), { method: "DELETE" });';
+  const deletion = helper.indexOf(deletionMarker);
   assert.ok(snapshot >= 0 && dryRun > snapshot && deletion > dryRun);
   assert.match(helper, /Refusing deletion: current settings\/bindings cannot be captured/);
 });
@@ -47,7 +48,8 @@ test("replacement fingerprints all binding configuration rather than only bindin
 
 test("production Worker deletion is blocked until a separate candidate passes runtime and binding checks", () => {
   const candidate = helper.indexOf("await validateReplacementCandidate(");
-  const deletion = helper.indexOf('method: "DELETE"');
+  const deletionMarker = 'const deleted = await apiCall(api + "/workers/scripts/" + encodeURIComponent(worker), { method: "DELETE" });';
+  const deletion = helper.indexOf(deletionMarker);
   assert.ok(candidate >= 0 && deletion > candidate);
   assert.match(helper, /Candidate binding fingerprint does not match/);
   assert.match(helper, /Candidate runtime checks failed; production Worker was not deleted/);
