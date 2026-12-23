@@ -8,7 +8,7 @@ const dashboard = readFileSync(new URL("../../subscription.html", import.meta.ur
 test("subscription status header is permitted by Worker CORS preflight", () => {
   assert.match(worker, /Access-Control-Allow-Headers[^\n]*X-Zerynx-Subscription-Mode/);
   assert.match(dashboard, /X-Zerynx-Subscription-Mode/);
-  assert.ok(dashboard.includes("zerynx-engine-prod-v2.dna-dna2028.workers.dev"));
+  assert.match(dashboard, /zerynx-coordinator-01\\.47-agent\\.workers\\.dev/);\n  assert.match(dashboard, /zerynx-gateway-0[1-4]\\.47-agent\\.workers\\.dev/);
   assert.doesNotMatch(dashboard, /zerynx-config-engine-v6\.victor-www\.workers\.dev/);
 });
 
@@ -52,9 +52,9 @@ test("new subscriptions generate 24 VLESS Trojan and Shadowsocks profiles across
 test("public config pages and Cloudflare provisioner use the clean live Worker identity", () => {
   const configPage = readFileSync(new URL("../../config.html", import.meta.url), "utf8");
   const provisioner = readFileSync(new URL("../scripts/provision-cloudflare.mjs", import.meta.url), "utf8");
-  assert.ok(configPage.includes("zerynx-engine-prod-v2.dna-dna2028.workers.dev"));
-  assert.ok(dashboard.includes("zerynx-engine-prod-v2.dna-dna2028.workers.dev"));
-  assert.match(provisioner, /__NODE_HOST_ALLOWLIST__.*zerynx-engine-prod-v2/, "the Core stays in the internal node allowlist");
+  assert.match(configPage, /zerynx-coordinator-01\\.47-agent\\.workers\\.dev/);\n  assert.match(configPage, /zerynx-gateway-0[1-4]\\.47-agent\\.workers\\.dev/);
+  assert.match(dashboard, /zerynx-coordinator-01\\.47-agent\\.workers\\.dev/);\n  assert.match(dashboard, /zerynx-gateway-0[1-4]\\.47-agent\\.workers\\.dev/);
+  assert.match(provisioner, /__NODE_HOST_ALLOWLIST__.*zerynx-coordinator-01/, "the Coordinator stays in the internal node allowlist");
   const edgeHostList = provisioner.match(/\.replaceAll\("__EDGE_WORKER_HOSTS__", \[([^\]]+)\]/)?.[1] || "";
   assert.deepEqual([...edgeHostList.matchAll(/"(zerynx-[a-z0-9-]+)"/g)].map((match) => match[1]), [
     "zerynx-edge-canary-01",
