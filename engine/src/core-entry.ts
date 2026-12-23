@@ -7,18 +7,7 @@ type AppEnv = Parameters<AppModule["default"]["fetch"]>[1];
 type AppContext = Parameters<AppModule["default"]["fetch"]>[2];
 type AppLoader = () => Promise<AppModule>;
 
-const DEFAULT_HEALTH_TIMEOUT_MS = 8_000;
 const NO_STORE = { "cache-control": "no-store" };
-
-function healthTimeoutResponse(coreId: string | null, timeoutMs: number): Response {
-  return Response.json({
-    ok: false,
-    role: "core",
-    core_id: coreId,
-    error: "CORE_HEALTH_TIMEOUT",
-    timeout_ms: timeoutMs
-  }, { status: 503, headers: NO_STORE });
-}
 
 async function directCoreHealth(env: AppEnv): Promise<Response> {
   try {
@@ -58,8 +47,7 @@ export async function dispatchCoreRequest(
   request: Request,
   env: AppEnv,
   ctx: AppContext,
-  loadApp: AppLoader = () => import("./app.ts"),
-  healthTimeoutMs = DEFAULT_HEALTH_TIMEOUT_MS
+  loadApp: AppLoader = () => import("./app.ts")
 ): Promise<Response> {
   try {
     const pathname = new URL(request.url).pathname.replace(/\/+$/, "") || "/";
@@ -79,21 +67,6 @@ export async function dispatchCoreRequest(
     if (isHealthRequest) return await directCoreHealth(env);
     return await runApplication();
 
-    // Bound the complete health path, including dynamic module loading and D1
-    // health queries. A stalled import or handler becomes a diagnosable 503.
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    try {
-      return await Promise.race([
-        runApplication(),
-        new Promise<Response>(resolve => {
-          timer = setTimeout(() => resolve(
-            healthTimeoutResponse(env.CORE_ID || null, healthTimeoutMs)
-          ), healthTimeoutMs);
-        })
-      ]);
-    } finally {
-      if (timer !== undefined) clearTimeout(timer);
-    }
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     const stack = error instanceof Error ? error.stack : undefined;
