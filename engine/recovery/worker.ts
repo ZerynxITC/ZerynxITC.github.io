@@ -366,7 +366,7 @@ export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
     const role = String(env.RECOVERY_ROLE || "");
-    if (request.method === "GET" && url.pathname === "/health") {
+    if (request.method === "GET" && (url.pathname === "/health" || url.pathname === "/")){
       return json({ ok: true, worker: env.WORKER_NAME || "zerynx-recovery", role, status: "ready" });
     }
     if (request.method !== "POST") return json({ ok: false, error: "METHOD_NOT_ALLOWED" }, 405);
