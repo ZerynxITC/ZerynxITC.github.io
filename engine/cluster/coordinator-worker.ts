@@ -55,7 +55,10 @@ function coreBindings(env: Env): Fetcher[] {
       if (service) {
         try {
           const response = await service.fetch(request.clone());
-          if (response.status < 500) return response;
+          // A Service Binding can return a route-level 404 even while the public workers.dev
+          // endpoint is reachable. Treat every non-2xx as a candidate for the explicit URL
+          // fallback; preserve the binding response if fallback also fails.
+          if (response.ok) return response;
           serviceResponse = response;
         } catch (error) {
           serviceFailed = true;
