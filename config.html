@@ -105,7 +105,25 @@ body{background:radial-gradient(ellipse at 82% 0%,#4e66ba42,transparent 37%),rad
 const API="https://zerynx-coordinator-01.47-agent.workers.dev";
 const API_POOL=[API,"https://zerynx-gateway-01.47-agent.workers.dev","https://zerynx-gateway-02.47-agent.workers.dev","https://zerynx-gateway-03.47-agent.workers.dev","https://zerynx-gateway-04.47-agent.workers.dev"];
 let activeAPI=API;
+async function chooseWriteAPI(){
+ const checks=await Promise.all(API_POOL.map(async base=>{
+  try{
+   const response=await fetch(base+"/health",{cache:"no-store",redirect:"error",signal:AbortSignal.timeout(1800)});
+   const body=await response.json().catch(()=>null);
+   return {base,ok:response.ok&&body?.ok===true};
+  }catch{return {base,ok:false};}
+ }));
+ const selected=checks.find(item=>item.ok);
+ if(!selected)throw new Error("ALL_GATEWAYS_UNAVAILABLE");
+ return selected.base;
+}
 async function apiFetch(path,options={}){
+ const method=String(options.method||"GET").toUpperCase(),safeToRetry=method==="GET"||method==="HEAD"||method==="OPTIONS";
+ if(!safeToRetry){
+  const base=await chooseWriteAPI();
+  activeAPI=base;
+  return fetch(base+path,options);
+ }
  const method=String(options.method||"GET").toUpperCase(),safeToRetry=method==="GET"||method==="HEAD"||method==="OPTIONS";
  let lastError=null;
  for(let i=0;i<API_POOL.length;i++){
