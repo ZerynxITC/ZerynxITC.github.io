@@ -231,25 +231,16 @@ jobs:
           import { readFile, writeFile } from "node:fs/promises";
           const [source, target] = process.argv.slice(2);
           const input = await readFile(source, "utf8");
-          const lines = input.split(/(?<=\\n)/);
-          const output = [];
-          let block = [];
+          const sections = input.split(/(?=^\\[\\[services\\]\\]\\s*$)/m);
           let removed = 0;
-          const flush = () => {
-            if (!block.length) return;
-            const binding = /^binding\\s*=\\s*["']([^"']+)["']/m.exec(block.join(""));
-            if (binding && /^CORE_0[1-7]$/.test(binding[1])) removed++;
-            else output.push(...block);
-            block = [];
-          };
-          for (const line of lines) {
-            if (/^\\[\\[services\\]\\]\\s*$/.test(line)) { flush(); block = [line]; }
-            else if (block.length) block.push(line);
-            else output.push(line);
-          }
-          flush();
+          const output = sections.filter(section => {
+            if (!/^\\[\\[services\\]\\]\\s*$/m.test(section)) return true;
+            const binding = /^binding\\s*=\\s*["']([^"']+)["']/m.exec(section);
+            if (binding && /^CORE_0[1-7]$/.test(binding[1])) { removed++; return false; }
+            return true;
+          }).join("");
           if (removed !== 7) throw new Error("Expected to detach exactly 7 coordinator Core service bindings; found " + removed);
-          await writeFile(target, output.join(""));
+          await writeFile(target, output);
           console.log("Created temporary coordinator config without exactly seven CORE service bindings.");
           NODE
           npx wrangler deploy --config "$maintenance_config" --secrets-file "$coordinator_secrets"
