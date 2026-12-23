@@ -282,55 +282,49 @@ jobs:
             rm -f "$log_file" "$body_file"
           done
 
-      - name: Verify health of the deployed 27-Worker fleet
+      - name: Verify health of the deployed 27-Worker fleet and internal dependencies
         working-directory: engine
         shell: bash
         run: |
           set -euo pipefail
           failed=0
           for config in cluster/generated/*.toml recovery/generated/*.toml; do
-            worker="$(sed -n 's/^name = "\([^"]*\)"/\1/p' "$config" | head -n1)"
+            worker="$(sed -n 's/^name = "\\([^"]*\\)"/\\1/p' "$config" | head -n1)"
             base="https://$worker.$CF_WORKERS_SUBDOMAIN.workers.dev"
             health_path="/health"
             if [[ "$worker" == zerynx-core-* ]]; then
               health_path="/api/v1/health"
-              # A lightweight ping separates module/startup failures from D1 health failures.
               ping_ok=false
               for attempt in 1 2 3; do
                 ping_status="$(curl -sS --max-time 12 -o /tmp/zerynx-ping -w '%{http_code}' "$base/api/v1/ping" || true)"
-                if [[ "$ping_status" == "200" ]] && jq -e '.ok == true' /tmp/zerynx-ping >/dev/null 2>&1; then
-                  ping_ok=true
-                  break
-                fi
+                if [[ "$ping_status" == "200" ]] && jq -e '.ok == true' /tmp/zerynx-ping >/dev/null 2>&1; then ping_ok=true; break; fi
                 sleep 2
               done
               echo "$worker startup ping: $ping_status"
-              if [[ "$ping_ok" != true ]]; then
-                echo "::error::$worker startup ping failed"
-                cat /tmp/zerynx-ping || true
-                failed=$((failed + 1))
-              fi
+              if [[ "$ping_ok" != true ]]; then echo "::error::$worker startup ping failed"; cat /tmp/zerynx-ping || true; failed=$((failed + 1)); fi
+            elif [[ "$worker" == zerynx-coordinator-01 ]]; then
+              health_path="/api/v1/health"
             fi
             ok=false
             status="000"
             for attempt in 1 2 3 4 5 6; do
-              status="$(curl -sS --max-time 12 -o /tmp/zerynx-health -w '%{http_code}' "$base$health_path" || true)"
-              if [[ "$status" == "200" ]] && jq -e '.ok == true' /tmp/zerynx-health >/dev/null 2>&1; then
-                ok=true
-                break
+              status="$(curl -sS --max-time 15 -o /tmp/zerynx-health -w '%{http_code}' "$base$health_path" || true)"
+              valid=false
+              if [[ "$status" == "200" ]]; then
+                if [[ "$worker" == zerynx-gateway-* ]]; then
+                  jq -e '.ok == true and .role == "gateway" and .healthy_cores == 7 and .total_cores == 7' /tmp/zerynx-health >/dev/null 2>&1 && valid=true
+                elif [[ "$worker" == zerynx-coordinator-01 ]]; then
+                  jq -e '.ok == true and (.cores | length) == 7 and (.radars | length) == 4 and (.testers | length) == 3 and (.optimizer | length) == 1 and ([.cores[],.radars[],.testers[],.optimizer[]] | all(.ok == true))' /tmp/zerynx-health >/dev/null 2>&1 && valid=true
+                else
+                  jq -e '.ok == true' /tmp/zerynx-health >/dev/null 2>&1 && valid=true
+                fi
               fi
+              if [[ "$valid" == true ]]; then ok=true; break; fi
               sleep 3
             done
-            echo "$worker health: $status"
-            if [[ "$ok" != true ]]; then
-              cat /tmp/zerynx-health || true
-              echo "::error::$worker failed its health check"
-              failed=$((failed + 1))
-            fi
+            echo "$worker health ($health_path): $status"
+            if [[ "$ok" != true ]]; then cat /tmp/zerynx-health || true; echo "::error::$worker failed its role-specific health check"; failed=$((failed + 1)); fi
           done
-          if [[ "$failed" -ne 0 ]]; then
-            echo "::error::$failed Worker health/startup checks failed; all 27 Workers were inspected."
-            exit 1
-          fi
-          echo "All 27 Workers passed their health endpoint checks."
+          if [[ "$failed" -ne 0 ]]; then echo "::error::$failed Worker health/startup checks failed; all 27 Workers were inspected."; exit 1; fi
+          echo "All 27 Workers passed role-specific checks; Coordinator dependencies and all seven Core upstreams per Gateway were verified."
           echo "::notice::Recovery auto-repair remains disabled until known-good Worker version IDs are recorded and validated."
