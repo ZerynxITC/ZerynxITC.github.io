@@ -43,7 +43,8 @@ export default {
     if(request.method==="GET"&&url.pathname==="/health"){
       if(!configured.length)return json({ok:false,role:"gateway",healthy_cores:0,total_cores:7,status:"upstream_missing"},503);
       const healthy=await getHealthyCoreBindings(env);
-      return json({ok:healthy.length>0,role:"gateway",healthy_cores:healthy.length,total_cores:7,status:healthy.length>0?"ready":"upstream_unavailable"},healthy.length>0?200:503);
+      const allCoresHealthy=configured.length===7&&healthy.length===7;
+      return json({ok:allCoresHealthy,role:"gateway",configured_cores:configured.length,healthy_cores:healthy.length,total_cores:7,status:allCoresHealthy?"ready":"upstream_degraded"},allCoresHealthy?200:503);
     }
     const cores=await getHealthyCoreBindings(env);
     if(!cores.length)return json({ok:false,error:"NO_HEALTHY_CORE_UPSTREAMS"},503);
