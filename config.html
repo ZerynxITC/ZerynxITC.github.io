@@ -124,7 +124,6 @@ async function apiFetch(path,options={}){
   activeAPI=base;
   return fetch(base+path,options);
  }
- const method=String(options.method||"GET").toUpperCase(),safeToRetry=method==="GET"||method==="HEAD"||method==="OPTIONS";
  let lastError=null;
  for(let i=0;i<API_POOL.length;i++){
   const base=API_POOL[i];
