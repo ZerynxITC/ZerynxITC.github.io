@@ -1,5 +1,5 @@
 import { probeD1 } from "./d1-health.ts";
-import { probeKV } from "./kv-health.ts";
+import { probeKVBindings } from "./kv-health.ts";
 import { readBoundedJson } from "./request-body.ts";
 import { enforceRateLimit } from "./rate-limit.ts";
 import { WORKER_LAYOUT, getCoreTopology, validateWorkerLayout, rankCandidatesDual, CORE_COUNT, MAIN_WORKER_COUNT, RECOVERY_WORKER_COUNT, TOTAL_WORKER_COUNT } from "./core-i7.ts";
@@ -129,8 +129,7 @@ async function health(env: Env): Promise<Response> {
       probeD1(env.DB),
       probeAuxiliaryD1(env.RADAR_DB),
       probeAuxiliaryD1(env.TELEMETRY_DB),
-      probeKV(env.RATE_LIMIT),
-      probeKV(env.BOT_STATE)
+      probeKVBindings(env.RATE_LIMIT, env.BOT_STATE)
     ]);
     const mainResponse = results[0].status === "fulfilled" ? results[0].value : null;
     const mainPayload = mainResponse
@@ -138,8 +137,9 @@ async function health(env: Env): Promise<Response> {
       : null;
     const radarOk = results[1].status === "fulfilled" && results[1].value === true;
     const telemetryOk = results[2].status === "fulfilled" && results[2].value === true;
-    const rateLimitKvOk = results[3].status === "fulfilled" && results[3].value === true;
-    const botStateKvOk = results[4].status === "fulfilled" && results[4].value === true;
+    const kvResult = results[3].status === "fulfilled" ? results[3].value : null;
+    const rateLimitKvOk = kvResult?.rate_limit === true;
+    const botStateKvOk = kvResult?.bot_state === true;
     const mainOk = mainResponse?.ok === true && mainPayload?.ok === true;
     const ok = mainOk && radarOk && telemetryOk && rateLimitKvOk && botStateKvOk;
     if (!mainOk) console.error("ZERYNX_HEALTH_MAIN_PROBE_FAILED");
