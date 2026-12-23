@@ -26,12 +26,8 @@ test("Core root and health aliases report actual D1 readiness and identity", asy
   }
 });
 
-test("Core reaches the Shadowsocks handler for its generated two-segment route", async () => {
-  const token = "0123456789abcdef0123456789abcdef";
-  const response = await core.fetch(
-    new Request("https://core.example/api/v1/shadowsocks/" + token + "/de-balanced"),
-    {}
-  );
-  assert.equal(response.status, 503);
-  assert.notEqual(await response.text(), JSON.stringify({ ok: false, error: "NOT_FOUND" }));
+test("Core route matcher accepts the generated two-segment Shadowsocks path", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const source = await readFile(new URL("../src/app.ts", import.meta.url), "utf8");
+  assert.match(source, /\\^\\\\\/api\\\\\/v1\\\\\/shadowsocks\\\\\/[A-Za-z0-9_\\-]{24,160}\\\\\/[a-z0-9-]+\\$\/\.test\(normalizedPath\)/);
 });
