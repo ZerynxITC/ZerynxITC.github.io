@@ -219,11 +219,17 @@ export async function probeTarget(target: Target): Promise<{ failure: string; st
 
 async function callService(service: Fetcher | undefined, path: string, token: string, payload: unknown): Promise<Response> {
   if (!service) return json({ ok: false, error: "SERVICE_BINDING_NOT_CONFIGURED" }, 503);
-  return service.fetch(new Request("https://internal" + path, {
-    method: "POST",
-    headers: { "content-type": "application/json", authorization: "Bearer " + token },
-    body: JSON.stringify(payload)
-  }));
+  try {
+    return await service.fetch(new Request("https://internal" + path, {
+      method: "POST",
+      headers: { "content-type": "application/json", authorization: "Bearer " + token },
+      body: JSON.stringify(payload)
+    }));
+  } catch (error) {
+    const message = error instanceof Error ? error.message.slice(0, 200) : "SERVICE_BINDING_FETCH_FAILED";
+    console.error("ZERYNX_RECOVERY_SERVICE_BINDING_FAILURE", path, message);
+    return json({ ok: false, error: "SERVICE_BINDING_FETCH_FAILED", detail: message }, 502);
+  }
 }
 
 async function runWatchdog(env: Env, offset = 0): Promise<Response> {
@@ -314,11 +320,22 @@ async function diagnostician(request: Request, env: Env): Promise<Response> {
   const evidence = {
     ok: true, worker: name, url: target.url, failure: probe.failure,
     response_status: probe.status, response_excerpt: probe.excerpt,
-    checks: { runtime: probe.failure !== "runtime_1101", bindings: probe.failure !== "http_5xx", database: probe.failure !== "http_5xx", gateway: probe.failure === "healthy" },
+    checks: {
+      runtime_probe: probe.failure === "healthy" ? "passed" : probe.failure === "runtime_1101" ? "confirmed_1101" : "not_confirmed",
+      binding_configuration: "not_inspected",
+      database_queries: "not_independently_probed",
+      gateway: probe.failure === "healthy" ? "passed" : "not_confirmed"
+    },
     diagnosed_at: new Date().toISOString()
   };
   if (env.RECOVERY_STATE && typeof body.id === "string") {
-    await env.RECOVERY_STATE.put("zerynx-core-i7:recovery:diagnosis:" + body.id, JSON.stringify(evidence), { expirationTtl: 7 * 86400 });
+    try {
+      await env.RECOVERY_STATE.put("zerynx-core-i7:recovery:diagnosis:" + body.id, JSON.stringify(evidence), { expirationTtl: 7 * 86400 });
+    } catch (error) {
+      const message = error instanceof Error ? error.message.slice(0, 200) : "KV_WRITE_FAILED";
+      console.error("ZERYNX_RECOVERY_DIAGNOSIS_STORE_FAILURE", name, message);
+      return json({ ...evidence, state_store_error: message });
+    }
   }
   return json(evidence);
 }
@@ -357,9 +374,15 @@ async function repair(request: Request, env: Env): Promise<Response> {
     console.error("ZERYNX_RECOVERY_BUDGET_FAILURE", error instanceof Error ? error.message : "unknown");
     return json({ ok: false, error: "RECOVERY_BUDGET_UNAVAILABLE" }, 503);
   }
-  await env.RECOVERY_STATE.put("zerynx-core-i7:recovery:incident:" + incidentId, JSON.stringify({
-    ...incident, state: "rollback_authorized", known_good_version: versionId, authorized_at: now
-  }), { expirationTtl: 7 * 86400 });
+  try {
+    await env.RECOVERY_STATE.put("zerynx-core-i7:recovery:incident:" + incidentId, JSON.stringify({
+      ...incident, state: "rollback_authorized", known_good_version: versionId, authorized_at: now
+    }), { expirationTtl: 7 * 86400 });
+  } catch (error) {
+    const message = error instanceof Error ? error.message.slice(0, 200) : "KV_WRITE_FAILED";
+    console.error("ZERYNX_RECOVERY_REPAIR_STATE_FAILURE", worker, message);
+    return json({ ok: false, error: "RECOVERY_STATE_WRITE_FAILED" }, 503);
+  }
   const dispatch = await callService(env.DEPLOYMENT, "/internal/dispatch", String(env.RECOVERY_TOKEN), {
     worker, version_id: versionId, incident_id: incidentId
   });
