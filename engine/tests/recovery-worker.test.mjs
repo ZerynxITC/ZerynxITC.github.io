@@ -378,3 +378,25 @@ test("repair fails closed when incident state cannot be persisted", async () => 
   assert.equal((await response.json()).error, "RECOVERY_STATE_WRITE_FAILED");
   assert.equal(dispatched, false);
 });
+
+
+test("recovery endpoints reject a broken request stream without throwing a Worker exception", async () => {
+  const stream = new ReadableStream({
+    start(controller) {
+      controller.error(new Error("SIMULATED_CLIENT_STREAM_ABORT"));
+    }
+  });
+  const request = new Request("https://recovery.example/internal/scan", {
+    method: "POST",
+    headers: { ...auth, "content-type": "application/json" },
+    body: stream,
+    duplex: "half"
+  });
+  const response = await worker.fetch(request, {
+    RECOVERY_ROLE: "watchdog",
+    RECOVERY_TOKEN: token,
+    TARGET_WORKERS_JSON: "[]"
+  });
+  assert.equal(response.status, 400);
+  assert.equal((await response.json()).error, "INVALID_OR_OVERSIZED_JSON");
+});
