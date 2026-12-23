@@ -77,47 +77,6 @@ async function deleteIfPresent(worker) {
   await waitSettings(worker, false);
 }
 
-async function validateReplacementCandidate(configPath, config, secretFile, worker, expectedBindings, paths, subdomain) {
-  const suffix = Date.now().toString(36);
-  const candidate = "zerynx-1101-candidate-" + worker.replace(/^zerynx-/, "") + "-" + suffix;
-  const candidateConfig = configPath + ".candidate-" + suffix + ".toml";
-  const renamed = config.replace(/^name\s*=\s*"[^"]+"/m, 'name = "' + candidate + '"');
-  if (renamed === config) throw new Error("Cannot create isolated replacement candidate config.");
-  await writeFile(candidateConfig, renamed, { mode: 0o600 });
-  try {
-    console.log("CANDIDATE_PRECHECK " + candidate + " before any production DELETE");
-    if (!wrangler(candidateConfig, secretFile, false, candidate)) {
-      throw new Error("Candidate Worker deployment failed; original Worker remains untouched.");
-    }
-    const candidateSettings = await waitSettings(candidate, true);
-    const candidateBindings = bindingSignature(candidateSettings.payload.result.bindings);
-    if (JSON.stringify(candidateBindings) !== JSON.stringify(expectedBindings)) {
-      throw new Error("Candidate binding fingerprint does not match the production Worker; original Worker remains untouched.");
-    }
-    await new Promise(resolve => setTimeout(resolve, 3000));
-    let healthy = false;
-    for (let attempt = 1; attempt <= 8; attempt++) {
-      healthy = true;
-      for (const path of paths) {
-        const result = await probe("https://" + candidate + "." + subdomain + ".workers.dev" + path);
-        let body = null;
-        try { body = JSON.parse(result.body); } catch {}
-        const ready = isHealthyProbeResponse(path, result.status, body);
-        console.log("CANDIDATE_PROBE " + candidate + path + " HTTP " + result.status + " " + result.body.slice(0, 250));
-        if (result.status !== 200 || !ready || is1101(result.status, result.body)) healthy = false;
-      }
-      if (healthy) break;
-      await new Promise(resolve => setTimeout(resolve, 3000));
-    }
-    if (!healthy) {
-      throw new Error("Candidate runtime checks failed; production Worker was not deleted.");
-    }
-    console.log("CANDIDATE_PASS " + candidate + " passed binding and runtime checks.");
-  } finally {
-    await deleteIfPresent(candidate);
-    await unlink(candidateConfig).catch(() => {});
-  }
-}
 
 async function main() {
   if (!configPath || !paths.length) throw new Error("Missing --config or --probe-path.");
@@ -146,9 +105,9 @@ async function main() {
   const expected = bindingSignature(before.payload.result.bindings);
   console.log("BINDING_SNAPSHOT " + JSON.stringify(expected));
   if (!wrangler(configPath, secretFile, true, worker)) throw new Error("Refusing deletion: Wrangler dry-run failed.");
-  // A candidate with the same bundle, resource IDs, bindings and secrets must
-  // pass real Workers.dev probes before the production script can be deleted.
-  await validateReplacementCandidate(configPath, config, secretFile, worker, expected, paths, subdomain);
+  // User-approved direct recovery: once 1101 is confirmed and the binding
+  // snapshot plus dry-run are valid, delete the broken script and recreate it
+  // under the exact same name. Do not spend time on disposable candidate Workers.
   const deleted = await apiCall(api + "/workers/scripts/" + encodeURIComponent(worker), { method: "DELETE" });
   if (!deleted.response.ok || deleted.payload?.success !== true) {
     throw new Error("DELETE failed for " + worker + " (HTTP " + deleted.response.status + "): " + JSON.stringify(deleted.payload?.errors || []));
@@ -178,21 +137,18 @@ async function main() {
   if (!route.response.ok || route.payload?.success !== true || route.payload?.result?.enabled !== true) {
     throw new Error("Recreated Worker workers.dev route could not be enabled: " + JSON.stringify(route.payload?.errors || route.payload || {}));
   }
-  let healthy = false;
-  for (let attempt = 1; attempt <= 8; attempt++) {
-    healthy = true;
-    for (const path of paths) {
-      const result = await probe(base + path);
-      let body = null;
-      try { body = JSON.parse(result.body); } catch {}
-      const ready = isHealthyProbeResponse(path, result.status, body);
-      console.log("POSTCHECK " + worker + path + " HTTP " + result.status + " " + result.body.slice(0, 350));
-      if (result.status !== 200 || !ready || is1101(result.status, result.body)) healthy = false;
-    }
-    if (healthy) break;
-    await new Promise(resolve => setTimeout(resolve, 3000));
+  // Exactly one post-recreation health probe; no repeated polling loop.
+  await new Promise(resolve => setTimeout(resolve, 5000));
+  let healthy = true;
+  for (const path of paths) {
+    const result = await probe(base + path);
+    let body = null;
+    try { body = JSON.parse(result.body); } catch {}
+    const ready = isHealthyProbeResponse(path, result.status, body);
+    console.log("POSTCHECK " + worker + path + " HTTP " + result.status + " " + result.body.slice(0, 350));
+    if (result.status !== 200 || !ready || is1101(result.status, result.body)) healthy = false;
   }
-  if (!healthy) throw new Error(worker + " was recreated with matching bindings, but runtime checks still fail; 1101 root cause remains unresolved.");
+  if (!healthy) throw new Error(worker + " was recreated and bindings preserved, but its single health probe failed.");
   console.log("PASS: " + worker + " deleted/recreated with same name; bindings preserved; workers.dev enabled; probes healthy.");
 }
 main().catch(error => {
