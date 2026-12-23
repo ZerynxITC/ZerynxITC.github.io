@@ -58,6 +58,7 @@ test("CORE i7 deployment verifies coordinator, all route gateways and subscripti
   assert.doesNotMatch(workflow, /Delete and recreate only Core Workers confirmed with Cloudflare 1101/);
   assert.doesNotMatch(workflow, /Capture Cloudflare runtime exceptions if 1101 replacement fails/);
   assert.match(workflow, /Verify the single Coordinator health endpoint/);
+  assert.match(workflow, /\.kv\.rate_limit != true or \.kv\.bot_state != true/);
   assert.match(workflow, /\/api\/v1\/health/);
   assert.match(workflow, /Verify all four route gateways and both subscription delivery workers/);
   assert.match(workflow, /configured_cores == 7 and \.healthy_cores == 7/);
