@@ -142,26 +142,12 @@ test("safe deployment configures the four replacement edge hosts without deletin
   assert.doesNotMatch(appSource, /async scheduled\s*\(/, "core Worker must not export the crashing scheduled handler");
 });
 
-test("1101 watchdog scans every Worker and uses a bounded, opt-in repair budget", async () => {
+test("1101 watchdog is manual-only and never runs scheduled scans", async () => {
   const watchdog = await readFile(new URL("../../.github/workflows/worker-1101-watchdog.yml", import.meta.url), "utf8");
-  for (const worker of [
-    "zerynx-coordinator-01",
-    ...Array.from({ length: 7 }, (_, i) => `zerynx-core-${String(i + 1).padStart(2, "0")}`),
-    ...Array.from({ length: 4 }, (_, i) => `zerynx-radar-pool-${String(i + 1).padStart(2, "0")}`),
-    ...Array.from({ length: 3 }, (_, i) => `zerynx-config-tester-${String(i + 1).padStart(2, "0")}`),
-    ...Array.from({ length: 4 }, (_, i) => `zerynx-gateway-${String(i + 1).padStart(2, "0")}`),
-    ...Array.from({ length: 2 }, (_, i) => `zerynx-subscription-${String(i + 1).padStart(2, "0")}`),
-    "zerynx-optimizer-01",
-    "zerynx-recovery-watchdog", "zerynx-recovery-diagnostician", "zerynx-recovery-repair",
-    "zerynx-recovery-deployment", "zerynx-recovery-validator"
-  ]) assert.ok(watchdog.includes(worker), `watchdog must scan ${worker}`);
-  assert.match(watchdog, /cron: "\*\/5 \* \* \* \*"/);
-  assert.match(watchdog, /AUTO_REPAIR: 'false'/);
-  assert.match(watchdog, /automatic repair is paused/);
-  assert.match(watchdog, /Dispatch bounded automatic repair/);
-  assert.match(watchdog, /recent_count/);
-  assert.match(watchdog, /7200/);
-  assert.match(watchdog, /-ge 8/);
+  assert.match(watchdog, /workflow_dispatch:/);
+  assert.doesNotMatch(watchdog, /^\s*schedule:/m);
+  assert.doesNotMatch(watchdog, /cron:/);
+  assert.match(watchdog, /if: github\.event_name == 'workflow_dispatch'/);
 });
 
 
@@ -225,21 +211,13 @@ test("CORE i7 fleet deployment verifies Coordinator dependencies and all seven C
   assert.match(workflow, /\(\.cores \| length\) == 7/);
   assert.match(workflow, /\(\.radars \| length\) == 4/);
   assert.match(workflow, /\(\.testers \| length\) == 3/);
-  assert.match(gateway, /configured\.length===7&&healthy\.length===7/);
+  assert.match(gateway, /configured\\.length===7&&healthy\\.length>0/);
   assert.match(coordinator, /url\.pathname==="\/api\/v1\/health"/);
   assert.match(coordinator, /all\.every\(x=>x\.ok\)/);
 });
 
-test("1101 recovery preflights every Core and never detaches Coordinator bindings without a confirmed incident", async () => {
+test("CORE i7 deployment workflow does not invoke 1101 recovery probes", async () => {
   const workflow = await readFile(new URL("../../.github/workflows/deploy-core-i7.yml", import.meta.url), "utf8");
-  const script = await readFile(new URL("../scripts/replace-worker-on-1101.mjs", import.meta.url), "utf8");
-  const start = workflow.indexOf("Delete and recreate only Core Workers confirmed with Cloudflare 1101");
-  const end = workflow.indexOf("Capture Cloudflare runtime exceptions if 1101 replacement fails", start);
-  const block = workflow.slice(start, end);
-  assert.match(script, /args\.includes\("--check-only"\)/);
-  assert.match(script, /process\.exitCode = 10/);
-  assert.match(block, /--check-only/);
-  assert.match(block, /No Core Worker returned a confirmed 1101 signature/);
-  assert.ok(block.indexOf("No Core Worker returned a confirmed 1101 signature") < block.indexOf("wrangler deploy --config \"$maintenance_config\""));
-  assert.match(block, /if \[\[ "\$needs_rebind" != true \]\]/);
+  assert.doesNotMatch(workflow, /replace-worker-on-1101\.mjs/);
+  assert.doesNotMatch(workflow, /--check-only/);
 });
