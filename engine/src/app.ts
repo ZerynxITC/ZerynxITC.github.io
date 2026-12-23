@@ -1,4 +1,4 @@
-import { probeD1 } from "./d1-health.ts";
+import { probeD1, probeD1Table } from "./d1-health.ts";
 import { probeKVBindings } from "./kv-health.ts";
 import { readBoundedJson } from "./request-body.ts";
 import { enforceRateLimit } from "./rate-limit.ts";
@@ -113,12 +113,8 @@ function dbUnavailable(env: Env): Response | null {
   return env.DB ? null : json({ ok: false, error: "DATABASE_NOT_CONFIGURED" }, 503);
 }
 
-async function probeAuxiliaryD1(db?: D1Database): Promise<boolean> {
-  if (!db) return false;
-  try {
-    await db.prepare("SELECT 1 AS ok").first();
-    return true;
-  } catch { return false; }
+async function probeAuxiliaryD1(db: D1Database | undefined, tableName: string): Promise<boolean> {
+  return probeD1Table(db, tableName);
 }
 
 async function health(env: Env): Promise<Response> {
@@ -127,8 +123,8 @@ async function health(env: Env): Promise<Response> {
   try {
     const results = await Promise.allSettled([
       probeD1(env.DB),
-      probeAuxiliaryD1(env.RADAR_DB),
-      probeAuxiliaryD1(env.TELEMETRY_DB),
+      probeAuxiliaryD1(env.RADAR_DB, "radar_results"),
+      probeAuxiliaryD1(env.TELEMETRY_DB, "recovery_attempts"),
       probeKVBindings(env.RATE_LIMIT, env.BOT_STATE)
     ]);
     const mainResponse = results[0].status === "fulfilled" ? results[0].value : null;
