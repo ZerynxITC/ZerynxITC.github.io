@@ -49,7 +49,7 @@ test("gateway routes directly to the seven-core pool and fails over on read-only
   for (let i=1;i<=7;i++) env["CORE_0"+i] = { fetch: async request => {
     if(new URL(request.url).pathname==="/health"){
       healthChecks++;
-      if (i===7) return Response.json({ok:true});
+      if (i===7) return Response.json({ok:true,role:"core"});
       throw new Error("CORE_OFFLINE");
     }
     requestCalls++;
@@ -66,7 +66,7 @@ test("gateway does not replay state-changing requests across cores", async () =>
   let postCalls = 0;
   const env = {};
   for (let i=1;i<=7;i++) env["CORE_0"+i] = { fetch: async request => {
-    if(new URL(request.url).pathname==="/health")return i===1?Response.json({ok:true}):new Response("",{status:503});
+    if(new URL(request.url).pathname==="/health")return i===1?Response.json({ok:true,role:"core"}):new Response("",{status:503});
     postCalls++;
     return Response.json({ok:false},{status:503});
   }};
@@ -77,7 +77,7 @@ test("gateway does not replay state-changing requests across cores", async () =>
 
 test("gateway remains routable with one healthy Core and reports degraded capacity", async () => {
   const env={};
-  for(let i=1;i<=7;i++) env["CORE_0"+i]={fetch:async()=>Response.json({ok:i===1},{status:i===1?200:503})};
+  for(let i=1;i<=7;i++) env["CORE_0"+i]={fetch:async()=>Response.json({ok:i===1,role:"core"},{status:i===1?200:503})};
   const response=await gateway.fetch(new Request("https://gateway.example/health"),env);
   assert.equal(response.status,200);
   const root=await gateway.fetch(new Request("https://gateway.example/"),env);
@@ -105,7 +105,7 @@ test("coordinator preflights and selects a healthy core before forwarding writes
   const env = {};
   for (let i=1;i<=7;i++) env["CORE_0"+i] = { fetch: async request => {
     if (new URL(request.url).pathname === "/health") {
-      if (i===1) return Response.json({ok:true});
+      if (i===1) return Response.json({ok:true,role:"core"});
       throw new Error("CORE_OFFLINE");
     }
     writeCalls++;
