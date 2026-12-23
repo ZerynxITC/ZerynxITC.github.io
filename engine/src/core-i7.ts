@@ -211,7 +211,9 @@ export function canStartRecovery(state: RecoveryBudgetState, now: number): boole
 
 export function classifyWorkerFailure(status: number, body: string): "runtime_1101" | "http_5xx" | "unavailable" | "healthy" {
   const text = String(body || "").slice(0, 4096);
-  if (/error\s*code\s*:?\s*1101|worker threw exception|exception while executing/i.test(text)) return "runtime_1101";
+  if (status === 1101 || /error\s*code\s*:?\s*1101\b|\berror\s+1101\b|worker threw exception|exception while executing/i.test(text)) {
+    return "runtime_1101";
+  }
   if (status >= 500 && status <= 599) return "http_5xx";
   if (status === 0 || status === 408 || status === 429) return "unavailable";
   return status >= 200 && status < 400 ? "healthy" : "unavailable";
