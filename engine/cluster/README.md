@@ -1,13 +1,13 @@
 # ZERYNX CORE i7 multi ultra — cluster layout
 
-This branch defines 20 main Worker roles and five independent recovery Workers.
+This branch defines 22 main Worker roles and five independent recovery Workers.
 
 ## Main Worker roles
 
 - 7 core Workers run the existing engine application and bind to the same three D1 stores and two KV namespaces.
 - 4 radar pools execute the 70 logical radar tasks (35 IP + 35 DNS). Each pool receives at most four tasks per invocation.
 - 3 config testers independently validate VLESS and Trojan profiles.
-- 2 gateways and 2 subscription delivery Workers forward to the coordinator.
+- 4 gateways independently route public requests across the seven cores; 2 subscription delivery Workers remain available as a dedicated forwarding tier.
 - 1 optimizer ranks candidate evidence.
 - 1 coordinator routes requests across seven cores and schedules radar waves.
 
@@ -38,7 +38,7 @@ The 70 logical tasks are deterministically distributed across four radar pools. 
 - Auto-repair is disabled by default until credentials and known-good version UUIDs are configured.
 - Recovery uses Cloudflare's deployment API without force mode.
 - No D1/KV namespace is deleted or recreated during rollback.
-- All 25 Workers are generated as deployable Wrangler configs by generate-configs.mjs.
+- All 27 Workers are generated as deployable Wrangler configs by generate-configs.mjs.
 
 
 ## Secret and binding checklist
@@ -57,4 +57,4 @@ Set secrets only after the staging Workers have been created. Never commit secre
 | CLOUDFLARE_API_TOKEN | recovery deployment Worker | Least-privilege Workers Scripts read/edit token |
 | KNOWN_GOOD_VERSIONS_JSON | recovery repair Worker | Per-worker known-good version UUID map |
 
-The recovery deployment Worker also needs the account ID. Keep AUTO_REPAIR_ENABLED=false until all 25 target URLs, settings bindings, known-good versions, and post-rollback validation have been confirmed. The 7 cores each bind to the same three D1 stores and two KV namespaces; they do not create per-core physical duplicates.
+The recovery deployment Worker also needs the account ID. Keep AUTO_REPAIR_ENABLED=false until all 27 target URLs, settings bindings, known-good versions, and post-rollback validation have been confirmed. The 7 cores each bind to the same three D1 stores and two KV namespaces; they do not create per-core physical duplicates.
