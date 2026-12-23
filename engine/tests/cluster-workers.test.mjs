@@ -47,7 +47,7 @@ test("gateway routes directly to the seven-core pool and fails over on read-only
   let healthChecks = 0, requestCalls = 0;
   const env = {};
   for (let i=1;i<=7;i++) env["CORE_0"+i] = { fetch: async request => {
-    if(new URL(request.url).pathname==="/api/v1/ping"){
+    if(new URL(request.url).pathname==="/health"){
       healthChecks++;
       if (i===7) return Response.json({ok:true});
       throw new Error("CORE_OFFLINE");
@@ -66,7 +66,7 @@ test("gateway does not replay state-changing requests across cores", async () =>
   let postCalls = 0;
   const env = {};
   for (let i=1;i<=7;i++) env["CORE_0"+i] = { fetch: async request => {
-    if(new URL(request.url).pathname==="/api/v1/ping")return i===1?Response.json({ok:true}):new Response("",{status:503});
+    if(new URL(request.url).pathname==="/health")return i===1?Response.json({ok:true}):new Response("",{status:503});
     postCalls++;
     return Response.json({ok:false},{status:503});
   }};
@@ -104,7 +104,7 @@ test("coordinator preflights and selects a healthy core before forwarding writes
   let writeCalls = 0;
   const env = {};
   for (let i=1;i<=7;i++) env["CORE_0"+i] = { fetch: async request => {
-    if (new URL(request.url).pathname === "/api/v1/ping") {
+    if (new URL(request.url).pathname === "/health") {
       if (i===1) return Response.json({ok:true});
       throw new Error("CORE_OFFLINE");
     }
