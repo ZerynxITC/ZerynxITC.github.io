@@ -101,7 +101,7 @@ async function validateReplacementCandidate(configPath, config, secretFile, work
         const result = await probe("https://" + candidate + "." + subdomain + ".workers.dev" + path);
         let body = null;
         try { body = JSON.parse(result.body); } catch {}
-        const ready = body?.ok === true || body?.status === "ready" || body?.ready === true;
+        const ready = body?.ok === true || (body?.ok === undefined && (body?.status === "ready" || body?.ready === true));
         console.log("CANDIDATE_PROBE " + candidate + path + " HTTP " + result.status + " " + result.body.slice(0, 250));
         if (result.status !== 200 || !ready || is1101(result.status, result.body)) healthy = false;
       }
@@ -184,7 +184,7 @@ async function main() {
       const result = await probe(base + path);
       let body = null;
       try { body = JSON.parse(result.body); } catch {}
-      const ready = body?.ok === true || body?.status === "ready" || body?.ready === true;
+      const ready = body?.ok === true || (body?.ok === undefined && (body?.status === "ready" || body?.ready === true));
       console.log("POSTCHECK " + worker + path + " HTTP " + result.status + " " + result.body.slice(0, 350));
       if (result.status !== 200 || !ready || is1101(result.status, result.body)) healthy = false;
     }
