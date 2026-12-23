@@ -5,7 +5,7 @@ import gateway from "../src/index.ts";
 test("gateway without a service binding returns controlled 503", async () => {
   const response = await gateway.fetch(new Request("https://example.test/"), {});
   assert.equal(response.status, 503);
-  assert.deepEqual(await response.json(), {ok:false,error:"GATEWAY_CORE_BINDINGS_MISSING"});
+  assert.deepEqual(await response.json(), {ok:false,error:"NO_HEALTHY_CORE_UPSTREAMS"});
 });
 
 test("gateway forwards requests through its service binding", async () => {
@@ -19,7 +19,10 @@ test("gateway forwards requests through its service binding", async () => {
 });
 
 test("gateway catches service binding exceptions and returns 502", async () => {
-  const env = { CORE_01: { fetch: async () => { throw new Error("simulated binding failure"); } } };
+  const env = { CORE_01: { fetch: async request => {
+    if(new URL(request.url).pathname==="/api/v1/ping")return Response.json({ok:true});
+    throw new Error("simulated binding failure");
+  } } };
   const response = await gateway.fetch(new Request("https://example.test/"), env);
   assert.equal(response.status, 502);
 });
