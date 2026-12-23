@@ -4,7 +4,7 @@ interface Env {
   CORE_01?:Fetcher; CORE_02?:Fetcher; CORE_03?:Fetcher; CORE_04?:Fetcher; CORE_05?:Fetcher; CORE_06?:Fetcher; CORE_07?:Fetcher;
   RADAR_01?:Fetcher; RADAR_02?:Fetcher; RADAR_03?:Fetcher; RADAR_04?:Fetcher;
   TESTER_01?:Fetcher; TESTER_02?:Fetcher; TESTER_03?:Fetcher; OPTIMIZER?:Fetcher;
-  CLUSTER_INTERNAL_TOKEN?:string; RADAR_TOKEN?:string; TESTER_TOKEN?:string; RADAR_HOSTS_JSON?:string;
+  CLUSTER_INTERNAL_TOKEN?:string; RADAR_TOKEN?:string; TESTER_TOKEN?:string; RADAR_HOSTS_JSON?:string; CORE_HOSTS_JSON?:string;
 }
 const json=(body:unknown,status=200)=>Response.json(body,{status,headers:{"cache-control":"no-store"}});
 function tokenOk(request:Request,token:string|undefined):boolean{
@@ -13,7 +13,28 @@ function tokenOk(request:Request,token:string|undefined):boolean{
  let diff=0;for(let i=0;i<expected.length;i++)diff|=expected.charCodeAt(i)^actual.charCodeAt(i);
  return diff===0;
 }
-function coreBindings(env:Env):Fetcher[]{return [env.CORE_01,env.CORE_02,env.CORE_03,env.CORE_04,env.CORE_05,env.CORE_06,env.CORE_07].filter((x):x is Fetcher=>!!x);}
+function parseCoreHosts(raw:string|undefined):string[]{
+ try{const x=JSON.parse(raw||"[]");return Array.isArray(x)?x.filter((v):v is string=>typeof v==="string"&&/^https:\/\/[a-z0-9-]+\.workers\.dev$/i.test(v)):[];}catch{return [];}
+}
+function coreBindings(env:Env):Fetcher[]{
+ const services=[env.CORE_01,env.CORE_02,env.CORE_03,env.CORE_04,env.CORE_05,env.CORE_06,env.CORE_07];
+ const hosts=parseCoreHosts(env.CORE_HOSTS_JSON);
+ return services.map((service,index)=>({
+  async fetch(request:Request):Promise<Response>{
+   if(service){
+    try{
+     const response=await service.fetch(request.clone());
+     if(response.status<500)return response;
+    }catch{/* fall through to the public Worker endpoint */}
+   }
+   const host=hosts[index];
+   if(!host)throw new Error("CORE_BINDING_AND_FALLBACK_UNAVAILABLE_"+String(index+1));
+   const incoming=new URL(request.url);
+   const target=new URL(incoming.pathname+incoming.search,host);
+   return fetch(new Request(target.toString(),request.clone()));
+  }
+ }));
+}
 function radarBindings(env:Env):Array<Fetcher|undefined>{return [env.RADAR_01,env.RADAR_02,env.RADAR_03,env.RADAR_04];}
 let coreHealthCacheUntil=0;
 let healthyCoreCache:Fetcher[]=[];
