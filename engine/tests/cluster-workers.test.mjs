@@ -36,26 +36,35 @@ test("optimizer requires internal auth and ranks supplied candidates",async()=>{
 
 
 test("gateway routes directly to the seven-core pool and fails over on read-only upstream failures", async () => {
-  let calls = 0;
+  let healthChecks = 0, requestCalls = 0;
   const env = {};
-  for (let i=1;i<=7;i++) env["CORE_0"+i] = { fetch: async () => {
-    calls++;
-    if (i===7) return Response.json({ok:true,core:i});
-    throw new Error("CORE_OFFLINE");
+  for (let i=1;i<=7;i++) env["CORE_0"+i] = { fetch: async request => {
+    if(new URL(request.url).pathname==="/api/v1/ping"){
+      healthChecks++;
+      if (i===7) return Response.json({ok:true});
+      throw new Error("CORE_OFFLINE");
+    }
+    requestCalls++;
+    return Response.json({ok:true,core:i});
   }};
   const response = await gateway.fetch(new Request("https://gateway.example/api/v1/health"),env);
   assert.equal(response.status,200);
   assert.equal((await response.json()).core,7);
-  assert.ok(calls>=1&&calls<=7);
+  assert.equal(healthChecks,7);
+  assert.equal(requestCalls,1);
 });
 
 test("gateway does not replay state-changing requests across cores", async () => {
-  let calls = 0;
+  let postCalls = 0;
   const env = {};
-  for (let i=1;i<=7;i++) env["CORE_0"+i] = { fetch: async () => { calls++; return Response.json({ok:false},{status:503}); }};
+  for (let i=1;i<=7;i++) env["CORE_0"+i] = { fetch: async request => {
+    if(new URL(request.url).pathname==="/api/v1/ping")return i===1?Response.json({ok:true}):new Response("",{status:503});
+    postCalls++;
+    return Response.json({ok:false},{status:503});
+  }};
   const response = await gateway.fetch(new Request("https://gateway.example/api/v1/configs/create",{method:"POST",body:"{}",headers:{"content-type":"application/json"}}),env);
   assert.equal(response.status,503);
-  assert.equal(calls,1);
+  assert.equal(postCalls,1);
 });
 
 test("gateway health is degraded only when every core binding is unavailable", async () => {
