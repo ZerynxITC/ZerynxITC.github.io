@@ -43,7 +43,7 @@ const realState = resolveId(stateId, "BOT_STATE KV ID");
 if (!/^[a-z0-9-]{3,63}$/.test(subdomain)) throw new Error("Invalid workers.dev subdomain");
 if (!/^[a-f0-9]{32}$/i.test(accountId)) throw new Error("Missing/invalid CF_ACCOUNT_ID");
 
-const gatewayHosts = ["zerynx-gateway-01", "zerynx-gateway-02"].map(name => name + "." + subdomain + ".workers.dev");
+const gatewayHosts = ["zerynx-gateway-01", "zerynx-gateway-02", "zerynx-gateway-03", "zerynx-gateway-04"].map(name => name + "." + subdomain + ".workers.dev");
 const coordinatorHost = "zerynx-coordinator-01." + subdomain + ".workers.dev";
 const targetList = WORKER_LAYOUT.map(worker => ({ name: worker.name, url: "https://" + worker.name + "." + subdomain + ".workers.dev" }));
 const toml = value => JSON.stringify(String(value));
