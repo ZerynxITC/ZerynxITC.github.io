@@ -20,10 +20,11 @@ async function invoke(role, path, payload, extra = {}) {
 
 test("each recovery Worker exposes a role-aware liveness endpoint without secrets", async () => {
   for (const role of ["watchdog", "diagnostician", "repair", "deployment", "validator"]) {
-    const response = await worker.fetch(
-      new Request("https://recovery.example/health"),
-      { RECOVERY_ROLE: role, WORKER_NAME: "zerynx-recovery-" + role }
-    );
+    const env={ RECOVERY_ROLE: role, WORKER_NAME: "zerynx-recovery-" + role };
+    const response = await worker.fetch(new Request("https://recovery.example/health"),env);
+    const root = await worker.fetch(new Request("https://recovery.example/"),env);
+    assert.equal(root.status,200);
+    assert.equal((await root.json()).role,role);
     assert.equal(response.status, 200);
     const body = await response.json();
     assert.equal(body.role, role);
