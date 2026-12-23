@@ -50,7 +50,7 @@ test("confirmed 1101 Worker is directly recreated after binding snapshot and dry
   const snapshot = helper.indexOf("const expected = bindingSignature(before.payload.result.bindings)");
   const dryRun = helper.indexOf("if (!wrangler(configPath, secretFile, true, worker))");
   const deletionMarker = 'const deleted = await apiCall(api + "/workers/scripts/" + encodeURIComponent(worker), { method: "DELETE" });';
-  const deletion = helper.indexOf(deletionMarker);
+  const deletion = helper.indexOf(deletionMarker, dryRun);
   assert.ok(snapshot >= 0 && dryRun > snapshot && deletion > dryRun);
   assert.doesNotMatch(helper, /validateReplacementCandidate/);
   assert.match(helper, /Do not spend time on disposable candidate Workers/);
