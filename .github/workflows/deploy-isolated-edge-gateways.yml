@@ -5,18 +5,24 @@ on:
     branches: [main]
     paths:
       - ".github/workflows/deploy-isolated-edge-gateways.yml"
-      - "engine/src/edge-gateway.ts"
   workflow_dispatch:
+    inputs:
+      confirm_deploy:
+        description: "Explicitly approve legacy isolated gateway deployment"
+        required: true
+        default: false
+        type: boolean
 
 permissions:
   contents: read
 
 concurrency:
   group: zerynx-isolated-edge-gateway-recovery
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 jobs:
   deploy-edge-gateways:
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.confirm_deploy == true }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     env:
