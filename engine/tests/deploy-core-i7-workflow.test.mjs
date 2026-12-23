@@ -14,8 +14,8 @@ test("CORE i7 production deployment is manual-only and requires explicit confirm
   assert.match(workflow, /environment: cloudflare-production/);
 });
 
-test("CORE i7 deployment verifies and dry-runs all 25 Workers before applying migrations", () => {
-  const dryRun = workflow.indexOf("Dry-run bundle all 25 Workers");
+test("CORE i7 deployment verifies and dry-runs all 27 Workers before applying migrations", () => {
+  const dryRun = workflow.indexOf("Dry-run bundle all 27 Workers");
   const migrations = workflow.indexOf("Apply D1 migrations to the three shared databases");
   const deployment = workflow.indexOf("Deploy tester, radar and optimizer dependencies");
   assert.ok(dryRun >= 0 && migrations > dryRun && deployment > migrations);
