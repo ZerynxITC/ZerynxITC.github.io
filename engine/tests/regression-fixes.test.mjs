@@ -12,6 +12,14 @@ test("capacity advertises each route only when that route's own node is healthy"
   assert.doesNotMatch(app, /const sharedEngineOnline/);
 });
 
+test("shared Gateway nodes require the Gateway health contract, not a proxied Core ping", async () => {
+  const app = await read("src/app.ts");
+  assert.match(app, /region \|\| ""\) === "shared-cloudflare-edge"[\s\S]*?healthPath = String\(node\.region \|\| ""\) === "shared-cloudflare-edge"[\s\S]*?:"\/health"/);
+  assert.match(app, /payload\?\.role === "gateway"/);
+  assert.match(app, /payload\?\.healthy_cores/);
+  assert.match(app, /GATEWAY_DEGRADED_/);
+});
+
 test("config cards normalize route codes before selecting country flags", async () => {
   const page = await read("../config.html");
   assert.match(page, /String\(p\.server_code\|\|""\)\.trim\(\)\.toUpperCase\(\)/);
