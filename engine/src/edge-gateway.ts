@@ -40,7 +40,7 @@ export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const url=new URL(request.url);
     const configured=coreBindings(env);
-    if(request.method==="GET"&&url.pathname==="/health"){
+    if(request.method==="GET"&&(url.pathname==="/health"||url.pathname==="/")){
       if(!configured.length)return json({ok:false,role:"gateway",healthy_cores:0,total_cores:7,status:"upstream_missing"},503);
       const healthy=await getHealthyCoreBindings(env);
       // A Gateway remains routable when at least one Core is healthy. Report
