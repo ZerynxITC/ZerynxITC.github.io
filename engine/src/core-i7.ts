@@ -182,13 +182,13 @@ export function rankCandidates<T>(items: readonly { value: T; evidence: Candidat
     .sort((a, b) => b.score - a.score || a.latencyMs - b.latencyMs);
 }
 
-export type ConfigTestDecision = "publish_verified" | "retry_same" | "publish_original_unverified" | "replace_similar";
+export type ConfigTestDecision = "publish_verified" | "retry_same" | "replace_similar";
 export function decideConfigTest(results: readonly ("pass" | "timeout" | "reject")[]): ConfigTestDecision {
   if (results.length === 0) return "retry_same";
   if (results.length > 3) throw new RangeError("CONFIG_TEST_ATTEMPT_LIMIT");
   if (results.includes("pass")) return "publish_verified";
   if (results.length === 1) return results[0] === "timeout" ? "retry_same" : "replace_similar";
-  if (results.length === 2 && results[0] === "timeout" && results[1] === "timeout") return "publish_original_unverified";
+  if (results.length === 2 && results[0] === "timeout" && results[1] === "timeout") return "replace_similar";
   return "replace_similar";
 }
 
