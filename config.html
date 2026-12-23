@@ -112,7 +112,7 @@ async function apiFetch(path,options={}){
   const base=API_POOL[i];
   try{
    const response=await fetch(base+path,options);
-   if([502,503,504].includes(response.status)&&i<API_POOL.length-1){
+   if(safeToRetry&&[502,503,504].includes(response.status)&&i<API_POOL.length-1){
     lastError=new Error("GATEWAY_HTTP_"+response.status);
     try{await response.body?.cancel();}catch{}
     continue;
