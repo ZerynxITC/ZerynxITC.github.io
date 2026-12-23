@@ -5,12 +5,16 @@ import gateway from "../src/index.ts";
 test("gateway without a service binding returns controlled 503", async () => {
   const response = await gateway.fetch(new Request("https://example.test/"), {});
   assert.equal(response.status, 503);
-  assert.deepEqual(await response.json(), {ok:false,error:"NO_HEALTHY_CORE_UPSTREAMS"});
+  assert.deepEqual(await response.json(), {ok:false,role:"gateway",healthy_cores:0,total_cores:7,status:"upstream_missing"});
 });
 
 test("gateway forwards requests through its service binding", async () => {
   let received;
-  const env = { CORE_01: { fetch: async request => { received = request; return new Response("core-ok", { status: 200 }); } } };
+  const env = { CORE_01: { fetch: async request => {
+    if (new URL(request.url).pathname === "/health") return Response.json({ ok: true, role: "core" });
+    received = request;
+    return new Response("core-ok", { status: 200 });
+  } } };
   const request = new Request("https://example.test/api/v1/health");
   const response = await gateway.fetch(request, env);
   assert.equal(response.status, 200);
@@ -20,9 +24,9 @@ test("gateway forwards requests through its service binding", async () => {
 
 test("gateway catches service binding exceptions and returns 502", async () => {
   const env = { CORE_01: { fetch: async request => {
-    if(new URL(request.url).pathname==="/api/v1/ping")return Response.json({ok:true});
+    if(new URL(request.url).pathname==="/health")return Response.json({ok:true,role:"core"});
     throw new Error("simulated binding failure");
   } } };
-  const response = await gateway.fetch(new Request("https://example.test/"), env);
+  const response = await gateway.fetch(new Request("https://example.test/api/v1/configs/create",{method:"POST"}), env);
   assert.equal(response.status, 502);
 });
