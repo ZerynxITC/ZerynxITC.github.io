@@ -183,7 +183,7 @@ test("Coordinator falls back to public Core URLs when a Service Binding returns 
     globalThis.fetch = async request => {
       fallbackCalls++;
       const host = new URL(request.url).hostname;
-      const match = host.match(/core-(\\d{2})-v2/);
+      const match = host.match(/core-([0-9]{2})-v2/);
       assert.ok(match, "fallback must target a configured Core host");
       return Response.json({ok:true,role:"core",core_id:match[1],databases:{main:true,radar:true,telemetry:true},kv:{rate_limit:true,bot_state:true}});
     };
