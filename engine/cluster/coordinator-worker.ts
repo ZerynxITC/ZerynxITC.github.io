@@ -15,6 +15,25 @@ function tokenOk(request:Request,token:string|undefined):boolean{
 }
 function coreBindings(env:Env):Fetcher[]{return [env.CORE_01,env.CORE_02,env.CORE_03,env.CORE_04,env.CORE_05,env.CORE_06,env.CORE_07].filter((x):x is Fetcher=>!!x);}
 function radarBindings(env:Env):Array<Fetcher|undefined>{return [env.RADAR_01,env.RADAR_02,env.RADAR_03,env.RADAR_04];}
+let coreHealthCacheUntil=0;
+let healthyCoreCache:Fetcher[]=[];
+let coreHealthPromise:Promise<Fetcher[]>|null=null;
+async function getHealthyCoreBindings(env:Env):Promise<Fetcher[]>{
+ const bindings=coreBindings(env);
+ if(!bindings.length)return [];
+ if(Date.now()<coreHealthCacheUntil)return healthyCoreCache;
+ if(!coreHealthPromise){
+  coreHealthPromise=Promise.all(bindings.map(async binding=>{
+   try{return (await binding.fetch(new Request("https://internal/api/v1/ping"))).ok?binding:null;}
+   catch{return null;}
+  })).then(results=>{
+   healthyCoreCache=results.filter((item):item is Fetcher=>!!item);
+   coreHealthCacheUntil=Date.now()+3000;
+   return healthyCoreCache;
+  }).finally(()=>{coreHealthPromise=null;});
+ }
+ return coreHealthPromise;
+}
 function parseRadarHosts(raw:string|undefined):string[]{
  try{const x=JSON.parse(raw||"[]");return Array.isArray(x)?x.filter((v):v is string=>typeof v==="string"&&v.endsWith(".workers.dev")):[];}catch{return [];}
 }
@@ -91,8 +110,8 @@ export default {
    const body=await request.text();
    return env.OPTIMIZER.fetch(new Request("https://internal/internal/optimize",{method:"POST",headers:{"content-type":"application/json",authorization:"Bearer "+String(env.CLUSTER_INTERNAL_TOKEN||"")},body}));
   }
-  const cores=coreBindings(env);
-  if(!cores.length)return json({ok:false,error:"NO_CORE_BINDINGS"},503);
+  const cores=await getHealthyCoreBindings(env);
+  if(!cores.length)return json({ok:false,error:"NO_HEALTHY_CORE_BINDINGS"},503);
   const start=hash((request.headers.get("cf-connecting-ip")||"anonymous")+url.pathname)%cores.length;
   let last:Response|undefined;
   for(let i=0;i<cores.length;i++){
