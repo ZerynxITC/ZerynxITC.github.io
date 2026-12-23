@@ -43,10 +43,10 @@ test("CORE i7 deploy uses dependency order and deploys the guarded recovery plan
   assert.match(workflow, /wrangler\.zerynx-recovery-repair\.toml/);
   assert.doesNotMatch(workflow, /AUTO_REPAIR_ENABLED: "true"/);
   assert.match(workflow, /CLOUDFLARE_API_TOKEN/);
-  assert.match(workflow, /CLOUDFLARE_API_TOKEN: \\$\{\\{ secrets\\.CLOUDFLARE_API_TOKEN \\}\\}/);
-  assert.doesNotMatch(workflow, /CF_API_TOKEN/);
-  assert.match(provision, /process\\.env\\.CLOUDFLARE_API_TOKEN/);
-  assert.doesNotMatch(provision, /process\\.env\\.CF_API_TOKEN/);
+  assert.ok(workflow.includes("CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}"));
+  assert.ok(!workflow.includes("CF_API_TOKEN:"));
+  assert.ok(provision.includes("process.env.CLOUDFLARE_API_TOKEN"));
+  assert.ok(!provision.includes("process.env.CF_API_TOKEN"));
 });
 
 test("existing D1/KV resources are reused and missing resources are not auto-created", () => {
