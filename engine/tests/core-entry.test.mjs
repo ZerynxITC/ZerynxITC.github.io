@@ -69,3 +69,16 @@ test("Core health requests time out with a controlled 503 instead of hanging int
     timeout_ms: 10
   });
 });
+
+test("Core health requests time out while the application module is still loading", async () => {
+  const request = new Request("https://core.example/health");
+  const response = await dispatchCoreRequest(request, env, ctx, async () => new Promise(() => {}), 10);
+  assert.equal(response.status, 503);
+  assert.deepEqual(await response.json(), {
+    ok: false,
+    role: "core",
+    core_id: "07",
+    error: "CORE_HEALTH_TIMEOUT",
+    timeout_ms: 10
+  });
+});
