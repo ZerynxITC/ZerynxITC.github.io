@@ -229,3 +229,17 @@ test("CORE i7 fleet deployment verifies Coordinator dependencies and all seven C
   assert.match(coordinator, /url\.pathname==="\/api\/v1\/health"/);
   assert.match(coordinator, /all\.every\(x=>x\.ok\)/);
 });
+
+test("1101 recovery preflights every Core and never detaches Coordinator bindings without a confirmed incident", async () => {
+  const workflow = await readFile(new URL("../../.github/workflows/deploy-core-i7.yml", import.meta.url), "utf8");
+  const script = await readFile(new URL("../scripts/replace-worker-on-1101.mjs", import.meta.url), "utf8");
+  const start = workflow.indexOf("Delete and recreate only Core Workers confirmed with Cloudflare 1101");
+  const end = workflow.indexOf("Capture Cloudflare runtime exceptions if 1101 replacement fails", start);
+  const block = workflow.slice(start, end);
+  assert.match(script, /args\.includes\("--check-only"\)/);
+  assert.match(script, /process\.exitCode = 10/);
+  assert.match(block, /--check-only/);
+  assert.match(block, /No Core Worker returned a confirmed 1101 signature/);
+  assert.ok(block.indexOf("No Core Worker returned a confirmed 1101 signature") < block.indexOf("wrangler deploy --config \"$maintenance_config\""));
+  assert.match(block, /if \[\[ "\$needs_rebind" != true \]\]/);
+});
