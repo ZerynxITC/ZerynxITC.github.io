@@ -33,7 +33,7 @@ async function getHealthyCoreBindings(env:Env):Promise<Fetcher[]>{
  if(!coreHealthPromise){
   let pending:Promise<Fetcher[]>;
   pending=Promise.all(bindings.map(async binding=>{
-   try{return (await binding.fetch(new Request("https://internal/api/v1/ping"))).ok?binding:null;}
+   try{return (await binding.fetch(new Request("https://internal/health"))).ok?binding:null;}
    catch{return null;}
   })).then(results=>{
    const healthy=results.filter((item):item is Fetcher=>!!item);
