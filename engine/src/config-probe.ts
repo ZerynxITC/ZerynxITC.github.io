@@ -366,9 +366,9 @@ async function safeFetch(url: URL, timeoutMs = 5000): Promise<Response> {
 export default {
   async fetch(request: Request, env: ProbeEnv): Promise<Response> {
     const url = new URL(request.url);
-    if (request.method === "GET" && url.pathname === "/health") {
+    if (request.method === "GET" && (url.pathname === "/health" || url.pathname === "/")){
       const ready = String(env.PROBE_TOKEN || "").length >= 32 && Boolean(env.ENGINE_BASE_URL);
-      return json({ ok: ready, service: "ZERYNX Config Probe", status: ready ? "ready" : "configuration_missing", tunnel_tested: false }, ready ? 200 : 503);
+      return json({ ok: ready, role: "tester", service: "ZERYNX Config Probe", status: ready ? "ready" : "configuration_missing", tunnel_tested: false, endpoints:{health:"GET /health",config_test:"POST /probe/config",subscription_test:"POST /probe"} }, ready ? 200 : 503);
     }
     if (request.method !== "POST" || !["/probe", "/probe/config"].includes(url.pathname)) return json({ ok: false, error: "NOT_FOUND" }, 404);
     const secret = String(env.PROBE_TOKEN || "");
