@@ -1,7 +1,7 @@
 # ZERYNX CORE i7 multi ultra — guarded recovery
 
 The recovery layer is five independent Workers:
-1. Watchdog: a one-minute Cron trigger scans five explicitly configured `.workers.dev` targets per run, cycling through the configured list. A 25-Worker cluster is therefore revisited about every five minutes.
+1. Watchdog: a one-minute Cron trigger scans five explicitly configured `.workers.dev` targets per run, cycling through the configured list. A 27-Worker cluster is therefore revisited about every six minutes.
 2. Diagnostician: confirms runtime/health failure and records bounded evidence.
 3. Repair: fail-closed policy gate, pinned known-good version and attempt budget.
 4. Deployment: uses the Cloudflare Workers Deployments API to route 100% to a pinned known-good version, without forcing incompatible changes.
@@ -51,6 +51,6 @@ The MiLi-Bot-specific Telegram, panel, proxy and anti-scraping features are not 
 - Set CLOUDFLARE_ACCOUNT_ID and a least-privilege CLOUDFLARE_API_TOKEN on the deployment Worker.
 - Populate KNOWN_GOOD_VERSIONS_JSON with a valid known-good version UUID for each target Worker.
 - Confirm all required bindings through the deployment settings preflight.
-- Keep AUTO_REPAIR_ENABLED=false until the validator confirms the entire 25-Worker fleet is healthy.
+- Keep AUTO_REPAIR_ENABLED=false until the validator confirms the entire 27-Worker fleet is healthy.
 
 The deployment preflight is intentionally non-destructive: if a required D1, KV or service binding is missing, rollback is blocked and the missing binding names are reported for manual repair.
