@@ -184,6 +184,7 @@ export default {
        };
        if (role !== "core") return base;
        const databases = body?.databases as Record<string, unknown> | undefined;
+       const kv = body?.kv as Record<string, unknown> | undefined;
        const coreError = typeof body?.error === "string" && /^[A-Z0-9_]{1,64}$/.test(body.error)
          ? body.error : null;
        return {
@@ -197,6 +198,10 @@ export default {
            main: databases.main === true,
            radar: databases.radar === true,
            telemetry: databases.telemetry === true
+         } : null,
+         kv: kv ? {
+           rate_limit: kv.rate_limit === true,
+           bot_state: kv.bot_state === true
          } : null
        };
      } catch (error) {
