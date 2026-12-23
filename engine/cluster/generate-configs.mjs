@@ -81,7 +81,7 @@ for (const worker of MAIN_WORKERS) {
     ].join("\n");
     const extras = d1 + radarD1 + telemetryD1 + kv("RATE_LIMIT", realRate) + kv("BOT_STATE", realState) +
       [1,2,3].map(i => service("TESTER_0" + i, "zerynx-config-tester-0" + i)).join("");
-    config = common(worker.name, "../../src/app.ts", vars, extras, true);
+    config = common(worker.name, "../../src/core-entry.ts", vars, extras, true);
   } else if (worker.role === "radar") {
     const pool = Number(worker.name.slice(-2));
     const vars = [`RADAR_POOL_ID = ${toml(pool)}`, `RADAR_HOST_ALLOWLIST = ${toml(JSON.stringify(gatewayHosts))}`].join("\n");
@@ -90,7 +90,7 @@ for (const worker of MAIN_WORKERS) {
     const vars = [`ENGINE_BASE_URL = ${toml("https://" + coordinatorHost)}`, `EDGE_HOST_ALLOWLIST = ${toml(JSON.stringify(gatewayHosts))}`].join("\n");
     config = common(worker.name, "../../src/config-probe.ts", vars, "", true);
   } else if (worker.role === "gateway") {
-    const bindings = Array.from({length:7},(_,i)=>service("CORE_0"+(i+1),"zerynx-core-0"+(i+1)+"-v1")).join("");
+    const bindings = Array.from({length:7},(_,i)=>service("CORE_0"+(i+1),"zerynx-core-0"+(i+1)+"-v2")).join("");
     config = common(worker.name, "../../src/edge-gateway.ts", "", bindings, true);
   } else if (worker.role === "subscription") {
     config = common(worker.name, "../subscription-worker.ts", "", service("CORE", "zerynx-coordinator-01"), true);
@@ -101,7 +101,7 @@ for (const worker of MAIN_WORKERS) {
       `RADAR_HOSTS_JSON = ${toml(JSON.stringify(gatewayHosts))}`
     ].join("\n");
     const bindings = [
-      ...Array.from({length:7},(_,i)=>service("CORE_0"+(i+1),"zerynx-core-0"+(i+1)+"-v1")),
+      ...Array.from({length:7},(_,i)=>service("CORE_0"+(i+1),"zerynx-core-0"+(i+1)+"-v2")),
       ...Array.from({length:4},(_,i)=>service("RADAR_0"+(i+1),"zerynx-radar-pool-0"+(i+1))),
       ...Array.from({length:3},(_,i)=>service("TESTER_0"+(i+1),"zerynx-config-tester-0"+(i+1))),
       service("OPTIMIZER","zerynx-optimizer-01")
