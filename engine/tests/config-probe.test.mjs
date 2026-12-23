@@ -16,6 +16,15 @@ function makeUri(protocol,profile){
   : "trojan://"+uuid+"@104.16.0.1:443?"+common+"#"+profile;
 }
 
+test("tester root and /health share a role-aware readiness response",async()=>{
+ const env={PROBE_TOKEN:"probe-token-with-more-than-thirty-two-characters",ENGINE_BASE_URL:"https://"+engineHost};
+ const tester=(await import("../src/config-probe.ts")).default;
+ const root=await tester.fetch(new Request("https://tester.example/"),env);
+ const health=await tester.fetch(new Request("https://tester.example/health"),env);
+ assert.equal(root.status,200);assert.equal(health.status,200);
+ assert.equal((await root.json()).role,"tester");
+});
+
 test("tester validates VLESS and Trojan URI path, host, and protocol",()=>{
  const vless=validateConfigUri(makeUri("vless","balanced"),engineHost,allowed);
  const trojan=validateConfigUri(makeUri("trojan","balanced"),engineHost,allowed);
