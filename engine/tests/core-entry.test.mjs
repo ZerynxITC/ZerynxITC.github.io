@@ -52,3 +52,20 @@ test("Core entry forwards successful application responses without modifying the
   assert.equal(response.status, 200);
   assert.deepEqual(await response.json(), { ok: true, role: "core", core_id: "07" });
 });
+
+test("Core health requests time out with a controlled 503 instead of hanging into a runtime exception", async () => {
+  const request = new Request("https://core.example/api/v1/health");
+  const response = await dispatchCoreRequest(request, env, ctx, async () => ({
+    default: {
+      fetch: async () => new Promise(() => {})
+    }
+  }), 10);
+  assert.equal(response.status, 503);
+  assert.deepEqual(await response.json(), {
+    ok: false,
+    role: "core",
+    core_id: "07",
+    error: "CORE_HEALTH_TIMEOUT",
+    timeout_ms: 10
+  });
+});
