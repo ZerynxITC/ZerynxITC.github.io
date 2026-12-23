@@ -6,7 +6,7 @@ on:
       confirm_deploy:
         description: "Deploy the authorized ZERYNX CORE i7 fleet"
         required: true
-        default: true
+        default: false
         type: boolean
 
 permissions:
