@@ -61,8 +61,11 @@ test("only Core Workers confirmed with 1101 are deleted and recreated with the s
   assert.equal(replacementScript.includes("/storage/kv/namespaces"), false);
   assert.doesNotMatch(section, /zerynx-subscription-/);
   assert.ok(section.includes('maintenance_config="cluster/generated/wrangler.zerynx-coordinator-01.maintenance.toml"'));
+  assert.match(section, /--check-only/);
+  assert.match(section, /needs_rebind/);
+  assert.match(section, /No Core Worker returned a confirmed 1101 signature/);
   assert.match(section, /Expected to detach exactly 7 coordinator Core service bindings/);
   assert.match(section, /npx wrangler deploy --config "\$maintenance_config"/);
-  assert.match(section, /trap restore_coordinator EXIT/);
-  assert.match(section, /Restoring coordinator Core service bindings/);
+  assert.match(section, /trap cleanup EXIT/);
+  assert.match(section, /Restoring coordinator Core service bindings after confirmed 1101 replacement checks/);
 });
