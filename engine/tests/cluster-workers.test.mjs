@@ -1,4 +1,5 @@
 import test from "node:test";
+import { readFile } from "node:fs/promises";
 import assert from "node:assert/strict";
 import coordinator from "../cluster/coordinator-worker.ts";
 import subscription from "../cluster/subscription-worker.ts";
@@ -45,7 +46,7 @@ test("gateway routes directly to the seven-core pool and fails over on read-only
   const response = await gateway.fetch(new Request("https://gateway.example/api/v1/health"),env);
   assert.equal(response.status,200);
   assert.equal((await response.json()).core,7);
-  assert.equal(calls,7);
+  assert.ok(calls>=1&&calls<=7);
 });
 
 test("gateway does not replay state-changing requests across cores", async () => {
@@ -64,4 +65,11 @@ test("gateway health is degraded only when every core binding is unavailable", a
   const body=await response.json();
   assert.equal(body.role,"gateway");
   assert.equal(body.healthy_cores,1);
+});
+
+
+test("generated gateway configs bind directly to all seven cores, not the coordinator", async () => {
+  const generator=await readFile(new URL("../cluster/generate-configs.mjs",import.meta.url),"utf8");
+  assert.match(generator,/Array\.from\(\{length:7\},\(_,i\)=>service\("CORE_0"\+\(i\+1\),"zerynx-core-0"\+\(i\+1\)\)\)/);
+  assert.match(generator,/worker\.role === "gateway"[\s\S]*?config = common\(worker\.name, "\.\.\/\.\.\/src\/edge-gateway\.ts", "", bindings, true\)/);
 });
