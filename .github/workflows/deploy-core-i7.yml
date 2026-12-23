@@ -231,10 +231,10 @@ jobs:
           import { readFile, writeFile } from "node:fs/promises";
           const [source, target] = process.argv.slice(2);
           const input = await readFile(source, "utf8");
-          const sections = input.split(/(?=^\\[\\[services\\]\\]\\s*$)/m);
+          const sections = input.split(/(?=^\[\[services\]\]\s*$)/m);
           let removed = 0;
           const output = sections.filter(section => {
-            if (!/^\\[\\[services\\]\\]\\s*$/m.test(section)) return true;
+            if (!/^\[\[services\]\]\s*$/m.test(section)) return true;
             const binding = /^binding\\s*=\\s*["']([^"']+)["']/m.exec(section);
             if (binding && /^CORE_0[1-7]$/.test(binding[1])) { removed++; return false; }
             return true;
