@@ -26,7 +26,7 @@ export async function dispatchCoreRequest(
   healthTimeoutMs = DEFAULT_HEALTH_TIMEOUT_MS
 ): Promise<Response> {
   try {
-    const pathname = new URL(request.url).pathname.replace(/\\/+$/, "") || "/";
+    const pathname = new URL(request.url).pathname.replace(/\/+$/, "") || "/";
     const isHealthRequest = request.method === "GET" &&
       (pathname === "/" || pathname === "/health" || pathname === "/api/v1/health");
 
