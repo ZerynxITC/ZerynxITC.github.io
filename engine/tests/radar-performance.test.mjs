@@ -119,7 +119,7 @@ test("safe deployment configures the four replacement edge hosts without deletin
   const workflow = await readFile(new URL("../../.github/workflows/deploy-engine-safe.yml", import.meta.url), "utf8");
   const provision = await readFile(new URL("../scripts/provision-cloudflare.mjs", import.meta.url), "utf8");
   const template = await readFile(new URL("../wrangler.template.toml", import.meta.url), "utf8");
-  for (const worker of ["zerynx-edge-canary-01", "zerynx-edge-replacement-02", "zerynx-edge-replacement-03", "zerynx-edge-replacement-04"]) {
+  for (const worker of ["zerynx-gateway-01", "zerynx-gateway-02", "zerynx-gateway-03", "zerynx-gateway-04"]) {
     assert.ok(workflow.includes(worker), `safe health verification must include ${worker}`);
     assert.ok(provision.includes(worker), `provisioner must include ${worker}`);
   }
@@ -128,12 +128,12 @@ test("safe deployment configures the four replacement edge hosts without deletin
   assert.ok(provision.includes('.replaceAll("__NODE_HOST_ALLOWLIST__"'));
   const edgeHostList = provision.match(/\.replaceAll\("__EDGE_WORKER_HOSTS__", \[([^\]]+)\]/)?.[1] || "";
   assert.deepEqual([...edgeHostList.matchAll(/"(zerynx-[a-z0-9-]+)"/g)].map((match) => match[1]), [
-    "zerynx-edge-canary-01",
-    "zerynx-edge-replacement-02",
-    "zerynx-edge-replacement-03",
-    "zerynx-edge-replacement-04"
+    "zerynx-gateway-01",
+    "zerynx-gateway-02",
+    "zerynx-gateway-03",
+    "zerynx-gateway-04"
   ], "logical route indexes must map only to the four Edge Workers, never the Core");
-  assert.match(provision, /__NODE_HOST_ALLOWLIST__.*zerynx-engine-prod-v2/s, "the Core remains allowlisted separately");
+  assert.match(provision, /__NODE_HOST_ALLOWLIST__.*zerynx-coordinator-01/s, "the Core remains allowlisted separately");
   assert.doesNotMatch(provision, /zerynx-config-edge-[234]/, "broken legacy Edge hosts must not be reintroduced");
   assert.match(workflow, /CF_ALLOW_RESOURCE_CREATE: "false"/);
   assert.doesNotMatch(workflow, /wrangler d1 migrations apply/);
@@ -144,7 +144,7 @@ test("safe deployment configures the four replacement edge hosts without deletin
 
 test("1101 watchdog scans every Worker and uses a bounded, opt-in repair budget", async () => {
   const watchdog = await readFile(new URL("../../.github/workflows/worker-1101-watchdog.yml", import.meta.url), "utf8");
-  for (const worker of ["zerynx-engine-prod-v2", "zerynx-config-edge-2", "zerynx-config-edge-3", "zerynx-config-edge-4"]) assert.ok(watchdog.includes(worker));
+  for (const worker of ["zerynx-coordinator-01", "zerynx-config-edge-2", "zerynx-config-edge-3", "zerynx-config-edge-4"]) assert.ok(watchdog.includes(worker));
   assert.match(watchdog, /cron: "\*\/5 \* \* \* \*"/);
   assert.match(watchdog, /AUTO_REPAIR: 'false'/);
   assert.match(watchdog, /automatic repair is paused/);
