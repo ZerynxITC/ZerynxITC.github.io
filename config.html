@@ -68,7 +68,7 @@ body{background:radial-gradient(ellipse at 82% 0%,#4e66ba42,transparent 37%),rad
 <main class="container-fluid px-3 px-xl-4" style="max-width:1600px">
 <section class="page-head text-center">
 <div class="eyebrow">ZERYNX CONFIG CENTER · MULTI LOCATION CORE</div>
-<div class="engine-signature" aria-label="Multi Location engine capabilities"><span>4 INDEPENDENT WORKERS</span><span>16 PROFILES</span><span>VLESS + TROJAN</span></div>
+<div class="engine-signature" aria-label="Multi Location engine capabilities"><span>4 INDEPENDENT WORKERS</span><span>24 PROFILES</span><span>VLESS + TROJAN + SHADOWSOCKS</span></div>
 <h1>مرکز <span class="gradient">کانفیگ رایگان زرینیکس</span></h1>
 <p class="section-sub mb-3">مرجع رسمی کانفیگ رایگان و اشتراک فیلترشکن ZERYNX؛ مسیر اتصال را بررسی کن و در صورت فعال بودن ظرفیت، اشتراک VLESS یا Trojan بساز.</p>
 <p class="config-intro">برای جست‌وجوهایی مثل <strong>کانفیگ رایگان</strong>، <strong>کانفیگ</strong>، <strong>فیلترشکن رایگان</strong> و حتی عبارت رایج <strong>قندشکن</strong>، این صفحه مرکز رسمی سرویس زرینیکس است. وضعیت مسیرها و ظرفیت صدور اشتراک ممکن است با شرایط شبکه تغییر کند.</p><div class="engine-state justify-content-center"><span class="dot off" id="healthDot"></span><span id="healthText">در حال اتصال به موتور…</span></div>
@@ -104,7 +104,7 @@ body{background:radial-gradient(ellipse at 82% 0%,#4e66ba42,transparent 37%),rad
 "use strict";
 const API="https://zerynx-engine-prod-v2.dna-dna2028.workers.dev", $=id=>document.getElementById(id);
 const countryInfo={DE:{name:"مسیر اختصاصی ۰۱",flag:"🇩🇪"},GB:{name:"مسیر چنددرگاهی ۰۲",flag:"🇬🇧"},US:{name:"مسیر چنددرگاهی ۰۳",flag:"🇺🇸"},TR:{name:"مسیر چنددرگاهی ۰۴",flag:"🇹🇷"}};
-const fallback=[{server_code:"DE",name:"مسیر اختصاصی ۰۱",route_id:"route-de",route_path_prefix:"de",quota_gb:100,validity_days:7,protocol:"VLESS + Trojan",profile_count:16,availability:"unconfigured",issuance_enabled:false},{server_code:"GB",name:"مسیر چنددرگاهی ۰۲",route_id:"route-gb",route_path_prefix:"gb",quota_gb:50,validity_days:7,protocol:"VLESS + Trojan",profile_count:16,availability:"unconfigured",issuance_enabled:false},{server_code:"US",name:"مسیر چنددرگاهی ۰۳",route_id:"route-us",route_path_prefix:"us",quota_gb:30,validity_days:7,protocol:"VLESS + Trojan",profile_count:16,availability:"unconfigured",issuance_enabled:false},{server_code:"TR",name:"مسیر چنددرگاهی ۰۴",route_id:"route-tr",route_path_prefix:"tr",quota_gb:15,validity_days:7,protocol:"VLESS + Trojan",profile_count:16,availability:"unconfigured",issuance_enabled:false}];
+const fallback=[{server_code:"DE",name:"مسیر اختصاصی ۰۱",route_id:"route-de",route_path_prefix:"de",quota_gb:100,validity_days:7,protocol:"VLESS + Trojan + Shadowsocks",profile_count:24,availability:"unconfigured",issuance_enabled:false},{server_code:"GB",name:"مسیر چنددرگاهی ۰۲",route_id:"route-gb",route_path_prefix:"gb",quota_gb:50,validity_days:7,protocol:"VLESS + Trojan + Shadowsocks",profile_count:24,availability:"unconfigured",issuance_enabled:false},{server_code:"US",name:"مسیر چنددرگاهی ۰۳",route_id:"route-us",route_path_prefix:"us",quota_gb:30,validity_days:7,protocol:"VLESS + Trojan + Shadowsocks",profile_count:24,availability:"unconfigured",issuance_enabled:false},{server_code:"TR",name:"مسیر چنددرگاهی ۰۴",route_id:"route-tr",route_path_prefix:"tr",quota_gb:15,validity_days:7,protocol:"VLESS + Trojan + Shadowsocks",profile_count:24,availability:"unconfigured",issuance_enabled:false}];
 let plans=fallback,apiOnline=false,isLoading=true,isRadarRefreshing=false,radarPollTimer=null,radarBusy=false,vipType="",vipCheckedCode="",pingMs=null,pingJitterMs=null,pingMinMs=null,radarCheckedAt=null;
 function status(ok,message){apiOnline=ok;$("healthDot").className=ok?"dot":"dot off";$("healthText").textContent=message;}
 function showError(message){$("errorBox").textContent=message;$("errorBox").classList.add("show");}
@@ -271,7 +271,7 @@ async function generate(serverCode,button){
   const singleLink=unified?data.subscription_url:(data.subscription_feed_url||data.subscription_url);
   if(!singleLink)throw Object.assign(new Error("اشتراک ساخته شد اما آدرس اشتراک در پاسخ موتور وجود ندارد."),{stage:"missing_subscription_url"});
   buildProgress(88,"اعتبارسنجی خروجی اشتراک");buildLog("Subscription record created successfully","success");
-  buildLog(unified?"Unified client/status URL received":"Legacy engine detected; keeping compatibility links until Worker update","success");buildLog("Selected profile: "+(data.config_count||"—")+" · ۱۶ پروفایل · دو پروتکل · چند درگاه و DNS");
+  buildLog(unified?"Unified client/status URL received":"Legacy engine detected; keeping compatibility links until Worker update","success");buildLog("Selected profile: "+(data.config_count||"—")+" · ۲۴ پروفایل · سه پروتکل · چند درگاه و DNS");
   $("feedUrl").textContent=singleLink;$("dashboardLink").href=unified?singleLink:(data.dashboard_url||"/subscription.html");$("dashboardLink").textContent=unified?"وضعیت همین لینک":"مشاهده وضعیت اشتراک";$("result").classList.add("show");
   buildProgress(100,"ساخت اشتراک با موفقیت انجام شد");$("terminalState").textContent="SUCCESS";$("terminalState").style.color="var(--green)";
   $("buildTitle").textContent="اشتراک زرینیکس آماده است";$("closeBuildBottom").disabled=false;
