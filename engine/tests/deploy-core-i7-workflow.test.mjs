@@ -7,6 +7,7 @@ const provision = await readFile(new URL("../scripts/provision-cloudflare.mjs", 
 const replacementScript = await readFile(new URL("../scripts/replace-worker-on-1101.mjs", import.meta.url), "utf8");
 const coreEntry = await readFile(new URL("../src/core-entry.ts", import.meta.url), "utf8");
 const generator = await readFile(new URL("../cluster/generate-configs.mjs", import.meta.url), "utf8");
+const configPage = await readFile(new URL("../../config.html", import.meta.url), "utf8");
 
 test("CORE i7 production deployment is manual-only and requires explicit confirmation", () => {
   assert.match(workflow, /workflow_dispatch:/);
@@ -15,6 +16,13 @@ test("CORE i7 production deployment is manual-only and requires explicit confirm
   assert.match(workflow, /if: \$\{\{ inputs\.confirm_deploy == true \}\}/);
   assert.match(workflow, /environment: cloudflare-production/);
 });
+test("Cloudflare deployment hostname must match the static Config Center API pool", () => {
+  assert.match(configPage, /zerynx-coordinator-01\.47-agent\.workers\.dev/);
+  assert.match(configPage, /zerynx-gateway-04\.47-agent\.workers\.dev/);
+  assert.match(workflow, /expected_site_subdomain="47-agent"/);
+  assert.match(workflow, /does not match the API hostname hardcoded in config\.html/);
+});
+
 
 test("CORE i7 deployment verifies and dry-runs all 27 Workers before applying migrations", () => {
   const dryRun = workflow.indexOf("Dry-run bundle all 27 Workers");
