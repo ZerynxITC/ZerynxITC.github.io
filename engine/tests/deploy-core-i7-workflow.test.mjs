@@ -29,7 +29,7 @@ test("CORE i7 deploy uses dependency order and leaves recovery repair disabled",
   const coordinator = workflow.indexOf("Deploy coordinator, gateways and subscription delivery");
   const recovery = workflow.indexOf("Deploy guarded recovery plane");
   assert.ok(tester >= 0 && cores > tester && coordinator > cores && recovery > coordinator);
-  assert.match(workflow, /Recovery auto-repair remains disabled/);
+  assert.match(workflow, /automatic repair remains disabled/i);
   assert.match(workflow, /CLOUDFLARE_API_TOKEN/);
 });
 
