@@ -332,6 +332,8 @@ async function capacity(env: Env, ctx?: ExecutionContext): Promise<Response> {
       const availability=online&&capacityAvailable?"available":!online?"unavailable":"capacity_reached";
       return {
         server_code:p.server_code,
+        gateway_degraded:degraded,
+        gateway_health:degraded ? String(node?.last_error || "GATEWAY_DEGRADED") : online ? "healthy" : "unavailable",
         name:p.name,
         quota_gb:p.quota_gb,
         capacity:p.capacity,
