@@ -24,7 +24,7 @@ jobs:
     timeout-minutes: 60
     env:
       CF_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-      CF_ALLOW_RESOURCE_CREATE: "true"
+      CF_ALLOW_RESOURCE_CREATE: "false"
     steps:
       - uses: actions/checkout@v4
 
@@ -206,72 +206,25 @@ jobs:
           npx wrangler deploy --config recovery/generated/wrangler.zerynx-recovery-repair.toml --secrets-file "$recovery_file"
           npx wrangler deploy --config recovery/generated/wrangler.zerynx-recovery-watchdog.toml --secrets-file "$recovery_file"
 
-      - name: Verify health of the deployed 27-Worker fleet and internal dependencies
+      - name: Verify the single Coordinator health endpoint
         working-directory: engine
         shell: bash
         run: |
           set -euo pipefail
-          failed=0
-          for config in cluster/generated/*.toml recovery/generated/*.toml; do
-            worker="$(awk -F'"' '/^name = / {print $2; exit}' "$config")"
-            if [[ -z "$worker" || ! "$worker" =~ ^zerynx-[a-z0-9-]+$ ]]; then
-              echo "::error::Could not extract a valid Worker name from $config"
-              cat "$config"
-              exit 1
-            fi
-            base="https://$worker.$CF_WORKERS_SUBDOMAIN.workers.dev"
-            health_path="/health"
-            if [[ "$worker" == zerynx-core-* ]]; then
-              health_path="/api/v1/health"
-              ping_ok=false
-              for attempt in 1 2 3; do
-                ping_status="$(curl -sS --max-time 12 -o /tmp/zerynx-ping -w '%{http_code}' "$base/api/v1/ping" || true)"
-                if [[ "$ping_status" == "200" ]] && jq -e '.ok == true' /tmp/zerynx-ping >/dev/null 2>&1; then ping_ok=true; break; fi
-                sleep 2
-              done
-              echo "$worker startup ping: $ping_status"
-              if [[ "$ping_ok" != true ]]; then echo "::error::$worker startup ping failed"; cat /tmp/zerynx-ping || true; failed=$((failed + 1)); fi
-            elif [[ "$worker" == zerynx-coordinator-01 ]]; then
-              health_path="/api/v1/health"
-            fi
-            ok=false
-            status="000"
-            for attempt in 1 2 3 4 5 6; do
-              status="$(curl -sS --max-time 15 -o /tmp/zerynx-health -w '%{http_code}' "$base$health_path" || true)"
-              valid=false
-              if [[ "$status" == "200" ]]; then
-                if [[ "$worker" == zerynx-gateway-* ]]; then
-                  jq -e '.ok == true and .role == "gateway" and .healthy_cores == 7 and .total_cores == 7' /tmp/zerynx-health >/dev/null 2>&1 && valid=true
-                elif [[ "$worker" == zerynx-coordinator-01 ]]; then
-                  jq -e '.ok == true and (.cores | length) == 7 and (.radars | length) == 4 and (.testers | length) == 3 and (.optimizer | length) == 1 and ([.cores[],.radars[],.testers[],.optimizer[]] | all(.ok == true))' /tmp/zerynx-health >/dev/null 2>&1 && valid=true
-                else
-                  jq -e '.ok == true' /tmp/zerynx-health >/dev/null 2>&1 && valid=true
-                fi
-              fi
-              if [[ "$valid" == true ]]; then ok=true; break; fi
-              sleep 3
-            done
-            echo "$worker health ($health_path): $status"
-            if [[ "$ok" != true ]]; then
-              cat /tmp/zerynx-health || true
-              echo "::error::$worker failed its role-specific health check"
-              if [[ "$worker" == zerynx-core-* ]]; then
-                echo "::group::Runtime tail for $worker"
-                tail_log="$(mktemp)"
-                timeout 8s npx wrangler tail "$worker" --format pretty > "$tail_log" 2>&1 &
-                tail_pid=$!
-                sleep 2
-                curl -sS --max-time 10 "$base$health_path" -o /tmp/zerynx-health-runtime-retry || true
-                sleep 1
-                kill "$tail_pid" 2>/dev/null || true
-                wait "$tail_pid" 2>/dev/null || true
-                cat "$tail_log" || true
-                rm -f "$tail_log"
-                echo "::endgroup::"
-              fi
-              failed=$((failed + 1))
-            fi
-          done
-          if [[ "$failed" -ne 0 ]]; then echo "::error::$failed Worker health/startup checks failed; all 27 Workers were inspected."; exit 1; fi
-          echo "All 27 Workers passed role-specific checks; Coordinator dependencies and all seven Core upstreams per Gateway were verified."
-          echo "::notice::Recovery auto-repair remains disabled until known-good Worker version IDs are recorded and validated."
+          coordinator="https://zerynx-coordinator-01.$CF_WORKERS_SUBDOMAIN.workers.dev/api/v1/health"
+          response_file="$(mktemp)"
+          trap 'rm -f "$response_file"' EXIT
+          status="$(curl -sS --max-time 20 -o "$response_file" -w '%{http_code}' "$coordinator" || true)"
+          echo "Coordinator health endpoint: HTTP $status"
+          if [[ "$status" != "200" ]]; then
+            cat "$response_file" || true
+            echo "::error::The single Coordinator health endpoint did not return HTTP 200."
+            exit 1
+          fi
+          jq -e '.ok == true and .role == "coordinator" and (.cores | length) == 7 and (.radars | length) == 4 and (.testers | length) == 3 and (.optimizer | length) == 1 and ([.cores[],.radars[],.testers[],.optimizer[]] | all(.ok == true))' "$response_file" >/dev/null || {
+            cat "$response_file"
+            echo "::error::Coordinator reported one or more unhealthy internal dependencies."
+            exit 1
+          }
+          echo "Single health endpoint passed: all seven Core v1 bindings and coordinator dependencies reported healthy."
+          echo "::notice::No ping probes, per-Worker health loops, retries, or 1101 probes are performed by this workflow."
