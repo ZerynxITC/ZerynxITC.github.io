@@ -33,8 +33,11 @@ async function getHealthyCoreBindings(env:Env):Promise<Fetcher[]>{
  if(!coreHealthPromise){
   let pending:Promise<Fetcher[]>;
   pending=Promise.all(bindings.map(async binding=>{
-   try{return (await binding.fetch(new Request("https://internal/health"))).ok?binding:null;}
-   catch{return null;}
+   try {
+    const response=await binding.fetch(new Request("https://internal/health"));
+    const body=await response.json().catch(()=>null) as Record<string,unknown>|null;
+    return response.ok&&body?.ok===true&&body?.role==="core"?binding:null;
+   } catch{return null;}
   })).then(results=>{
    const healthy=results.filter((item):item is Fetcher=>!!item);
    const stillCurrent=bindings.length===coreHealthCacheBindings.length&&bindings.every((binding,index)=>binding===coreHealthCacheBindings[index]);
@@ -80,12 +83,15 @@ export default {
    const radars=radarBindings(env).filter((x):x is Fetcher=>!!x);
    const testers=[env.TESTER_01,env.TESTER_02,env.TESTER_03].filter((x):x is Fetcher=>!!x);
    const optimizer=env.OPTIMIZER?[env.OPTIMIZER]:[];
-   const checkGroup=async(items:Fetcher[],path:string)=>Promise.all(items.map(async(binding,index)=>{
-    try{const response=await binding.fetch(new Request("https://internal"+path));return {index:index+1,ok:response.ok,status:response.status};}
-    catch{return {index:index+1,ok:false,status:0};}
+   const checkGroup=async(items:Fetcher[],path:string,role:string)=>Promise.all(items.map(async(binding,index)=>{
+    try{
+     const response=await binding.fetch(new Request("https://internal"+path));
+     const body=await response.json().catch(()=>null) as Record<string,unknown>|null;
+     return {index:index+1,ok:response.ok&&body?.ok===true&&body?.role===role,status:response.status,role:body?.role||null};
+    }catch{return {index:index+1,ok:false,status:0,role:null};}
    }));
    const [coreChecks,radarChecks,testerChecks,optimizerChecks]=await Promise.all([
-    checkGroup(cores,"/api/v1/health"),checkGroup(radars,"/health"),checkGroup(testers,"/health"),checkGroup(optimizer,"/health")
+    checkGroup(cores,"/api/v1/health","core"),checkGroup(radars,"/health","radar"),checkGroup(testers,"/health","tester"),checkGroup(optimizer,"/health","optimizer")
    ]);
    const all=[...coreChecks,...radarChecks,...testerChecks,...optimizerChecks];
    const ok=cores.length===CORE_COUNT&&radars.length===4&&testers.length===3&&optimizer.length===1&&all.every(x=>x.ok);
