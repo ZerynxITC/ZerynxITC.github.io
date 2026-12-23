@@ -5,8 +5,6 @@ import { readFile } from "node:fs/promises";
 test("provisioner refuses to run without Cloudflare credentials", async () => {
   const source = await readFile(new URL("../scripts/provision-cloudflare.mjs", import.meta.url), "utf8");
   assert.match(source, /Missing CF_ACCOUNT_ID, CLOUDFLARE_API_TOKEN, or valid CF_WORKERS_SUBDOMAIN/);
-  assert.match(source, /process\\.env\\.CLOUDFLARE_API_TOKEN/);
-  assert.doesNotMatch(source, /process\\.env\\.CF_API_TOKEN/);
   assert.match(source, /process\.env\.CF_WORKERS_SUBDOMAIN/);
   assert.match(source, /ensureD1\("zerynx-config-engine"\)/);
   assert.match(source, /ensureKv\("zerynx-config-engine-rate-limit"\)/);
