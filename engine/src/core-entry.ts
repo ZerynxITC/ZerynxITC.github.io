@@ -1,5 +1,7 @@
 // Thin Core entrypoint: keep the module boot path small and guard application
 // module evaluation and handler failures against uncaught Worker exceptions.
+import { probeD1, probeD1Table } from "./d1-health.ts";
+import { probeKVBindings } from "./kv-health.ts";
 type AppModule = typeof import("./app.ts");
 type AppEnv = Parameters<AppModule["default"]["fetch"]>[1];
 type AppContext = Parameters<AppModule["default"]["fetch"]>[2];
@@ -16,6 +18,40 @@ function healthTimeoutResponse(coreId: string | null, timeoutMs: number): Respon
     error: "CORE_HEALTH_TIMEOUT",
     timeout_ms: timeoutMs
   }, { status: 503, headers: NO_STORE });
+}
+
+async function directCoreHealth(env: AppEnv): Promise<Response> {
+  try {
+    const results = await Promise.allSettled([
+      probeD1(env.DB),
+      probeD1Table(env.RADAR_DB, "radar_results"),
+      probeD1Table(env.TELEMETRY_DB, "recovery_attempts"),
+      probeKVBindings(env.RATE_LIMIT, env.BOT_STATE)
+    ]);
+    const mainResponse = results[0].status === "fulfilled" ? results[0].value : null;
+    const mainPayload = mainResponse
+      ? await mainResponse.json().catch(() => null) as { ok?: unknown } | null
+      : null;
+    const databases = {
+      main: mainResponse?.ok === true && mainPayload?.ok === true,
+      radar: results[1].status === "fulfilled" && results[1].value === true,
+      telemetry: results[2].status === "fulfilled" && results[2].value === true
+    };
+    const kvResult = results[3].status === "fulfilled" ? results[3].value : null;
+    const kv = {
+      rate_limit: kvResult?.rate_limit === true,
+      bot_state: kvResult?.bot_state === true
+    };
+    const ok = databases.main && databases.radar && databases.telemetry && kv.rate_limit && kv.bot_state;
+    return Response.json({
+      ok, role: "core", core_id: env.CORE_ID || null,
+      status: ok ? "ready" : "temporarily_unavailable", databases, kv
+    }, { status: ok ? 200 : 503, headers: NO_STORE });
+  } catch (error) {
+    console.error("ZERYNX_CORE_DIRECT_HEALTH_FAILURE", error instanceof Error ? error.message : "unknown");
+    return Response.json({ ok: false, role: "core", core_id: env.CORE_ID || null,
+      error: "CORE_HEALTH_UNAVAILABLE" }, { status: 503, headers: NO_STORE });
+  }
 }
 
 export async function dispatchCoreRequest(
@@ -37,7 +73,11 @@ export async function dispatchCoreRequest(
       return await app.default.fetch(request, env, ctx);
     };
 
-    if (!isHealthRequest) return await runApplication();
+    // Keep health routing independent from the lazily-loaded application bundle.
+    // This gives the Coordinator a deterministic Core endpoint even if app module
+    // evaluation or route registration is delayed or unavailable.
+    if (isHealthRequest) return await directCoreHealth(env);
+    return await runApplication();
 
     // Bound the complete health path, including dynamic module loading and D1
     // health queries. A stalled import or handler becomes a diagnosable 503.
