@@ -14,8 +14,8 @@ test("CORE i7 production deployment is manual-only and requires explicit confirm
   assert.match(workflow, /environment: cloudflare-production/);
 });
 
-test("CORE i7 deployment verifies and dry-runs all 25 Workers before applying migrations", () => {
-  const dryRun = workflow.indexOf("Dry-run bundle all 25 Workers");
+test("CORE i7 deployment verifies and dry-runs all 27 Workers before applying migrations", () => {
+  const dryRun = workflow.indexOf("Dry-run bundle all 27 Workers");
   const migrations = workflow.indexOf("Apply D1 migrations to the three shared databases");
   const deployment = workflow.indexOf("Deploy tester, radar and optimizer dependencies");
   assert.ok(dryRun >= 0 && migrations > dryRun && deployment > migrations);
@@ -43,7 +43,7 @@ test("existing D1/KV resources are reused and only missing resources are created
 
 test("only Core Workers confirmed with 1101 are deleted and recreated with the same name", () => {
   const replacement = workflow.indexOf("Delete and recreate only Core Workers confirmed with Cloudflare 1101");
-  const health = workflow.indexOf("Verify health of the deployed 25-Worker fleet");
+  const health = workflow.indexOf("Verify health of the deployed 27-Worker fleet");
   assert.ok(replacement >= 0 && health > replacement);
   const section = workflow.slice(replacement, health);
   assert.ok(section.includes("cluster/generated/wrangler.zerynx-core-*.toml"));
