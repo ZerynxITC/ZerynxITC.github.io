@@ -145,6 +145,14 @@ async function health(env: Env): Promise<Response> {
   }
 }
 
+async function coreHealth(env: Env): Promise<Response> {
+  const response = await health(env);
+  const payload = await response.json().catch(() => ({
+    ok: false, status: "temporarily_unavailable"
+  })) as Record<string, unknown>;
+  return json({ ...payload, role: "core", core_id: env.CORE_ID || null }, response.status);
+}
+
 const EDGE_NODE_INDEX: Record<string, number> = { DE: 0, GB: 1, US: 2, TR: 3 };
 
 function getConfiguredEdgeHosts(env: Env): string[] {
@@ -1291,10 +1299,8 @@ async function handle(request: Request, env: Env, ctx?: ExecutionContext): Promi
     if (origin && !getAllowedOrigins(env).includes(origin)) return json({ ok: false, error: "ORIGIN_NOT_ALLOWED" }, 403);
     return new Response(null, { status: 204, headers: corsHeaders(request, env) });
   }
-  if (path === "/" && request.method === "GET") {
-    return json({ ok: true, status: "ready" });
-  }
-  if (path === "/api/v1/health" && request.method === "GET") return health(env);
+  if (path === "/" && request.method === "GET") return coreHealth(env);
+  if ((path === "/health" || path === "/api/v1/health") && request.method === "GET") return coreHealth(env);
   if (path === "/api/v1/radar" && request.method === "GET") return radar(env, ctx);
   if (path === "/api/v1/admin/overview" && request.method === "GET") return adminOverview(request, env);
   if (path === "/api/v1/admin/core-i7" && request.method === "GET") return adminCoreI7(request, env);
@@ -1386,7 +1392,7 @@ export default {
         const { handleVlessWebSocket } = await import("./vless");
         return await handleVlessWebSocket(request, env, "trojan");
       }
-      if (/^\/api\/v1\/shadowsocks\/[a-z0-9-]+$/.test(normalizedPath)) {
+      if (/^\/api\/v1\/shadowsocks\/[A-Za-z0-9_-]{24,160}\/[a-z0-9-]+$/.test(normalizedPath)) {
         const { handleVlessWebSocket } = await import("./vless");
         return await handleVlessWebSocket(request, env, "shadowsocks");
       }
