@@ -811,7 +811,7 @@ export async function validateGeneratedConfigs(
     for (let index = testerIndex; index < testableProfiles.length; index += testers.length) {
       const original = testableProfiles[index];
       outcomes[index] = await (async () => {
-    const testerIndex = getTesterAssignment(subscriptionId, index);
+    const assignedTesterIndex = testerIndex;
     const first = await runTest(original, assignedTesterIndex);
     if (first.kind === "pass") return { config: original, verified: true, replaced: false, timeoutKept: false };
     if (first.kind === "infra") throw new Error("CONFIG_TESTER_INFRASTRUCTURE_FAILURE:" + (first.error || "unknown"));
