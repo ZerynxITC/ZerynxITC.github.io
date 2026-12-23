@@ -31,7 +31,7 @@ export function parseCoreHosts(raw: string | undefined): string[] {
         // Exactly two labels precede workers.dev: Worker name + account subdomain.
         // Match the generator's 3–63 character Workers subdomain constraint.
         const validWorkerHost =
-          /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.[a-z0-9](?:[a-z0-9-]{1,61}[a-z0-9])?\.workers\.dev$/i.test(host);
+          /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.[a-z0-9](?:[a-z0-9-]{1,61}[a-z0-9])\.workers\.dev$/i.test(host);
         if (url.protocol !== "https:" || url.username || url.password || url.port ||
             url.pathname !== "/" || url.search || url.hash || !validWorkerHost ||
             url.origin !== "https://" + host) continue;
