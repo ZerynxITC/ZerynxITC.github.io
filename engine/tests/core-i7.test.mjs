@@ -7,12 +7,12 @@ import {
   classifyWorkerFailure
 } from "../src/core-i7.ts";
 
-test("CORE i7 layout contains seven logical cores and exactly twenty-five Workers", () => {
+test("CORE i7 layout contains seven logical cores and exactly twenty-seven Workers", () => {
   assert.equal(CORE_COUNT, 7);
-  assert.equal(MAIN_WORKER_COUNT, 20);
+  assert.equal(MAIN_WORKER_COUNT, 22);
   assert.equal(RECOVERY_WORKER_COUNT, 5);
-  assert.equal(TOTAL_WORKER_COUNT, 25);
-  assert.equal(WORKER_LAYOUT.length, 25);
+  assert.equal(TOTAL_WORKER_COUNT, 27);
+  assert.equal(WORKER_LAYOUT.length, 27);
   assert.equal(validateWorkerLayout(), true);
 });
 
