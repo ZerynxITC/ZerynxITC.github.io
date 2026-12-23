@@ -62,8 +62,11 @@ export default {
    return new Response(null,{status:204,headers});
   }
   if(request.method==="GET"&&url.pathname==="/health"){
-   const ready=coreBindings(env).length===CORE_COUNT&&radarBindings(env).every(Boolean)&&[env.TESTER_01,env.TESTER_02,env.TESTER_03,env.OPTIMIZER].every(Boolean)&&String(env.CLUSTER_INTERNAL_TOKEN||"").length>=32&&String(env.RADAR_TOKEN||"").length>=32&&String(env.TESTER_TOKEN||"").length>=32;
-   return json({ok:ready,role:"coordinator",cores:CORE_COUNT,main_worker_count:20,total_worker_count:25,status:ready?"ready":"configuration_missing"},ready?200:503,corsHeaders(request));
+   // Route readiness covers only the services required to issue and validate configs.
+   // Radar and optimizer are optional because DNS fallback keeps config issuance available.
+   const testerBindings=[env.TESTER_01,env.TESTER_02,env.TESTER_03];
+   const ready=coreBindings(env).length===CORE_COUNT&&testerBindings.every(Boolean)&&String(env.CLUSTER_INTERNAL_TOKEN||"").length>=32&&String(env.TESTER_TOKEN||"").length>=32;
+   return json({ok:ready,role:"coordinator",cores:CORE_COUNT,testers_configured:testerBindings.filter(Boolean).length,radars_configured:radarBindings(env).filter(Boolean).length,optimizer_configured:Boolean(env.OPTIMIZER),readiness_scope:"config_issuance",main_worker_count:20,total_worker_count:25,status:ready?"ready":"configuration_missing"},ready?200:503,corsHeaders(request));
   }
   if(request.method==="GET"&&url.pathname==="/api/v1/health"){
    const cores=coreBindings(env);
