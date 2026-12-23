@@ -14,7 +14,7 @@ test("capacity advertises each route only when that route's own node is healthy"
 
 test("shared Gateway nodes require the Gateway health contract, not a proxied Core ping", async () => {
   const app = await read("src/app.ts");
-  assert.match(app, /region \|\| ""\) === "shared-cloudflare-edge"[\s\S]*?healthPath = String\(node\.region \|\| ""\) === "shared-cloudflare-edge"[\s\S]*?:"\/health"/);
+  assert.ok(app.includes('const healthPath = String(node.region || "") === "shared-cloudflare-edge" ? "/health" : String(node.health_path || "/api/v1/health");'));
   assert.match(app, /payload\?\.role === "gateway"/);
   assert.match(app, /payload\?\.healthy_cores/);
   assert.match(app, /GATEWAY_DEGRADED_/);
