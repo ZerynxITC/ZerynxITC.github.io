@@ -81,7 +81,7 @@ async function validateReplacementCandidate(configPath, config, secretFile, work
   const suffix = Date.now().toString(36);
   const candidate = "zerynx-1101-candidate-" + worker.replace(/^zerynx-/, "") + "-" + suffix;
   const candidateConfig = configPath + ".candidate-" + suffix + ".toml";
-  const renamed = config.replace(/^name\\s*=\\s*"[^"]+"/m, 'name = "' + candidate + '"');
+  const renamed = config.replace(/^name\s*=\s*"[^"]+"/m, 'name = "' + candidate + '"');
   if (renamed === config) throw new Error("Cannot create isolated replacement candidate config.");
   await writeFile(candidateConfig, renamed, { mode: 0o600 });
   try {
