@@ -68,10 +68,10 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          API="https://zerynx-engine-prod-v2.$CF_WORKERS_SUBDOMAIN.workers.dev"
+          API="https://zerynx-coordinator-01.$CF_WORKERS_SUBDOMAIN.workers.dev"
           declare -a IDS=("DE" "GB" "US" "TR")
           declare -a NAMES=("مسیر ۰۱" "مسیر ۰۲" "مسیر ۰۳" "مسیر ۰۴")
-          declare -a HOSTS=("zerynx-engine-prod-v2" "zerynx-engine-prod-v2" "zerynx-engine-prod-v2" "zerynx-engine-prod-v2")
+          declare -a HOSTS=("zerynx-gateway-01" "zerynx-gateway-02" "zerynx-gateway-03" "zerynx-gateway-04")
           for i in 0 1 2 3; do
             payload=$(jq -n --arg id "${IDS[$i]}" --arg name "${NAMES[$i]}" --arg host "${HOSTS[$i]}.$CF_WORKERS_SUBDOMAIN.workers.dev" '{id:$id,name:$name,region:"shared-core-fallback",endpoint:("https://"+$host),health_path:"/api/v1/health",enabled:true}')
             response=$(curl -fsS --max-time 12 -X POST "$API/api/v1/admin/nodes" -H "Authorization: Bearer $WORKER_ADMIN_API_TOKEN" -H "Content-Type: application/json" --data "$payload")
@@ -82,7 +82,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          for host in zerynx-engine-prod-v2 zerynx-edge-canary-01 zerynx-edge-replacement-02 zerynx-edge-replacement-03 zerynx-edge-replacement-04; do
+          for host in zerynx-coordinator-01 zerynx-gateway-01 zerynx-gateway-02 zerynx-gateway-03 zerynx-gateway-04; do
             base="https://$host.$CF_WORKERS_SUBDOMAIN.workers.dev"
             status=$(curl -sS --max-time 12 -o /tmp/body -w '%{http_code}' "$base/api/v1/health")
             body=$(cat /tmp/body)
@@ -100,7 +100,7 @@ jobs:
             done
           done
           echo "PASS: Core and four Edge routes passed D1 health, capacity, VLESS and Trojan gateway handshake checks."
-          api="https://zerynx-engine-prod-v2.$CF_WORKERS_SUBDOMAIN.workers.dev"
+          api="https://zerynx-coordinator-01.$CF_WORKERS_SUBDOMAIN.workers.dev"
           ready=false
           for attempt in $(seq 1 12); do
             curl -fsS --max-time 12 "$api/api/v1/capacity" -o /tmp/core-capacity
