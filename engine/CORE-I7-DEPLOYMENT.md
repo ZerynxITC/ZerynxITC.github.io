@@ -8,7 +8,7 @@
 - 2 gateway Workers and 2 subscription-delivery Workers
 - 1 coordinator and 1 shared optimizer Worker
 - 5 isolated recovery Workers
-- **25 generated Worker deployments total** (20 main + 5 recovery)
+- **27 generated Worker deployments total** (22 main + 5 recovery)
 
 The 42 logical repositories, 28 engine modules, 28 gateway paths and 14 optimizer passes are logical components mapped onto this fleet. They are not additional Cloudflare Workers.
 
