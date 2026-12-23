@@ -39,7 +39,7 @@ test("fast edge ping is independent of D1 health and has explicit CORS", async (
 
 test("config page displays live cards and per-server account progress", async () => {
   const html = await readFile(new URL("../../config.html", import.meta.url), "utf8");
-  for (const text of ["مسیر اختصاصی ۰۱", "مسیر چنددرگاهی ۰۲", "مسیر چنددرگاهی ۰۳", "مسیر چنددرگاهی ۰۴", "🇩🇪", "🇬🇧", "🇺🇸", "🇹🇷", "LIVE", "account-track", "radarStatus", "/api/v1/ping"]) {
+  for (const text of ["مسیر اختصاصی ۰۱", "مسیر چنددرگاهی ۰۲", "مسیر چنددرگاهی ۰۳", "مسیر چنددرگاهی ۰۴", "flag:\"01\"", "flag:\"02\"", "flag:\"03\"", "flag:\"04\"", "LIVE", "account-track", "radarStatus", "/api/v1/ping"]) {
     assert.ok(html.includes(text), "missing Config Center UI feature: " + text);
   }
   assert.match(html, /capacity\.toLocaleString/);
@@ -56,12 +56,12 @@ test("Config Center radar reports median edge RTT and jitter from three independ
   assert.match(html, /jitter:samples\[2\]-samples\[0\]/);
   assert.match(html, /میانه ۳ تست/);
   assert.match(html, /نوسان/);
-  assert.match(html, /پینگ مستقل خروجی کشورها/);
+  assert.match(html, /پینگ مستقل خروجی هر مسیر/);
   assert.match(html, /scheduleRadarRefresh\(20000\)/);
 });
 
 
-test("Germany plan quota is 100 GB and other published quotas remain unchanged", () => {
+test("Route 01 quota is 100 GB and other route quotas remain unchanged", () => {
   assert.deepEqual(getServerPlanQuotas(), [
     { server_code: "DE", quota_gb: 100 },
     { server_code: "GB", quota_gb: 50 },
@@ -79,12 +79,12 @@ test("legacy subscription credentials are recovered from either VLESS or Trojan 
 });
 
 
-test("Config Center no longer advertises a 500 GB Germany plan", async () => {
+test("Config Center keeps the 100 GB Route 01 plan and does not advertise 500 GB", async () => {
   const html = await readFile(new URL("../../config.html", import.meta.url), "utf8");
   const source = await readFile(new URL("../src/app.ts", import.meta.url), "utf8");
   assert.match(html, /quota_gb:100/);
   assert.doesNotMatch(html, /value="500"|quota_gb:500/);
-  assert.match(source, /DE:\{name:"Germany",quota:100\*1024\*\*3,quotaGb:100\}/);
+  assert.match(source, /DE:\{name:"Route 01",quota:100\*1024\*\*3,quotaGb:100\}/);
   assert.doesNotMatch(source, /quota_gb: 500|500\*1024\*\*3|\[15,30,50,100,500\]/);
 });
 
