@@ -328,7 +328,8 @@ async function capacity(env: Env, ctx?: ExecutionContext): Promise<Response> {
         node?.status === "online" && Number.isFinite(checkedAt) &&
         Date.now() - checkedAt <= 120_000;
       const capacityAvailable=active_accounts<p.capacity;
-      const availability=online&&capacityAvailable?"available":!online?"unavailable":"capacity_reached";
+      const degraded = String(node?.last_error || "").startsWith("GATEWAY_DEGRADED_");
+      const availability=online&&capacityAvailable?(degraded?"degraded":"available"):!online?"unavailable":"capacity_reached";
       return {
         server_code:p.server_code,
         name:p.name,
