@@ -7,7 +7,7 @@ This branch defines 22 main Worker roles and five independent recovery Workers.
 - 7 core Workers run the existing engine application and bind to the same three D1 stores and two KV namespaces.
 - 4 radar pools execute the 70 logical radar tasks (35 IP + 35 DNS). Each pool receives at most four tasks per invocation.
 - 3 config testers independently validate VLESS and Trojan profiles.
-- 2 gateways and 2 subscription delivery Workers forward to the coordinator.
+- 4 route-specific gateways and 2 subscription delivery Workers forward to the coordinator.
 - 1 optimizer ranks candidate evidence.
 - 1 coordinator routes requests across seven cores and schedules radar waves.
 
@@ -57,4 +57,4 @@ Set secrets only after the staging Workers have been created. Never commit secre
 | CLOUDFLARE_API_TOKEN | recovery deployment Worker | Least-privilege Workers Scripts read/edit token |
 | KNOWN_GOOD_VERSIONS_JSON | recovery repair Worker | Per-worker known-good version UUID map |
 
-The recovery deployment Worker also needs the account ID. Keep AUTO_REPAIR_ENABLED=false until all 25 target URLs, settings bindings, known-good versions, and post-rollback validation have been confirmed. The 7 cores each bind to the same three D1 stores and two KV namespaces; they do not create per-core physical duplicates.
+The recovery deployment Worker also needs the account ID. Keep AUTO_REPAIR_ENABLED=false until all 27 target URLs, settings bindings, known-good versions, and post-rollback validation have been confirmed. The 7 cores each bind to the same three D1 stores and two KV namespaces; they do not create per-core physical duplicates.
