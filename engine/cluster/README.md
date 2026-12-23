@@ -1,6 +1,6 @@
 # ZERYNX CORE i7 multi ultra — cluster layout
 
-This branch defines 20 main Worker roles and five independent recovery Workers.
+This branch defines 22 main Worker roles and five independent recovery Workers.
 
 ## Main Worker roles
 
@@ -38,7 +38,7 @@ The 70 logical tasks are deterministically distributed across four radar pools. 
 - Auto-repair is disabled by default until credentials and known-good version UUIDs are configured.
 - Recovery uses Cloudflare's deployment API without force mode.
 - No D1/KV namespace is deleted or recreated during rollback.
-- All 25 Workers are generated as deployable Wrangler configs by generate-configs.mjs.
+- All 27 Workers are generated as deployable Wrangler configs by generate-configs.mjs.
 
 
 ## Secret and binding checklist
