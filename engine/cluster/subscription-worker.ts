@@ -3,7 +3,7 @@ interface Env { CORE?:Fetcher; }
 export default {
  async fetch(request:Request,env:Env):Promise<Response>{
   const url=new URL(request.url);
-  if(request.method==="GET"&&url.pathname==="/health"){
+  if(request.method==="GET"&&(url.pathname==="/health"||url.pathname==="/")){
    if(!env.CORE)return Response.json({ok:false,role:"subscription-delivery",status:"upstream_missing"},{status:503});
    try{const upstream=await env.CORE.fetch(new Request("https://internal/api/v1/health"));return Response.json({ok:upstream.ok,role:"subscription-delivery",status:upstream.ok?"ready":"upstream_unavailable"},{status:upstream.ok?200:503});}
    catch{return Response.json({ok:false,role:"subscription-delivery",status:"upstream_unavailable"},{status:503});}
