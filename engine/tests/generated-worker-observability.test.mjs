@@ -13,7 +13,7 @@ test("all generated production Workers enable Cloudflare runtime observability",
 });
 
 test("generated Core Workers use the guarded Core entrypoint and retain required runtime bindings", () => {
-  assert.match(generator, /common\\(worker\\.name, "\\.\\.\\/\\.\\.\\/src\\/core-entry\\.ts", vars, extras, true\\)/);
+  assert.ok(generator.includes('config = common(worker.name, "../../src/core-entry.ts", vars, extras, true);'));
   assert.doesNotMatch(generator, /common\\(worker\\.name, "\\.\\.\\/\\.\\.\\/src\\/app\\.ts"/);
   assert.match(generator, /service\("TESTER_0" \+ i, "zerynx-config-tester-0" \+ i\)/);
   assert.match(generator, /'APP_ENV = "production"'/);
