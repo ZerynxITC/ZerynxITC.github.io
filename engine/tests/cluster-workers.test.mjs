@@ -173,3 +173,42 @@ test("Core fallback host parser rejects URL decorations and deduplicates entries
   ]));
   assert.deepEqual(hosts, [valid]);
 });
+
+
+test("Coordinator falls back to public Core URLs when a Service Binding returns 404", async () => {
+  const originalFetch = globalThis.fetch;
+  const hosts = Array.from({length:7},(_,i)=>"https://zerynx-core-"+String(i+1).padStart(2,"0")+"-v2.47-agent.workers.dev");
+  let fallbackCalls = 0;
+  try {
+    globalThis.fetch = async request => {
+      fallbackCalls++;
+      const host = new URL(request.url).hostname;
+      const match = host.match(/core-(\\d{2})-v2/);
+      assert.ok(match, "fallback must target a configured Core host");
+      return Response.json({ok:true,role:"core",core_id:match[1],databases:{main:true,radar:true,telemetry:true},kv:{rate_limit:true,bot_state:true}});
+    };
+    const env = {
+      CORE_HOSTS_JSON: JSON.stringify(hosts),
+      RADAR_01:{fetch:async()=>Response.json({ok:true,role:"radar"})},
+      RADAR_02:{fetch:async()=>Response.json({ok:true,role:"radar"})},
+      RADAR_03:{fetch:async()=>Response.json({ok:true,role:"radar"})},
+      RADAR_04:{fetch:async()=>Response.json({ok:true,role:"radar"})},
+      TESTER_01:{fetch:async()=>Response.json({ok:true,role:"tester"})},
+      TESTER_02:{fetch:async()=>Response.json({ok:true,role:"tester"})},
+      TESTER_03:{fetch:async()=>Response.json({ok:true,role:"tester"})},
+      OPTIMIZER:{fetch:async()=>Response.json({ok:true,role:"optimizer"})}
+    };
+    for(let i=1;i<=7;i++) env["CORE_"+String(i).padStart(2,"0")] = {
+      fetch:async()=>new Response("service binding route not found",{status:404})
+    };
+    const response=await coordinator.fetch(new Request("https://cluster.example/api/v1/health"),env);
+    assert.equal(response.status,200);
+    assert.equal(fallbackCalls,7);
+    const body=await response.json();
+    assert.equal(body.ok,true);
+    assert.equal(body.cores.length,7);
+    assert.equal(body.cores.every(core=>core.ok),true);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
