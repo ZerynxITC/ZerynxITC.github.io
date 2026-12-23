@@ -257,7 +257,16 @@ jobs:
               echo "::error::$worker failed its role-specific health check"
               if [[ "$worker" == zerynx-core-* ]]; then
                 echo "::group::Runtime tail for $worker"
-                timeout 12s npx wrangler tail "$worker" --format pretty || true
+                tail_log="$(mktemp)"
+                timeout 8s npx wrangler tail "$worker" --format pretty > "$tail_log" 2>&1 &
+                tail_pid=$!
+                sleep 2
+                curl -sS --max-time 10 "$base$health_path" -o /tmp/zerynx-health-runtime-retry || true
+                sleep 1
+                kill "$tail_pid" 2>/dev/null || true
+                wait "$tail_pid" 2>/dev/null || true
+                cat "$tail_log" || true
+                rm -f "$tail_log"
                 echo "::endgroup::"
               fi
               failed=$((failed + 1))
