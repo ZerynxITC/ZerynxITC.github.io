@@ -77,18 +77,29 @@ async function readBody(request: Request): Promise<Record<string, unknown> | nul
   if (!reader) return {};
   const chunks: Uint8Array[] = [];
   let size = 0;
-  while (true) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    size += value.byteLength;
-    if (size > 8192) { await reader.cancel(); return null; }
-    chunks.push(value);
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      size += value.byteLength;
+      if (size > 8192) {
+        try { await reader.cancel("REQUEST_BODY_TOO_LARGE"); } catch {}
+        return null;
+      }
+      chunks.push(value);
+    }
+  } catch (error) {
+    console.warn("ZERYNX_RECOVERY_BODY_READ_FAILURE", error instanceof Error ? error.message.slice(0, 160) : "STREAM_READ_FAILED");
+    try { await reader.cancel(); } catch {}
+    return null;
+  } finally {
+    try { reader.releaseLock(); } catch {}
   }
   try {
     const bytes = new Uint8Array(size);
     let offset = 0;
     for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.byteLength; }
-    const parsed: unknown = JSON.parse(new TextDecoder().decode(bytes));
+    const parsed: unknown = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes));
     return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed as Record<string, unknown> : null;
   } catch { return null; }
 }
@@ -478,17 +489,23 @@ export default {
     }));
   },
   async fetch(request: Request, env: Env): Promise<Response> {
-    const url = new URL(request.url);
     const role = String(env.RECOVERY_ROLE || "");
-    if (request.method === "GET" && url.pathname === "/health") {
-      return json({ ok: true, worker: env.WORKER_NAME || "zerynx-recovery", role, status: "ready" });
+    try {
+      const url = new URL(request.url);
+      if (request.method === "GET" && url.pathname === "/health") {
+        return json({ ok: true, worker: env.WORKER_NAME || "zerynx-recovery", role, status: "ready" });
+      }
+      if (request.method !== "POST") return json({ ok: false, error: "METHOD_NOT_ALLOWED" }, 405);
+      if (role === "watchdog" && url.pathname === "/internal/scan") return await watchdog(request, env);
+      if (role === "diagnostician" && url.pathname === "/internal/diagnose") return await diagnostician(request, env);
+      if (role === "repair" && url.pathname === "/internal/repair") return await repair(request, env);
+      if (role === "deployment" && url.pathname === "/internal/dispatch") return await deployment(request, env);
+      if (role === "validator" && url.pathname === "/internal/verify") return await validator(request, env);
+      return json({ ok: false, error: "NOT_FOUND" }, 404);
+    } catch (error) {
+      const message = error instanceof Error ? error.message.slice(0, 200) : "UNEXPECTED_RECOVERY_HANDLER_FAILURE";
+      console.error("ZERYNX_RECOVERY_HANDLER_FAILURE", role, request.method, message);
+      return json({ ok: false, error: "RECOVERY_HANDLER_FAILURE" }, 503);
     }
-    if (request.method !== "POST") return json({ ok: false, error: "METHOD_NOT_ALLOWED" }, 405);
-    if (role === "watchdog" && url.pathname === "/internal/scan") return watchdog(request, env);
-    if (role === "diagnostician" && url.pathname === "/internal/diagnose") return diagnostician(request, env);
-    if (role === "repair" && url.pathname === "/internal/repair") return repair(request, env);
-    if (role === "deployment" && url.pathname === "/internal/dispatch") return deployment(request, env);
-    if (role === "validator" && url.pathname === "/internal/verify") return validator(request, env);
-    return json({ ok: false, error: "NOT_FOUND" }, 404);
   }
 };
