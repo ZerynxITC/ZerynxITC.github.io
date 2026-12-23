@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 
 const worker = readFileSync(new URL("../src/app.ts", import.meta.url), "utf8");
 const dashboard = readFileSync(new URL("../../subscription.html", import.meta.url), "utf8");
+const configPage = readFileSync(new URL("../../config.html", import.meta.url), "utf8");
 
 test("subscription status header is permitted by Worker CORS preflight", () => {
   assert.match(worker, /Access-Control-Allow-Headers[^\n]*X-Zerynx-Subscription-Mode/);
@@ -78,4 +79,13 @@ test("public issuance lock is acquired only after transport profiles are generat
   assert.match(create, /ZERYNX_CONFIG_GENERATION_FAILURE/);
   assert.match(create, /CONFIG_GENERATION_FAILED/);
   assert.match(create, /ZERYNX_ISSUANCE_LOCK_CLEANUP_FAILURE/);
+});
+
+
+test("config and subscription pages retry only idempotent reads across the gateway pool", () => {
+  for (const page of [configPage, dashboard]) {
+    assert.match(page, /safeToRetry=method==="GET"\|\|method==="HEAD"\|\|method==="OPTIONS"/);
+    assert.match(page, /if\(safeToRetry&&\[502,503,504\]\.includes\(response\.status\)/);
+    assert.match(page, /if\(!safeToRetry\)throw error/);
+  }
 });
