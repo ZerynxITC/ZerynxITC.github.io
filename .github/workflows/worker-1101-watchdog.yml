@@ -29,10 +29,14 @@ jobs:
         run: |
           set -uo pipefail
           workers=(
-            "zerynx-engine-prod-v2"
-            "zerynx-config-edge-2"
-            "zerynx-config-edge-3"
-            "zerynx-config-edge-4"
+            "zerynx-coordinator-01"
+            "zerynx-core-01" "zerynx-core-02" "zerynx-core-03" "zerynx-core-04" "zerynx-core-05" "zerynx-core-06" "zerynx-core-07"
+            "zerynx-radar-pool-01" "zerynx-radar-pool-02" "zerynx-radar-pool-03" "zerynx-radar-pool-04"
+            "zerynx-config-tester-01" "zerynx-config-tester-02" "zerynx-config-tester-03"
+            "zerynx-gateway-01" "zerynx-gateway-02" "zerynx-gateway-03" "zerynx-gateway-04"
+            "zerynx-subscription-01" "zerynx-subscription-02"
+            "zerynx-optimizer-01"
+            "zerynx-recovery-watchdog" "zerynx-recovery-diagnostician" "zerynx-recovery-repair" "zerynx-recovery-deployment" "zerynx-recovery-validator"
           )
           incident=0
           {
