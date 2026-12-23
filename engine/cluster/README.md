@@ -34,7 +34,7 @@ The 70 logical tasks are deterministically distributed across four radar pools. 
 
 ## Safety
 
-- Main remains untouched; all work is confined to the feature branch.
+- Architecture and tests are maintained on main; CI performs static checks and dry-runs only, while production deployment remains manual and confirmation-gated.
 - Auto-repair is disabled by default until credentials and known-good version UUIDs are configured.
 - Recovery uses Cloudflare's deployment API without force mode.
 - No D1/KV namespace is deleted or recreated during rollback.
