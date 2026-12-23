@@ -20,10 +20,11 @@ test("shared Gateway nodes require the Gateway health contract, not a proxied Co
   assert.match(app, /GATEWAY_DEGRADED_/);
 });
 
-test("config cards normalize route codes before selecting country flags", async () => {
+test("config cards normalize logical route codes and display neutral route markers", async () => {
   const page = await read("../config.html");
   assert.match(page, /String\(p\.server_code\|\|""\)\.trim\(\)\.toUpperCase\(\)/);
-  for (const flag of ["🇩🇪", "🇬🇧", "🇺🇸", "🇹🇷"]) assert.ok(page.includes(flag));
+  for (const marker of ['flag:"01"', 'flag:"02"', 'flag:"03"', 'flag:"04"']) assert.ok(page.includes(marker));
+  for (const countryFlag of ["🇩🇪", "🇬🇧", "🇺🇸", "🇹🇷"]) assert.ok(!page.includes(countryFlag));
 });
 
 test("subscription page keeps the hero description full-width and refreshes live session count", async () => {
