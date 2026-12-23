@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import coordinator from "../cluster/coordinator-worker.ts";
 import subscription from "../cluster/subscription-worker.ts";
 import optimizer from "../cluster/optimizer-worker.ts";
+import gateway from "../src/edge-gateway.ts";
 
 const token="cluster-test-token-with-more-than-32-characters";
 test("coordinator exposes health and refuses to route without core bindings",async()=>{
@@ -30,4 +31,37 @@ test("optimizer requires internal auth and ranks supplied candidates",async()=>{
  assert.equal(bad.status,401);
  const good=await optimizer.fetch(new Request("https://opt.example/internal/optimize",{method:"POST",headers:{authorization:"Bearer "+token,"content-type":"application/json"},body:JSON.stringify({candidates:[{value:"fast",evidence:{latencyMs:50,successRate:1,freshnessSeconds:1,sampleCount:10}}]})}),{INTERNAL_TOKEN:token});
  assert.equal(good.status,200);const body=await good.json();assert.equal(body.ranked[0].value,"fast");
+});
+
+
+test("gateway routes directly to the seven-core pool and fails over on read-only upstream failures", async () => {
+  let calls = 0;
+  const env = {};
+  for (let i=1;i<=7;i++) env["CORE_0"+i] = { fetch: async () => {
+    calls++;
+    if (i===7) return Response.json({ok:true,core:i});
+    throw new Error("CORE_OFFLINE");
+  }};
+  const response = await gateway.fetch(new Request("https://gateway.example/api/v1/health"),env);
+  assert.equal(response.status,200);
+  assert.equal((await response.json()).core,7);
+  assert.equal(calls,7);
+});
+
+test("gateway does not replay state-changing requests across cores", async () => {
+  let calls = 0;
+  const env = {};
+  for (let i=1;i<=7;i++) env["CORE_0"+i] = { fetch: async () => { calls++; return Response.json({ok:false},{status:503}); }};
+  const response = await gateway.fetch(new Request("https://gateway.example/api/v1/configs/create",{method:"POST",body:"{}",headers:{"content-type":"application/json"}}),env);
+  assert.equal(response.status,503);
+  assert.equal(calls,1);
+});
+
+test("gateway health is degraded only when every core binding is unavailable", async () => {
+  const env={CORE_01:{fetch:async()=>Response.json({ok:true})}};
+  const response=await gateway.fetch(new Request("https://gateway.example/health"),env);
+  assert.equal(response.status,200);
+  const body=await response.json();
+  assert.equal(body.role,"gateway");
+  assert.equal(body.healthy_cores,1);
 });
