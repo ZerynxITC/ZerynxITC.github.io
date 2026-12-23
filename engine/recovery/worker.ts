@@ -114,7 +114,7 @@ export function parseTargets(raw: string | undefined): Target[] {
   });
 }
 
-export async function probeTargetexport async function probeTarget(target: Target): Promise<{ failure: string; status: number; excerpt: string }> {
+export async function probeTarget(target: Target): Promise<{ failure: string; status: number; excerpt: string }> {
   const role = WORKER_LAYOUT.find((worker) => worker.name === target.name)?.role;
 
   // Core root and /__boot are deliberately shell-only liveness routes. They
@@ -217,7 +217,7 @@ export async function probeTargetexport async function probeTarget(target: Targe
     : { failure: "unavailable", status: lastStatus, excerpt: "HEALTH_ENDPOINT_NOT_FOUND" };
 }
 
-async function callServiceasync function callService(service: Fetcher | undefined, path: string, token: string, payload: unknown): Promise<Response> {
+async function callService(service: Fetcher | undefined, path: string, token: string, payload: unknown): Promise<Response> {
   if (!service) return json({ ok: false, error: "SERVICE_BINDING_NOT_CONFIGURED" }, 503);
   return service.fetch(new Request("https://internal" + path, {
     method: "POST",
@@ -294,7 +294,7 @@ async function runWatchdog(env: Env, offset = 0): Promise<Response> {
   return json({ ok: true, total_targets: targets.length, checked: batch.length, next_offset: (start + batch.length) % targets.length, incidents: checked.filter(Boolean) });
 }
 
-async function watchdogasync function watchdog(request: Request, env: Env): Promise<Response> {
+async function watchdog(request: Request, env: Env): Promise<Response> {
   if (!authorized(request, env)) return json({ ok: false, error: "UNAUTHORIZED" }, 401);
   const body = await readBody(request);
   if (!body) return json({ ok: false, error: "INVALID_OR_OVERSIZED_JSON" }, 400);
