@@ -84,6 +84,11 @@ async function main() {
     console.log("PASS: " + worker + " has no 1101 signature; no DELETE performed.");
     return;
   }
+  if (args.includes("--check-only")) {
+    console.log("CONFIRMED_1101 " + worker + incident.path);
+    process.exitCode = 10;
+    return;
+  }
   console.warn("::warning::Confirmed 1101 on " + worker + incident.path + "; preparing same-name replacement.");
   const before = await settings(worker);
   if (!before.response.ok || before.payload?.success !== true || !Array.isArray(before.payload?.result?.bindings)) {
