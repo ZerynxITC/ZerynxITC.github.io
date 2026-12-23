@@ -45,7 +45,7 @@ test("watchdog refuses scans without authentication and without an allowlisted t
 
 test("repair worker is fail-closed unless auto-repair is explicitly enabled", async () => {
   const response = await invoke("repair", "/internal/repair", {
-    incident: { worker: "zerynx-core-01-v1" },
+    incident: { worker: "zerynx-core-01-v2" },
     evidence: { failure: "runtime_1101" }
   }, { AUTO_REPAIR_ENABLED: "false" });
   assert.equal(response.status, 423);
@@ -64,7 +64,7 @@ test("deployment worker rejects unapproved workers and missing GitHub credential
 
 test("validator rejects targets that are not explicitly allowlisted", async () => {
   const response = await invoke("validator", "/internal/verify", {
-    worker: "zerynx-core-01-v1"
+    worker: "zerynx-core-01-v2"
   }, { TARGET_WORKERS_JSON: "[]" });
   assert.equal(response.status, 400);
 });
@@ -72,16 +72,16 @@ test("validator rejects targets that are not explicitly allowlisted", async () =
 test("target allowlist accepts only known Worker names and HTTPS workers.dev origins", async () => {
   const { parseTargets } = await import("../recovery/worker.ts");
   assert.deepEqual(parseTargets(JSON.stringify([
-    {name:"zerynx-core-01-v1",url:"https://zerynx-core-01-v1.example.workers.dev"},
+    {name:"zerynx-core-01-v2",url:"https://zerynx-core-01-v2.example.workers.dev"},
     {name:"zerynx-core-99",url:"https://zerynx-core-99.example.workers.dev"},
-    {name:"zerynx-core-02-v1",url:"http://zerynx-core-02-v1.example.workers.dev"},
+    {name:"zerynx-core-02-v2",url:"http://zerynx-core-02-v2.example.workers.dev"},
     {name:"zerynx-core-03",url:"https://example.com"}
-  ])), [{name:"zerynx-core-01-v1",url:"https://zerynx-core-01-v1.example.workers.dev"}]);
+  ])), [{name:"zerynx-core-01-v2",url:"https://zerynx-core-01-v2.example.workers.dev"}]);
 });
 
 test("deployment worker fails closed when Cloudflare credentials are absent", async () => {
   const response = await invoke("deployment", "/internal/dispatch", {
-    worker: "zerynx-core-01-v1",
+    worker: "zerynx-core-01-v2",
     version_id: "12345678-1234-4234-9234-123456789012",
     incident_id: "incident-123456"
   });
@@ -97,7 +97,7 @@ test("repair records an atomic D1 budget attempt before dispatching the pinned v
       return {
         bind(...values) {
           if (sql.startsWith("DELETE")) return { run: async () => { deleteRan = true; return {}; } };
-          return { first: async () => { inserted = true; assert.match(sql, /RETURNING id/); assert.equal(values[1], "zerynx-core-01-v1"); return { id: values[0] }; } };
+          return { first: async () => { inserted = true; assert.match(sql, /RETURNING id/); assert.equal(values[1], "zerynx-core-01-v2"); return { id: values[0] }; } };
         }
       };
     }
@@ -106,19 +106,19 @@ test("repair records an atomic D1 budget attempt before dispatching the pinned v
   const DEPLOYMENT = { fetch: async (request) => {
     dispatched = true;
     const body = await request.json();
-    assert.equal(body.worker, "zerynx-core-01-v1");
+    assert.equal(body.worker, "zerynx-core-01-v2");
     assert.equal(body.version_id, "12345678-1234-4234-9234-123456789012");
     return Response.json({ ok: true, dispatched: true }, { status: 200 });
   }};
   const response = await invoke("repair", "/internal/repair", {
-    incident: { id: "incident-123456", worker: "zerynx-core-01-v1" },
+    incident: { id: "incident-123456", worker: "zerynx-core-01-v2" },
     evidence: { failure: "runtime_1101" }
   }, {
     AUTO_REPAIR_ENABLED: "true",
     DB,
     RECOVERY_STATE,
     DEPLOYMENT,
-    KNOWN_GOOD_VERSIONS_JSON: JSON.stringify({ "zerynx-core-01-v1": "12345678-1234-4234-9234-123456789012" })
+    KNOWN_GOOD_VERSIONS_JSON: JSON.stringify({ "zerynx-core-01-v2": "12345678-1234-4234-9234-123456789012" })
   });
   assert.equal(response.status, 200);
   assert.equal(deleteRan, true);
@@ -142,12 +142,12 @@ test("deployment applies only the pinned 100-percent version and validates after
     const VALIDATOR = { fetch: async (request) => {
       validated = true;
       const body = await request.json();
-      assert.equal(body.worker, "zerynx-core-01-v1");
+      assert.equal(body.worker, "zerynx-core-01-v2");
       return Response.json({ ok: true, worker: body.worker });
     }};
     const account = "a".repeat(32);
     const response = await invoke("deployment", "/internal/dispatch", {
-      worker: "zerynx-core-01-v1",
+      worker: "zerynx-core-01-v2",
       version_id: "12345678-1234-4234-9234-123456789012",
       incident_id: "incident-123456"
     }, {
@@ -158,7 +158,7 @@ test("deployment applies only the pinned 100-percent version and validates after
     assert.equal(response.status, 200);
     const body = await response.json();
     assert.equal(body.stage, "rollback_verified");
-    assert.equal(capturedUrl, "https://api.cloudflare.com/client/v4/accounts/" + account + "/workers/scripts/zerynx-core-01-v1/deployments");
+    assert.equal(capturedUrl, "https://api.cloudflare.com/client/v4/accounts/" + account + "/workers/scripts/zerynx-core-01-v2/deployments");
     assert.deepEqual(capturedBody.versions, [{ version_id: "12345678-1234-4234-9234-123456789012", percentage: 100 }]);
     assert.equal("force" in capturedBody, false);
     assert.equal(validated, true);
@@ -176,7 +176,7 @@ test("deployment stops safely when Cloudflare rejects an incompatible known-good
   try {
     const VALIDATOR = { fetch: async () => { validated = true; return Response.json({ ok: true }); } };
     const response = await invoke("deployment", "/internal/dispatch", {
-      worker: "zerynx-core-01-v1",
+      worker: "zerynx-core-01-v2",
       version_id: "12345678-1234-4234-9234-123456789012",
       incident_id: "incident-123456"
     }, {
@@ -195,7 +195,7 @@ test("deployment stops safely when Cloudflare rejects an incompatible known-good
 
 test("recovery requires the full binding set before a known-good rollback",async()=>{
  const {getRequiredBindingNames,findMissingBindings}=await import("../recovery/worker.ts");
- const core=getRequiredBindingNames("zerynx-core-01-v1");
+ const core=getRequiredBindingNames("zerynx-core-01-v2");
  assert.ok(core.includes("DB")&&core.includes("RADAR_DB")&&core.includes("TELEMETRY_DB"));
  assert.ok(core.includes("TESTER_01")&&core.includes("BOT_STATE"));
  const missing=findMissingBindings(core,[{name:"DB"},{name:"RADAR_DB"},{name:"TELEMETRY_DB"},{name:"RATE_LIMIT"},{name:"BOT_STATE"}]);
