@@ -4,10 +4,16 @@ import worker from "../src/index.ts";
 
 const ctx = { waitUntil() {}, passThroughOnException() {} };
 
-test("app bootstrap serves root readiness without storage bindings", async () => {
+test("app root does not claim readiness when storage bindings are missing", async () => {
   const response = await worker.fetch(new Request("https://example.test/"), {}, ctx);
-  assert.equal(response.status, 200);
-  assert.deepEqual(await response.json(), { ok: true, status: "ready" });
+  assert.equal(response.status, 503);
+  assert.deepEqual(await response.json(), {
+    ok: false,
+    status: "temporarily_unavailable",
+    databases: { main: false, radar: false, telemetry: false },
+    role: "core",
+    core_id: null
+  });
 });
 
 test("app bootstrap returns a controlled 503 when D1 is absent", async () => {
@@ -16,7 +22,9 @@ test("app bootstrap returns a controlled 503 when D1 is absent", async () => {
   assert.deepEqual(await response.json(), {
     ok: false,
     status: "temporarily_unavailable",
-    databases: { main: false, radar: false, telemetry: false }
+    databases: { main: false, radar: false, telemetry: false },
+    role: "core",
+    core_id: null
   });
 });
 
