@@ -14,7 +14,8 @@ function database() {
 
 test("Core root and health aliases report actual D1 readiness and identity", async () => {
   const db = database();
-  const env = { DB: db, RADAR_DB: db, TELEMETRY_DB: db, CORE_ID: "03" };
+  const kv = { get: async () => null };
+  const env = { DB: db, RADAR_DB: db, TELEMETRY_DB: db, RATE_LIMIT: kv, BOT_STATE: kv, CORE_ID: "03" };
   for (const path of ["/", "/health", "/api/v1/health"]) {
     const response = await core.fetch(new Request("https://core.example" + path), env);
     assert.equal(response.status, 200, path);
@@ -23,6 +24,7 @@ test("Core root and health aliases report actual D1 readiness and identity", asy
     assert.equal(body.role, "core", path);
     assert.equal(body.core_id, "03", path);
     assert.deepEqual(body.databases, { main: true, radar: true, telemetry: true });
+    assert.deepEqual(body.kv, { rate_limit: true, bot_state: true });
   }
 });
 
