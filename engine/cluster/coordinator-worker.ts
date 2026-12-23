@@ -17,20 +17,31 @@ function coreBindings(env:Env):Fetcher[]{return [env.CORE_01,env.CORE_02,env.COR
 function radarBindings(env:Env):Array<Fetcher|undefined>{return [env.RADAR_01,env.RADAR_02,env.RADAR_03,env.RADAR_04];}
 let coreHealthCacheUntil=0;
 let healthyCoreCache:Fetcher[]=[];
+let coreHealthCacheBindings:Fetcher[]=[];
 let coreHealthPromise:Promise<Fetcher[]>|null=null;
 async function getHealthyCoreBindings(env:Env):Promise<Fetcher[]>{
  const bindings=coreBindings(env);
  if(!bindings.length)return [];
+ const sameBindings=bindings.length===coreHealthCacheBindings.length&&bindings.every((binding,index)=>binding===coreHealthCacheBindings[index]);
+ if(!sameBindings){
+  coreHealthCacheBindings=bindings;
+  coreHealthCacheUntil=0;
+  healthyCoreCache=[];
+  coreHealthPromise=null;
+ }
  if(Date.now()<coreHealthCacheUntil)return healthyCoreCache;
  if(!coreHealthPromise){
-  coreHealthPromise=Promise.all(bindings.map(async binding=>{
+  let pending:Promise<Fetcher[]>;
+  pending=Promise.all(bindings.map(async binding=>{
    try{return (await binding.fetch(new Request("https://internal/api/v1/ping"))).ok?binding:null;}
    catch{return null;}
   })).then(results=>{
-   healthyCoreCache=results.filter((item):item is Fetcher=>!!item);
-   coreHealthCacheUntil=Date.now()+3000;
-   return healthyCoreCache;
-  }).finally(()=>{coreHealthPromise=null;});
+   const healthy=results.filter((item):item is Fetcher=>!!item);
+   const stillCurrent=bindings.length===coreHealthCacheBindings.length&&bindings.every((binding,index)=>binding===coreHealthCacheBindings[index]);
+   if(stillCurrent){healthyCoreCache=healthy;coreHealthCacheUntil=Date.now()+3000;}
+   return healthy;
+  }).finally(()=>{if(coreHealthPromise===pending)coreHealthPromise=null;});
+  coreHealthPromise=pending;
  }
  return coreHealthPromise;
 }
