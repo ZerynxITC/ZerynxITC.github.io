@@ -776,8 +776,7 @@ export async function validateGeneratedConfigs(
         if (third.kind === "pass") return { config: original, verified: true, replaced: false, timeoutKept: false };
         if (third.kind === "infra") throw new Error("CONFIG_TESTER_INFRASTRUCTURE_FAILURE:" + (third.error || "unknown"));
         if (third.kind === "timeout") {
-          // Never persist a profile that could not be positively verified.
-          throw new Error("CONFIG_VALIDATION_INCONCLUSIVE:" + original.profile_id);
+          // The original endpoint did not prove usable; continue to a separately generated alternate.
         }
       }
     }
