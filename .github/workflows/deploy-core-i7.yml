@@ -252,35 +252,6 @@ jobs:
               --probe-path /api/v1/health
           done
 
-      - name: Capture Cloudflare runtime exceptions if 1101 replacement fails
-        if: failure()
-        working-directory: engine
-        env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ env.CF_ACCOUNT_ID }}
-        shell: bash
-        run: |
-          set +e
-          for worker in zerynx-core-01 zerynx-core-02 zerynx-core-03 zerynx-core-04 zerynx-core-05 zerynx-core-06 zerynx-core-07; do
-            log_file="$(mktemp)"
-            body_file="$(mktemp)"
-            echo "Collecting runtime trace for $worker"
-            timeout 18s npx wrangler tail "$worker" --format pretty > "$log_file" 2>&1 &
-            tail_pid=$!
-            sleep 3
-            base="https://$worker.$CF_WORKERS_SUBDOMAIN.workers.dev"
-            curl -sS --max-time 10 "$base/api/v1/ping" -o "$body_file" || true
-            curl -sS --max-time 10 "$base/api/v1/health" -o /dev/null || true
-            wait "$tail_pid" || true
-            echo "RUNTIME_TRACE_BEGIN $worker"
-            tail -n 120 "$log_file"
-            echo "RUNTIME_TRACE_RESPONSE $worker"
-            head -c 1000 "$body_file"
-            echo
-            echo "RUNTIME_TRACE_END $worker"
-            rm -f "$log_file" "$body_file"
-          done
-
       - name: Verify health once and keep coordinator connected to the site
         working-directory: engine
         shell: bash
