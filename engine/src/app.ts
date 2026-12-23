@@ -1029,7 +1029,9 @@ async function getSubscriptionHealthyHosts(request: Request, env: Env, route: st
     return healthy;
   }
   console.warn("ZERYNX_SUBSCRIPTION_EDGE_PROBE_ALL_FAILED", route);
-  return candidates;
+  // Do not rebuild subscription links against gateways that just failed readiness.
+  // The caller falls back to the last persisted profile set instead.
+  return [];
 }
 
 async function latestSubscriptionProfiles(
