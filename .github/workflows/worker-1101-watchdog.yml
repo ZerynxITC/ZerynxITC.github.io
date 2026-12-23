@@ -1,8 +1,7 @@
 name: ZERYNX Worker 1101 Watchdog
 
 on:
-  schedule:
-    - cron: "*/5 * * * *"
+  # Manual-only: do not run automatic 1101 scans unless explicitly requested.
   workflow_dispatch:
 
 permissions:
@@ -15,6 +14,7 @@ concurrency:
 
 jobs:
   monitor-and-repair:
+    if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     env:
