@@ -1,7 +1,7 @@
 import { probeD1 } from "./d1-health.ts";
 import { readBoundedJson } from "./request-body.ts";
 import { enforceRateLimit } from "./rate-limit.ts";
-import { WORKER_LAYOUT, getCoreTopology, validateWorkerLayout, getTesterAssignment, rankCandidatesDual, CORE_COUNT, MAIN_WORKER_COUNT, RECOVERY_WORKER_COUNT, TOTAL_WORKER_COUNT } from "./core-i7.ts";
+import { WORKER_LAYOUT, getCoreTopology, validateWorkerLayout, rankCandidatesDual, CORE_COUNT, MAIN_WORKER_COUNT, RECOVERY_WORKER_COUNT, TOTAL_WORKER_COUNT } from "./core-i7.ts";
 // @ts-ignore -- vendored JavaScript Worker source is bundled with Wrangler.
 interface InternalWorkerBinding { fetch(request: Request): Promise<Response>; }
 interface Env {
