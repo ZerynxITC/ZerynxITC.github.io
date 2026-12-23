@@ -41,31 +41,10 @@ test("existing D1/KV resources are reused and only missing resources are created
   assert.match(provision, /POST/);
 });
 
-test("only Core Workers confirmed with 1101 are deleted and recreated with the same name", () => {
-  const replacement = workflow.indexOf("Delete and recreate only Core Workers confirmed with Cloudflare 1101");
-  const health = workflow.indexOf("Verify health of the deployed 27-Worker fleet");
-  assert.ok(replacement >= 0 && health > replacement);
-  const section = workflow.slice(replacement, health);
-  assert.ok(section.includes("cluster/generated/wrangler.zerynx-core-*.toml"));
-  assert.ok(section.includes("replace-worker-on-1101.mjs"));
-  assert.ok(section.includes("--probe-path /api/v1/ping"));
-  assert.ok(section.includes("--probe-path /api/v1/health"));
-  assert.match(replacementScript, /method: "DELETE"/);
-  assert.match(replacementScript, /DELETE_VERIFIED/);
-  assert.match(replacementScript, /Refusing deletion: Wrangler dry-run failed/);
-  assert.match(replacementScript, /bindingSignature/);
-  assert.ok(replacementScript.includes('method: "POST", body: JSON.stringify({ enabled: true })'));
-  assert.match(replacementScript, /same-name recreation failed/);
-  assert.match(replacementScript, /runtime checks still fail/);
-  assert.equal(replacementScript.includes("/d1/database"), false);
-  assert.equal(replacementScript.includes("/storage/kv/namespaces"), false);
-  assert.doesNotMatch(section, /zerynx-subscription-/);
-  assert.ok(section.includes('maintenance_config="cluster/generated/wrangler.zerynx-coordinator-01.maintenance.toml"'));
-  assert.match(section, /--check-only/);
-  assert.match(section, /needs_rebind/);
-  assert.match(section, /No Core Worker returned a confirmed 1101 signature/);
-  assert.match(section, /Expected to detach exactly 7 coordinator Core service bindings/);
-  assert.match(section, /npx wrangler deploy --config "\$maintenance_config"/);
-  assert.match(section, /trap cleanup EXIT/);
-  assert.match(section, /Restoring coordinator Core service bindings after confirmed 1101 replacement checks/);
+test("CORE i7 deployment contains no dedicated 1101 probes or replacement stage", () => {
+  assert.doesNotMatch(workflow, /replace-worker-on-1101\.mjs/);
+  assert.doesNotMatch(workflow, /Delete and recreate only Core Workers confirmed with Cloudflare 1101/);
+  assert.doesNotMatch(workflow, /Capture Cloudflare runtime exceptions if 1101 replacement fails/);
+  assert.match(workflow, /Verify health of the deployed 27-Worker fleet/);
+  assert.match(workflow, /health_path="\/api\/v1\/health"/);
 });
