@@ -62,13 +62,14 @@ body{min-height:100vh;background:radial-gradient(ellipse at 12% 18%,#5a66d51c,tr
 const API_POOL=[API,"https://zerynx-gateway-01.47-agent.workers.dev","https://zerynx-gateway-02.47-agent.workers.dev","https://zerynx-gateway-03.47-agent.workers.dev","https://zerynx-gateway-04.47-agent.workers.dev"];
 let activeAPI=API;
 async function apiFetch(path,options={}){
+ const method=String(options.method||"GET").toUpperCase(),safeToRetry=method==="GET"||method==="HEAD"||method==="OPTIONS";
  let lastError=null;
  for(let i=0;i<API_POOL.length;i++){
   try{
    const response=await fetch(API_POOL[i]+path,options);
-   if([502,503,504].includes(response.status)&&i<API_POOL.length-1){lastError=new Error("GATEWAY_HTTP_"+response.status);try{await response.body?.cancel();}catch{}continue;}
+   if(safeToRetry&&[502,503,504].includes(response.status)&&i<API_POOL.length-1){lastError=new Error("GATEWAY_HTTP_"+response.status);try{await response.body?.cancel();}catch{}continue;}
    activeAPI=API_POOL[i];return response;
-  }catch(error){lastError=error;}
+  }catch(error){lastError=error;if(!safeToRetry)throw error;}
  }
  throw lastError||new Error("ALL_GATEWAYS_UNAVAILABLE");
 }
