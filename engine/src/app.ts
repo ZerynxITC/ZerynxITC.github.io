@@ -805,7 +805,12 @@ export async function validateGeneratedConfigs(
   };
 
   const testableProfiles = configs;
-  const outcomes = await Promise.all(testableProfiles.map(async (original, index) => {
+  const outcomes: Array<{ config: GeneratedTransportConfig; verified: boolean; replaced: boolean; timeoutKept: boolean }> = new Array(testableProfiles.length);
+  // Keep each physical Tester on a single sequential lane; never fan out 24 probes at once.
+  await Promise.all(testers.map(async (_tester, testerIndex) => {
+    for (let index = testerIndex; index < testableProfiles.length; index += testers.length) {
+      const original = testableProfiles[index];
+      outcomes[index] = await (async () => {
     const testerIndex = getTesterAssignment(subscriptionId, index);
     const first = await runTest(original, testerIndex);
     if (first.kind === "pass") return { config: original, verified: true, replaced: false, timeoutKept: false };
@@ -849,6 +854,8 @@ export async function validateGeneratedConfigs(
     }
     if (replacementResult.kind === "infra") throw new Error("CONFIG_TESTER_INFRASTRUCTURE_FAILURE:" + (replacementResult.error || "unknown"));
     throw new Error("CONFIG_REPLACEMENT_FAILED:" + original.profile_id);
+      })();
+    }
   }));
 
   const selected = outcomes.map(item => item.config);
