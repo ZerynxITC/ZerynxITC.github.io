@@ -9,7 +9,7 @@ const replacementScript = await readFile(new URL("../scripts/replace-worker-on-1
 test("CORE i7 production deployment is manual-only and requires explicit confirmation", () => {
   assert.match(workflow, /workflow_dispatch:/);
   assert.doesNotMatch(workflow, /^\s*(push|pull_request):/m);
-  assert.match(workflow, /confirm_deploy:[\s\S]*?type: boolean/);
+  assert.match(workflow, /confirm_deploy:[\s\S]*?default: false[\s\S]*?type: boolean/);
   assert.match(workflow, /if: \$\{\{ inputs\.confirm_deploy == true \}\}/);
   assert.match(workflow, /environment: cloudflare-production/);
 });
