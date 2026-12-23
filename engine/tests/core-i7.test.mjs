@@ -73,6 +73,9 @@ test("recovery budget enforces cooldown and maximum eight attempts in two hours"
 
 test("1101 classifier distinguishes runtime exceptions from ordinary failures", () => {
   assert.equal(classifyWorkerFailure(500,"Error 1101: Worker threw exception"),"runtime_1101");
+  assert.equal(classifyWorkerFailure(500,"Error 1101"),"runtime_1101");
+  assert.equal(classifyWorkerFailure(1101,""),"runtime_1101");
+  assert.equal(classifyWorkerFailure(500,"Error code: 11010"),"http_5xx");
   assert.equal(classifyWorkerFailure(502,"Bad Gateway"),"http_5xx");
   assert.equal(classifyWorkerFailure(0,""),"unavailable");
   assert.equal(classifyWorkerFailure(200,'{"ok":true}'),"healthy");
