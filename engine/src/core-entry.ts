@@ -26,22 +26,29 @@ export async function dispatchCoreRequest(
   healthTimeoutMs = DEFAULT_HEALTH_TIMEOUT_MS
 ): Promise<Response> {
   try {
-    const app = await loadApp();
-    const pathname = new URL(request.url).pathname.replace(/\/+$/, "") || "/";
+    const pathname = new URL(request.url).pathname.replace(/\\/+$/, "") || "/";
     const isHealthRequest = request.method === "GET" &&
       (pathname === "/" || pathname === "/health" || pathname === "/api/v1/health");
 
-    if (!isHealthRequest) return await app.default.fetch(request, env, ctx);
+    const runApplication = async (): Promise<Response> => {
+      // Keep the large application module out of the Core entrypoint's static
+      // evaluation path. Both import and handler errors are caught below.
+      const app = await loadApp();
+      return await app.default.fetch(request, env, ctx);
+    };
 
-    // D1 or a downstream health handler must not leave the health request
-    // pending forever. Return a controlled 503 before the Workers runtime
-    // classifies a never-resolving request as a 1101 exception.
+    if (!isHealthRequest) return await runApplication();
+
+    // Bound the complete health path, including dynamic module loading and D1
+    // health queries. A stalled import or handler becomes a diagnosable 503.
     let timer: ReturnType<typeof setTimeout> | undefined;
     try {
       return await Promise.race([
-        app.default.fetch(request, env, ctx),
+        runApplication(),
         new Promise<Response>(resolve => {
-          timer = setTimeout(() => resolve(healthTimeoutResponse(env.CORE_ID || null, healthTimeoutMs)), healthTimeoutMs);
+          timer = setTimeout(() => resolve(
+            healthTimeoutResponse(env.CORE_ID || null, healthTimeoutMs)
+          ), healthTimeoutMs);
         })
       ]);
     } finally {
