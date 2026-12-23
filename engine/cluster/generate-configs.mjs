@@ -90,7 +90,8 @@ for (const worker of MAIN_WORKERS) {
     const vars = [`ENGINE_BASE_URL = ${toml("https://" + coordinatorHost)}`, `EDGE_HOST_ALLOWLIST = ${toml(JSON.stringify(gatewayHosts))}`].join("\n");
     config = common(worker.name, "../../src/config-probe.ts", vars, "", true);
   } else if (worker.role === "gateway") {
-    config = common(worker.name, "../../src/edge-gateway.ts", "", service("CORE", "zerynx-coordinator-01"), true);
+    const bindings = Array.from({length:7},(_,i)=>service("CORE_0"+(i+1),"zerynx-core-0"+(i+1))).join("");
+    config = common(worker.name, "../../src/edge-gateway.ts", "", bindings, true);
   } else if (worker.role === "subscription") {
     config = common(worker.name, "../subscription-worker.ts", "", service("CORE", "zerynx-coordinator-01"), true);
   } else if (worker.role === "optimizer") {
