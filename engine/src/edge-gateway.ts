@@ -43,8 +43,11 @@ export default {
     if(request.method==="GET"&&url.pathname==="/health"){
       if(!configured.length)return json({ok:false,role:"gateway",healthy_cores:0,total_cores:7,status:"upstream_missing"},503);
       const healthy=await getHealthyCoreBindings(env);
-      const allCoresHealthy=configured.length===7&&healthy.length===7;
-      return json({ok:allCoresHealthy,role:"gateway",configured_cores:configured.length,healthy_cores:healthy.length,total_cores:7,status:allCoresHealthy?"ready":"upstream_degraded"},allCoresHealthy?200:503);
+      // A Gateway remains routable when at least one Core is healthy. Report
+      // degraded capacity explicitly instead of taking the whole edge offline.
+      const routable=configured.length===7&&healthy.length>0;
+      const fullyReady=routable&&healthy.length===7;
+      return json({ok:routable,role:"gateway",configured_cores:configured.length,healthy_cores:healthy.length,total_cores:7,status:fullyReady?"ready":routable?"degraded":"upstream_unavailable"},routable?200:503);
     }
     const cores=await getHealthyCoreBindings(env);
     if(!cores.length)return json({ok:false,error:"NO_HEALTHY_CORE_UPSTREAMS"},503);
