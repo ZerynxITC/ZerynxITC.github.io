@@ -75,14 +75,7 @@ export default {
  },
  async fetch(request:Request,env:Env):Promise<Response>{
   const url=new URL(request.url);
-  if(request.method==="GET"&&url.pathname==="/health"){
-   const configured=coreBindings(env).length===CORE_COUNT&&radarBindings(env).every(Boolean)&&[env.TESTER_01,env.TESTER_02,env.TESTER_03,env.OPTIMIZER].every(Boolean)&&String(env.CLUSTER_INTERNAL_TOKEN||"").length>=32&&String(env.RADAR_TOKEN||"").length>=32&&String(env.TESTER_TOKEN||"").length>=32;
-   const healthyCores=await getHealthyCoreBindings(env);
-   const ready=configured&&healthyCores.length>0;
-   const fullyReady=ready&&healthyCores.length===CORE_COUNT;
-   return json({ok:ready,role:"coordinator",cores:CORE_COUNT,healthy_cores:healthyCores.length,main_worker_count:22,total_worker_count:27,status:fullyReady?"ready":ready?"degraded":"unavailable"},ready?200:503);
-  }
-  if(request.method==="GET"&&url.pathname==="/api/v1/health"){
+  if(request.method==="GET"&&["/","/health","/api/v1/health"].includes(url.pathname)){
    const cores=coreBindings(env);
    const radars=radarBindings(env).filter((x):x is Fetcher=>!!x);
    const testers=[env.TESTER_01,env.TESTER_02,env.TESTER_03].filter((x):x is Fetcher=>!!x);
@@ -96,7 +89,7 @@ export default {
    ]);
    const all=[...coreChecks,...radarChecks,...testerChecks,...optimizerChecks];
    const ok=cores.length===CORE_COUNT&&radars.length===4&&testers.length===3&&optimizer.length===1&&all.every(x=>x.ok);
-   return json({ok,cluster:"ZERYNX CORE i7 multi ultra",main_worker_count:22,total_worker_count:27,cores:coreChecks,radars:radarChecks,testers:testerChecks,optimizer:optimizerChecks},ok?200:503);
+   return json({ok,role:"coordinator",cluster:"ZERYNX CORE i7",readiness_scope:"all_dependencies",main_worker_count:22,total_worker_count:27,cores:coreChecks,radars:radarChecks,testers:testerChecks,optimizer:optimizerChecks,endpoints:{health:"GET /health",full_health:"GET /api/v1/health",radar_refresh:"POST /internal/radar/refresh",config_test:"POST /internal/config/test"}},ok?200:503);
   }
   if(request.method==="POST"&&url.pathname==="/internal/radar/refresh"){
    if(!tokenOk(request,env.CLUSTER_INTERNAL_TOKEN))return json({ok:false,error:"UNAUTHORIZED"},401);
