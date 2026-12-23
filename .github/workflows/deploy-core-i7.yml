@@ -168,7 +168,9 @@ jobs:
             '{TESTER_TOKEN:$tester,INTERNAL_TOKENS_JSON:$internal}' > "$secrets_file"
           chmod 600 "$secrets_file"
           for config in cluster/generated/wrangler.zerynx-core-*.toml; do
-            node scripts/replace-worker-on-1101.mjs --config "$config" --secrets-file "$secrets_file" --subdomain "$CF_WORKERS_SUBDOMAIN" --probe-path /api/v1/ping --probe-path /api/v1/health
+            # First upload the known-good bundle in place. The guarded replacement
+            # step below handles any remaining 1101 after temporarily detaching
+            # coordinator service bindings.
             npx wrangler deploy --config "$config" --secrets-file "$secrets_file"
           done
 
@@ -211,10 +213,46 @@ jobs:
         run: |
           set -euo pipefail
           secrets_file="$(mktemp)"
-          trap 'rm -f "$secrets_file"' EXIT
+          coordinator_secrets="$(mktemp)"
+          maintenance_config="cluster/generated/wrangler.zerynx-coordinator-01.maintenance.toml"
+          coordinator_config="cluster/generated/wrangler.zerynx-coordinator-01.toml"
+          restore_coordinator() {
+            echo "::notice::Restoring coordinator Core service bindings."
+            npx wrangler deploy --config "$coordinator_config" --secrets-file "$coordinator_secrets"
+            rm -f "$maintenance_config" "$secrets_file" "$coordinator_secrets"
+          }
+          trap restore_coordinator EXIT
           jq -n --arg tester "$TESTER_TOKEN" --arg internal "$INTERNAL_TOKENS_JSON" \
             '{TESTER_TOKEN:$tester,INTERNAL_TOKENS_JSON:$internal}' > "$secrets_file"
-          chmod 600 "$secrets_file"
+          jq -n --arg cluster "$CLUSTER_INTERNAL_TOKEN" --arg radar "$RADAR_TOKEN" --arg tester "$TESTER_TOKEN" \
+            '{CLUSTER_INTERNAL_TOKEN:$cluster,RADAR_TOKEN:$radar,TESTER_TOKEN:$tester}' > "$coordinator_secrets"
+          chmod 600 "$secrets_file" "$coordinator_secrets"
+          node --input-type=module - "$coordinator_config" "$maintenance_config" <<'NODE'
+          import { readFile, writeFile } from "node:fs/promises";
+          const [source, target] = process.argv.slice(2);
+          const input = await readFile(source, "utf8");
+          const lines = input.split(/(?<=\\n)/);
+          const output = [];
+          let block = [];
+          let removed = 0;
+          const flush = () => {
+            if (!block.length) return;
+            const binding = /^binding\\s*=\\s*["']([^"']+)["']/m.exec(block.join(""));
+            if (binding && /^CORE_0[1-7]$/.test(binding[1])) removed++;
+            else output.push(...block);
+            block = [];
+          };
+          for (const line of lines) {
+            if (/^\\[\\[services\\]\\]\\s*$/.test(line)) { flush(); block = [line]; }
+            else if (block.length) block.push(line);
+            else output.push(line);
+          }
+          flush();
+          if (removed !== 7) throw new Error("Expected to detach exactly 7 coordinator Core service bindings; found " + removed);
+          await writeFile(target, output.join(""));
+          console.log("Created temporary coordinator config without exactly seven CORE service bindings.");
+          NODE
+          npx wrangler deploy --config "$maintenance_config" --secrets-file "$coordinator_secrets"
           for config in cluster/generated/wrangler.zerynx-core-*.toml; do
             node scripts/replace-worker-on-1101.mjs \
               --config "$config" \
