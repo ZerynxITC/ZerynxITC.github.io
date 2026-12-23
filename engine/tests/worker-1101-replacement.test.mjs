@@ -54,3 +54,13 @@ test("production Worker deletion is blocked until a separate candidate passes ru
   assert.match(helper, /Candidate binding fingerprint does not match/);
   assert.match(helper, /Candidate runtime checks failed; production Worker was not deleted/);
 });
+
+test("replacement readiness requires the exact app ping and fully healthy D1 health signatures", async () => {
+  const { isHealthyProbeResponse } = await import("../scripts/worker-readiness.mjs");
+  assert.equal(isHealthyProbeResponse("/api/v1/ping", 200, { ok: true, probe: "edge-rtt" }), true);
+  assert.equal(isHealthyProbeResponse("/api/v1/ping", 200, { ok: true }), false);
+  assert.equal(isHealthyProbeResponse("/api/v1/health", 200, { ok: true, status: "ready" }), true);
+  assert.equal(isHealthyProbeResponse("/api/v1/health", 200, { ok: false, status: "ready" }), false);
+  assert.equal(isHealthyProbeResponse("/api/v1/health", 200, { ok: true, status: "temporarily_unavailable" }), false);
+  assert.equal(isHealthyProbeResponse("/api/v1/health", 503, { ok: true, status: "ready" }), false);
+});
