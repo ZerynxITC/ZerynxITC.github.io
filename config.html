@@ -102,7 +102,31 @@ body{background:radial-gradient(ellipse at 82% 0%,#4e66ba42,transparent 37%),rad
 <script>
 (function(){
 "use strict";
-const API="https://zerynx-coordinator-01.47-agent.workers.dev", $=id=>document.getElementById(id);
+const API="https://zerynx-coordinator-01.47-agent.workers.dev";
+const API_POOL=[API,"https://zerynx-gateway-01.47-agent.workers.dev","https://zerynx-gateway-02.47-agent.workers.dev","https://zerynx-gateway-03.47-agent.workers.dev","https://zerynx-gateway-04.47-agent.workers.dev"];
+let activeAPI=API;
+async function apiFetch(path,options={}){
+ const method=String(options.method||"GET").toUpperCase(),safeToRetry=method==="GET"||method==="HEAD"||method==="OPTIONS";
+ let lastError=null;
+ for(let i=0;i<API_POOL.length;i++){
+  const base=API_POOL[i];
+  try{
+   const response=await fetch(base+path,options);
+   if([502,503,504].includes(response.status)&&i<API_POOL.length-1){
+    lastError=new Error("GATEWAY_HTTP_"+response.status);
+    try{await response.body?.cancel();}catch{}
+    continue;
+   }
+   activeAPI=base;
+   return response;
+  }catch(error){
+   lastError=error;
+   if(!safeToRetry)throw error;
+  }
+ }
+ throw lastError||new Error("ALL_GATEWAYS_UNAVAILABLE");
+}
+const $=id=>document.getElementById(id);
 const countryInfo={DE:{name:"مسیر اختصاصی ۰۱",flag:"🇩🇪"},GB:{name:"مسیر چنددرگاهی ۰۲",flag:"🇬🇧"},US:{name:"مسیر چنددرگاهی ۰۳",flag:"🇺🇸"},TR:{name:"مسیر چنددرگاهی ۰۴",flag:"🇹🇷"}};
 const fallback=[{server_code:"DE",name:"مسیر اختصاصی ۰۱",route_id:"route-de",route_path_prefix:"de",quota_gb:100,validity_days:7,protocol:"VLESS + Trojan + Shadowsocks",profile_count:24,availability:"unconfigured",issuance_enabled:false},{server_code:"GB",name:"مسیر چنددرگاهی ۰۲",route_id:"route-gb",route_path_prefix:"gb",quota_gb:50,validity_days:7,protocol:"VLESS + Trojan + Shadowsocks",profile_count:24,availability:"unconfigured",issuance_enabled:false},{server_code:"US",name:"مسیر چنددرگاهی ۰۳",route_id:"route-us",route_path_prefix:"us",quota_gb:30,validity_days:7,protocol:"VLESS + Trojan + Shadowsocks",profile_count:24,availability:"unconfigured",issuance_enabled:false},{server_code:"TR",name:"مسیر چنددرگاهی ۰۴",route_id:"route-tr",route_path_prefix:"tr",quota_gb:15,validity_days:7,protocol:"VLESS + Trojan + Shadowsocks",profile_count:24,availability:"unconfigured",issuance_enabled:false}];
 let plans=fallback,apiOnline=false,isLoading=true,isRadarRefreshing=false,radarPollTimer=null,radarBusy=false,vipType="",vipCheckedCode="",pingMs=null,pingJitterMs=null,pingMinMs=null,radarCheckedAt=null;
@@ -146,7 +170,7 @@ function render(){
 }
 async function loadCapacityFresh(){
  const expected=[["DE",5],["GB",5],["US",10],["TR",20]];
- const response=await fetch(API+"/api/v1/capacity",{cache:"no-store",signal:AbortSignal.timeout(5000)});
+ const response=await apiFetch("/api/v1/capacity",{cache:"no-store",signal:AbortSignal.timeout(5000)});
  const data=await response.json();
  if(!response.ok||!data.ok)throw new Error("CAPACITY_UNAVAILABLE");
  const actual=data.plans?.map(p=>[p.server_code,p.capacity]);
@@ -156,7 +180,7 @@ async function loadCapacityFresh(){
 async function measureEdgePing(){
  const samples=await Promise.all([0,1,2].map(async sample=>{
   const started=performance.now();
-  const response=await fetch(API+"/api/v1/ping?sample="+sample+"&ts="+Date.now(),{cache:"no-store",signal:AbortSignal.timeout(2500)});
+  const response=await apiFetch("/api/v1/ping?sample="+sample+"&ts="+Date.now(),{cache:"no-store",signal:AbortSignal.timeout(2500)});
   if(!response.ok)throw new Error("PING_UNAVAILABLE");
   await response.json();
   return Math.round(performance.now()-started);
@@ -213,7 +237,7 @@ async function validateVip(){
  if(!code){vipType="";vipCheckedCode="";$("quota").disabled=true;$("vipHint").textContent="کد VIP وارد نشده است.";render();return true;}
  $("validateVip").disabled=true;
  try{
-  const r=await fetch(API+"/api/v1/vip/validate",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({code})});
+  const r=await apiFetch("/api/v1/vip/validate",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({code})});
   const d=await r.json();if(!r.ok||!d.ok)throw new Error("کد VIP معتبر نیست.");
   vipType=d.type;vipCheckedCode=code;
   if(vipType==="unlimited"){$("quota").disabled=true;$("vipHint").textContent="کد تأیید شد؛ حجم و انقضا نامحدود است.";$("quotaHint").textContent="اشتراک بدون محدودیت حجم و زمان.";}
@@ -256,7 +280,7 @@ async function generate(serverCode,button){
   const body={server_code:serverCode};if(code){body.vip_code=code;if(vipType==="expiry_only")body.quota_gb=Number($("quota").value);}
   const requestUrl=API+"/api/v1/configs/create";buildLog("POST "+requestUrl);buildLog("درخواست به موتور صدور ارسال شد.");
   buildProgress(34,"ارتباط با موتور؛ منتظر پاسخ واقعی سرور…");
-  const response=await fetch(requestUrl,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(body),signal:AbortSignal.timeout(120000)});
+  const response=await apiFetch("/api/v1/configs/create",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(body),signal:AbortSignal.timeout(120000)});
   const duration=Math.round(performance.now()-started);const raw=await response.text();let data={};
   try{data=raw?JSON.parse(raw):{};}catch(parseError){buildReport.response_excerpt=raw.slice(0,1200);buildReport.response_content_type=response.headers.get("content-type")||null;buildReport.request_id=response.headers.get("cf-ray")||response.headers.get("x-request-id")||null;throw Object.assign(new Error("پاسخ موتور JSON معتبر نبود؛ متن پاسخ در گزارش پشتیبانی ثبت شد."),{httpStatus:response.status,stage:"response_parse",cause:parseError});}
   buildReport.http_status=response.status;buildReport.duration_ms=duration;buildReport.server_stage=data.stage||null;buildReport.diagnostic_id=data.diagnostic_id||response.headers.get("cf-ray")||response.headers.get("x-request-id")||null;buildReport.response_content_type=response.headers.get("content-type")||null;
