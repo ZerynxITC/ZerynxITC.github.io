@@ -76,8 +76,11 @@ export default {
  async fetch(request:Request,env:Env):Promise<Response>{
   const url=new URL(request.url);
   if(request.method==="GET"&&url.pathname==="/health"){
-   const ready=coreBindings(env).length===CORE_COUNT&&radarBindings(env).every(Boolean)&&[env.TESTER_01,env.TESTER_02,env.TESTER_03,env.OPTIMIZER].every(Boolean)&&String(env.CLUSTER_INTERNAL_TOKEN||"").length>=32&&String(env.RADAR_TOKEN||"").length>=32&&String(env.TESTER_TOKEN||"").length>=32;
-   return json({ok:ready,role:"coordinator",cores:CORE_COUNT,main_worker_count:22,total_worker_count:27,status:ready?"ready":"configuration_missing"},ready?200:503);
+   const configured=coreBindings(env).length===CORE_COUNT&&radarBindings(env).every(Boolean)&&[env.TESTER_01,env.TESTER_02,env.TESTER_03,env.OPTIMIZER].every(Boolean)&&String(env.CLUSTER_INTERNAL_TOKEN||"").length>=32&&String(env.RADAR_TOKEN||"").length>=32&&String(env.TESTER_TOKEN||"").length>=32;
+   const healthyCores=await getHealthyCoreBindings(env);
+   const ready=configured&&healthyCores.length>0;
+   const fullyReady=ready&&healthyCores.length===CORE_COUNT;
+   return json({ok:ready,role:"coordinator",cores:CORE_COUNT,healthy_cores:healthyCores.length,main_worker_count:22,total_worker_count:27,status:fullyReady?"ready":ready?"degraded":"unavailable"},ready?200:503);
   }
   if(request.method==="GET"&&url.pathname==="/api/v1/health"){
    const cores=coreBindings(env);
