@@ -3,9 +3,9 @@
 export default {
   async fetch(request: Request, env: any, ctx: any): Promise<Response> {
     const url = new URL(request.url);
-    if (request.method === "GET" && (url.pathname === "/" || url.pathname === "/__boot")) {
+    if (request.method === "GET" && url.pathname === "/__boot") {
       return new Response(
-        '{"ok":true,"status":"ready","application":"ZERYNX Config Engine","guarded_entry_ready":true,"app_module_loaded":false}',
+        '{"ok":true,"status":"entrypoint_ready","application":"ZERYNX CORE i7","guarded_entry_ready":true,"app_module_loaded":false,"scope":"entrypoint_only","health_endpoint":"/health"}',
         {
           status: 200,
           headers: {
@@ -23,8 +23,10 @@ export default {
       }
       return await worker.fetch(request, env, ctx);
     } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
-      console.error("ZERYNX_GUARDED_BOOT_FAILURE", message);
+      const detail = error instanceof Error
+        ? { name: error.name, message: error.message, stack: error.stack || "" }
+        : { name: "UnknownError", message: String(error), stack: "" };
+      console.error("ZERYNX_GUARDED_BOOT_FAILURE", JSON.stringify(detail));
       return new Response(
         '{"ok":false,"error":"ENGINE_BOOT_FAILURE","message":"The application module could not start."}',
         {
