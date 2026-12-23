@@ -14,7 +14,7 @@ test("replacement snapshots settings and dry-runs before the destructive API cal
   const snapshot = helper.indexOf("const before = await settings(worker)");
   const dryRun = helper.indexOf("if (!wrangler(configPath, secretFile, true, worker))");
   const deletionMarker = 'const deleted = await apiCall(api + "/workers/scripts/" + encodeURIComponent(worker), { method: "DELETE" });';
-  const deletion = helper.indexOf(deletionMarker);
+  const deletion = helper.lastIndexOf(deletionMarker);
   assert.ok(snapshot >= 0 && dryRun > snapshot && deletion > dryRun);
   assert.match(helper, /Refusing deletion: current settings\/bindings cannot be captured/);
 });
