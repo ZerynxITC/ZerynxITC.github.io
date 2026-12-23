@@ -115,7 +115,7 @@ jobs:
       - name: Apply D1 migrations to the three shared databases
         working-directory: engine
         run: |
-          npx wrangler d1 migrations apply DB --remote --config cluster/generated/wrangler.zerynx-core-01-v1.toml
+          npx wrangler d1 migrations apply DB --remote --config cluster/generated/wrangler.zerynx-core-01-v2.toml
           npx wrangler d1 migrations apply RADAR_DB --remote --config cluster/generated/wrangler.zerynx-radar-pool-01.toml
           npx wrangler d1 migrations apply DB --remote --config recovery/generated/wrangler.zerynx-recovery-repair.toml
 
@@ -226,5 +226,5 @@ jobs:
             echo "::error::Coordinator reported one or more unhealthy internal dependencies."
             exit 1
           }
-          echo "Single health endpoint passed: all seven Core v1 bindings and coordinator dependencies reported healthy."
+          echo "Single health endpoint passed: all seven Core v2 bindings and coordinator dependencies reported healthy."
           echo "::notice::No ping probes, per-Worker health loops, retries, or 1101 probes are performed by this workflow."
