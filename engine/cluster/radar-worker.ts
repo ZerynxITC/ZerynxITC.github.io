@@ -35,10 +35,13 @@ async function probeTcp(ip:string):Promise<{ok:boolean;latencyMs:number}>{
 export default {
   async fetch(request:Request,env:Env):Promise<Response>{
     const url=new URL(request.url);
-    if(request.method==="GET"&&url.pathname==="/health"){
-      if(!env.RADAR_DB)return json({ok:false,role:"radar",error:"RADAR_DATABASE_NOT_CONFIGURED"},503);
-      try{await env.RADAR_DB.prepare("SELECT 1 AS ok").first();return json({ok:true,role:"radar",pool:Number(env.RADAR_POOL_ID||0),status:"ready"});}
-      catch{return json({ok:false,role:"radar",error:"RADAR_DATABASE_UNAVAILABLE"},503);}
+    if(request.method==="GET"&&(url.pathname==="/health"||url.pathname==="/")){
+      const pool=Number(env.RADAR_POOL_ID);
+      const configured=Number.isInteger(pool)&&pool>=1&&pool<=4&&String(env.INTERNAL_TOKEN||"").length>=32&&allowedHosts(env).length>0;
+      if(!env.RADAR_DB)return json({ok:false,role:"radar",pool,error:"RADAR_DATABASE_NOT_CONFIGURED",status:"unavailable"},503);
+      if(!configured)return json({ok:false,role:"radar",pool,error:"RADAR_CONFIGURATION_INCOMPLETE",status:"unavailable"},503);
+      try{await env.RADAR_DB.prepare("SELECT 1 AS ok").first();return json({ok:true,role:"radar",pool,status:"ready",endpoints:{health:"GET /health",batch:"POST /internal/radar/batch",scan:"POST /internal/radar/scan"}});}
+      catch{return json({ok:false,role:"radar",pool,error:"RADAR_DATABASE_UNAVAILABLE",status:"unavailable"},503);}
     }
     if(request.method!=="POST"||!["/internal/radar/scan","/internal/radar/batch"].includes(url.pathname))return json({ok:false,error:"NOT_FOUND"},404);
     if(!authorized(request,env))return json({ok:false,error:"UNAUTHORIZED"},401);
