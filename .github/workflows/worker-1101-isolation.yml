@@ -144,7 +144,10 @@ jobs:
 
           # Critical: exercise the exact production entrypoint (guarded-entry.ts),
           # which dynamically imports app.ts, through real workers.dev ingress.
-          run_probe guarded-entry-root "src/guarded-entry.ts" '"status":"ready"' "/" || FAILED=1
+          run_probe guarded-entry-shell-liveness "src/guarded-entry.ts" '"status":"shell_ready"' "/" || FAILED=1
+          run_probe guarded-entry-shell-boot "src/guarded-entry.ts" '"status":"shell_ready"' "/__boot" || FAILED=1
+          run_probe guarded-entry-app-boot "src/guarded-entry.ts" '"status":"application_ready"' "/__app-boot" || FAILED=1
+          run_probe guarded-entry-app-ping "src/guarded-entry.ts" '"probe":"edge-rtt"' "/api/v1/ping" || FAILED=1
           run_probe guarded-entry-health "src/guarded-entry.ts" '"status":"ready"' "/api/v1/health" || FAILED=1
           # Compare with a dynamic-import wrapper to isolate module-load behavior.
           run_probe app-import-root "src/app-import-probe.ts" '"status":"ready"' "/" || FAILED=1
