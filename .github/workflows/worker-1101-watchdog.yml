@@ -19,7 +19,8 @@ jobs:
     timeout-minutes: 10
     env:
       GH_TOKEN: ${{ github.token }}
-      AUTO_REPAIR: ${{ vars.WORKER_1101_AUTOREPAIR_ENABLED || 'true' }}
+      # Deployment pause: monitoring only until production credentials/account access are restored.
+      AUTO_REPAIR: 'false'
       WORKER_SUBDOMAIN: ${{ vars.WORKERS_SUBDOMAIN || 'dna-dna2028' }}
     steps:
       - name: Check all public Worker entrypoints
@@ -95,5 +96,5 @@ jobs:
       - name: Report dormant auto-repair state
         if: steps.probe.outputs.incident == '1' && env.AUTO_REPAIR != 'true'
         run: |
-          echo "::warning::1101 detected, but automatic repair is explicitly disabled by WORKER_1101_AUTOREPAIR_ENABLED=false."
-          echo "1101 detected; automatic repair was explicitly disabled." >> "$GITHUB_STEP_SUMMARY"
+          echo "::warning::1101 detected; automatic repair is paused in the main workflow. No deployment will be dispatched."
+          echo "1101 detected; automatic repair is paused. No deployment was started." >> "$GITHUB_STEP_SUMMARY"
