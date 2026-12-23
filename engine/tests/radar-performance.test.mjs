@@ -65,6 +65,14 @@ test("manual diagnostic Workers use workers.dev; production deploys directly to 
   assert.doesNotMatch(isolation, /scripts\/\$name\/subdomain/);
 });
 
+
+test("Core isolates reuse the shared D1 Gateway health observations before probing again", () => {
+  assert.match(source, /SELECT COUNT\(\*\) AS total, SUM\(CASE WHEN last_check_at >= \? THEN 1 ELSE 0 END\) AS fresh/);
+  assert.match(source, /Number\(freshness\?\.total \|\| 0\) === 4/);
+  assert.match(source, /Number\(freshness\?\.fresh \|\| 0\) === 4/);
+  assert.match(source, /ZERYNX_RADAR_SHARED_FRESHNESS_LOOKUP_FAILED/);
+});
+
 test("root readiness uses the same real D1 health contract as the Core health route", async () => {
   const workflow = await readFile(new URL("../../.github/workflows/deploy-engine.yml", import.meta.url), "utf8");
   const watchdog = await readFile(new URL("../../.github/workflows/worker-1101-watchdog.yml", import.meta.url), "utf8");

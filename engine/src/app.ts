@@ -269,9 +269,25 @@ let radarRefreshPromise: Promise<void> | null = null;
 async function ensureRadarFresh(env: Env): Promise<void> {
   if (Date.now() < radarFreshUntil) return;
   if (!radarRefreshPromise) {
-    radarRefreshPromise = probeNodes(env)
-      .then(() => { radarFreshUntil = Date.now() + RADAR_CACHE_MS; })
-      .finally(() => { radarRefreshPromise = null; });
+    radarRefreshPromise = (async () => {
+      // Share recent health observations through D1 so each Core isolate does not
+      // fan out to all four Gateways again after its own in-memory cache expires.
+      try {
+        const cutoff = new Date(Date.now() - RADAR_CACHE_MS).toISOString();
+        const freshness = await env.DB!.prepare(
+          "SELECT COUNT(*) AS total, SUM(CASE WHEN last_check_at >= ? THEN 1 ELSE 0 END) AS fresh " +
+          "FROM nodes WHERE id IN ('DE','GB','US','TR')"
+        ).bind(cutoff).first<{ total: number; fresh: number | null }>();
+        if (Number(freshness?.total || 0) === 4 && Number(freshness?.fresh || 0) === 4) {
+          radarFreshUntil = Date.now() + RADAR_CACHE_MS;
+          return;
+        }
+      } catch (error) {
+        console.warn("ZERYNX_RADAR_SHARED_FRESHNESS_LOOKUP_FAILED", error instanceof Error ? error.message : "unknown");
+      }
+      await probeNodes(env);
+      radarFreshUntil = Date.now() + RADAR_CACHE_MS;
+    })().finally(() => { radarRefreshPromise = null; });
   }
   await radarRefreshPromise;
 }

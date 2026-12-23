@@ -18,6 +18,17 @@ test("VIP digest mapping distinguishes unlimited and expiry-only codes", () => {
   assert.equal(resolveVipTypeFromDigest("invalid"), null);
 });
 
+
+test("write API selection checks one capacity endpoint at a time and stops on first healthy route", async () => {
+  const html = await readFile(new URL("../../config.html", import.meta.url), "utf8");
+  const start = html.indexOf("async function chooseWriteAPI()");
+  const end = html.indexOf("async function apiFetch", start);
+  const selector = html.slice(start, end);
+  assert.match(selector, /for\s*\(const base of API_POOL\)/);
+  assert.doesNotMatch(selector, /Promise\.all/);
+  assert.match(selector, /return base/);
+});
+
 test("fast edge ping is independent of D1 health and has explicit CORS", async () => {
   const source = await readFile(new URL("../src/app.ts", import.meta.url), "utf8");
   assert.match(source, /normalizedPath === "\/api\/v1\/ping"/);
