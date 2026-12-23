@@ -43,20 +43,22 @@ test("existing D1/KV resources are reused and only missing resources are created
 
 test("only Core Workers confirmed with 1101 are deleted and recreated with the same name", () => {
   const replacement = workflow.indexOf("Delete and recreate only Core Workers confirmed with Cloudflare 1101");
-  const health = workflow.indexOf("Verify health of the deployed 25-Worker fleet");
+  const health = workflow.indexOf("Verify health once and keep coordinator connected to the site");
   assert.ok(replacement >= 0 && health > replacement);
   const section = workflow.slice(replacement, health);
   assert.ok(section.includes("cluster/generated/wrangler.zerynx-core-*.toml"));
   assert.ok(section.includes("replace-worker-on-1101.mjs"));
-  assert.ok(section.includes("--probe-path /api/v1/ping"));
   assert.ok(section.includes("--probe-path /api/v1/health"));
+  assert.equal(section.includes("--probe-path /api/v1/ping"), false);
   assert.match(replacementScript, /method: "DELETE"/);
   assert.match(replacementScript, /DELETE_VERIFIED/);
   assert.match(replacementScript, /Refusing deletion: Wrangler dry-run failed/);
   assert.match(replacementScript, /bindingSignature/);
   assert.ok(replacementScript.includes('method: "POST", body: JSON.stringify({ enabled: true })'));
   assert.match(replacementScript, /same-name recreation failed/);
-  assert.match(replacementScript, /runtime checks still fail/);
+  assert.match(replacementScript, /single fleet-wide health check only after/);
+  assert.match(workflow, /All 25 Workers passed one health check each; coordinator service bindings are restored and connected/);
+  assert.match(workflow, /trap restore_coordinator EXIT/);
   assert.equal(replacementScript.includes("/d1/database"), false);
   assert.equal(replacementScript.includes("/storage/kv/namespaces"), false);
   assert.doesNotMatch(section, /zerynx-subscription-/);
