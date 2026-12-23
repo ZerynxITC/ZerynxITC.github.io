@@ -17,3 +17,11 @@ test("guarded boot does not expose stack traces to public callers", () => {
   assert.match(entry, /The application module could not start/);
   assert.doesNotMatch(entry, /stack:/);
 });
+
+
+test("CORE i7 generated Workers use guarded boot so app module failures are captured", () => {
+  const generator = readFileSync(new URL("../cluster/generate-configs.mjs", import.meta.url), "utf8");
+  assert.match(generator, /common\(worker\.name, "\.\.\/\.\.\/src\/guarded-entry\.ts", vars, extras, true\)/);
+  assert.match(entry, /await import\("\.\/app"\)/);
+  assert.match(entry, /ZERYNX_GUARDED_BOOT_FAILURE/);
+});
