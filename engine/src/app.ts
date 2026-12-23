@@ -199,7 +199,9 @@ async function probeNodes(env: Env): Promise<void> {
       if (base.protocol !== "https:" || !allowedHosts.has(base.hostname.toLowerCase())) {
         throw new Error("NODE_HOST_NOT_ALLOWLISTED");
       }
-      const target = new URL(String(node.health_path || "/api/v1/health"), base);
+      const healthPath = String(node.region || "") === "shared-cloudflare-edge"
+        ? "/health" : String(node.health_path || "/api/v1/health");
+      const target = new URL(healthPath, base);
       if (target.origin !== base.origin) throw new Error("CROSS_ORIGIN_HEALTH_PATH");
       const key = target.toString();
       const group = groups.get(key) || { target, nodes: [], local: canonicalOrigin !== null && target.origin === canonicalOrigin };
@@ -234,8 +236,21 @@ async function probeNodes(env: Env): Promise<void> {
               redirect: "manual" // Cloudflare Workers supports manual/follow; "error" requires a compatibility flag.
             });
         latency = group.local ? null : Date.now() - started;
-        status = response.ok ? "online" : "degraded";
-        lastError = response.ok ? null : "HEALTH_HTTP_" + response.status;
+        const payload = await response.json().catch(() => null) as Record<string, unknown> | null;
+        const sharedGateway = group.nodes.some(node => String(node.region || "") === "shared-cloudflare-edge");
+        if (sharedGateway) {
+          const healthyCores = Number(payload?.healthy_cores || 0);
+          const totalCores = Number(payload?.total_cores || 0);
+          const gatewayReady = response.ok && payload?.ok === true &&
+            payload?.role === "gateway" && Number(payload?.configured_cores) === 7 &&
+            totalCores === 7 && healthyCores >= 1;
+          status = gatewayReady ? "online" : "offline";
+          lastError = !gatewayReady ? "GATEWAY_HEALTH_OR_UPSTREAM_UNAVAILABLE" :
+            healthyCores < totalCores ? "GATEWAY_DEGRADED_" + healthyCores + "_OF_" + totalCores : null;
+        } else {
+          status = response.ok && payload?.ok === true ? "online" : "degraded";
+          lastError = status === "online" ? null : "HEALTH_RESPONSE_INVALID_OR_UNHEALTHY";
+        }
         try { await response.body?.cancel(); } catch {}
       } catch (error) {
         lastError = error instanceof Error ? error.message.slice(0, 100) : "HEALTH_CHECK_FAILED";
