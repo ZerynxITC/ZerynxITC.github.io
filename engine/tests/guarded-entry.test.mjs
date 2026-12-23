@@ -21,9 +21,8 @@ test("guarded boot does not expose stack traces to public callers", () => {
 });
 
 
-test("CORE i7 generated Workers use guarded boot so app module failures are captured", () => {
+test("CORE i7 generated Workers use a static app entrypoint and avoid runtime app imports", () => {
   const generator = readFileSync(new URL("../cluster/generate-configs.mjs", import.meta.url), "utf8");
-  assert.match(generator, /common\(worker\.name, "\.\.\/\.\.\/src\/guarded-entry\.ts", vars, extras, true\)/);
-  assert.match(entry, /await import\("\.\/app"\)/);
-  assert.match(entry, /ZERYNX_GUARDED_BOOT_FAILURE/);
+  assert.match(generator, /common\(worker\.name, "\.\.\/\.\.\/src\/app\.ts", vars, extras, true\)/);
+  assert.doesNotMatch(generator, /common\(worker\.name, "\.\.\/\.\.\/src\/guarded-entry\.ts"/);
 });

@@ -12,6 +12,14 @@ test("all generated production Workers enable Cloudflare runtime observability",
   assert.ok(common.indexOf("[observability]") < common.indexOf("[vars]"));
 });
 
+test("generated Core Workers use the static app module and retain required runtime bindings", () => {
+  assert.match(generator, /common\(worker\.name, "\.\.\/\.\.\/src\/app\.ts", vars, extras, true\)/);
+  assert.doesNotMatch(generator, /common\(worker\.name, "\.\.\/\.\.\/src\/guarded-entry\.ts"/);
+  assert.match(generator, /service\("TESTER_0" \+ i, "zerynx-config-tester-0" \+ i\)/);
+  assert.match(generator, /'APP_ENV = "production"'/);
+  assert.match(generator, /'CONFIG_TESTING_REQUIRED = "true"'/);
+});
+
 test("generated Worker definitions retain the shared D1/KV and service bindings", () => {
   assert.match(generator, /const d1 =/);
   assert.match(generator, /const radarD1 =/);

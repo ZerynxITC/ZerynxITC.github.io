@@ -168,8 +168,8 @@ jobs:
             '{TESTER_TOKEN:$tester,INTERNAL_TOKENS_JSON:$internal}' > "$secrets_file"
           chmod 600 "$secrets_file"
           for config in cluster/generated/wrangler.zerynx-core-*.toml; do
-            # Deploy the application bundle with the guarded entrypoint. Runtime
-            # readiness is verified separately after all dependency bindings exist.
+            # Deploy the statically bundled Core app. Runtime readiness is
+            # verified separately after all dependency bindings exist.
             npx wrangler deploy --config "$config" --secrets-file "$secrets_file"
           done
 
