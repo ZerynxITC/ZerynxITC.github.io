@@ -60,7 +60,7 @@ for (const item of all) {
     if (!known.has(match[1])) fail(item.file + " binds unknown service " + match[1]);
   }
 }
-if (cluster.length !== 20 || recovery.length !== 5 || all.length !== 25) fail("expected 20 main + 5 recovery Workers");
+if (cluster.length !== 22 || recovery.length !== 5 || all.length !== 27) fail("expected 22 main + 5 recovery Workers");
 console.log(JSON.stringify({
   ok: true,
   main_workers: cluster.length,
