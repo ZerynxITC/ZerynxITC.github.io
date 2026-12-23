@@ -50,10 +50,18 @@ test("__app-boot imports the complete application module before reporting readin
 });
 
 test("staged isolation diagnostics distinguish shell liveness from real app readiness", () => {
-  assert.match(isolationWorkflow, /guarded-entry-shell-liveness[\\s\\S]*?"status":"shell_ready"/);
-  assert.match(isolationWorkflow, /guarded-entry-app-boot[\\s\\S]*?"status":"application_ready"/);
-  assert.match(isolationWorkflow, /guarded-entry-app-ping[\\s\\S]*?"probe":"edge-rtt"/);
-  assert.match(isolationWorkflow, /guarded-entry-health[\\s\\S]*?"status":"ready"/);
+  const shell = isolationWorkflow.indexOf("guarded-entry-shell-liveness");
+  const shellStatus = isolationWorkflow.indexOf('"status":"shell_ready"', shell);
+  const appBoot = isolationWorkflow.indexOf("guarded-entry-app-boot");
+  const appStatus = isolationWorkflow.indexOf('"status":"application_ready"', appBoot);
+  const appPing = isolationWorkflow.indexOf("guarded-entry-app-ping");
+  const pingSignature = isolationWorkflow.indexOf('"probe":"edge-rtt"', appPing);
+  const health = isolationWorkflow.indexOf("guarded-entry-health");
+  const healthStatus = isolationWorkflow.indexOf('"status":"ready"', health);
+  assert.ok(shell >= 0 && shellStatus > shell);
+  assert.ok(appBoot > shell && appStatus > appBoot);
+  assert.ok(appPing > appBoot && pingSignature > appPing);
+  assert.ok(health > appPing && healthStatus > health);
 });
 
 test("the real application ping route works through the guarded entrypoint", async () => {
