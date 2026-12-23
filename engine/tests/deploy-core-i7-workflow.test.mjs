@@ -49,5 +49,6 @@ test("CORE i7 deployment contains no dedicated 1101 probes or replacement stage"
   assert.match(workflow, /health_path="\/api\/v1\/health"/);
   assert.ok(workflow.includes(`worker="$(awk -F'"' '/^name = / {print $2; exit}' "$config")"`));
   assert.ok(workflow.includes('if [[ -z "$worker" || ! "$worker" =~ ^zerynx-[a-z0-9-]+$ ]]; then'));
-  assert.ok(workflow.includes('timeout 12s npx wrangler tail "$worker" --format pretty'));
+  assert.ok(workflow.includes('timeout 8s npx wrangler tail "$worker" --format pretty'));
+  assert.ok(workflow.includes('curl -sS --max-time 10 "$base$health_path" -o /tmp/zerynx-health-runtime-retry'));
 });
