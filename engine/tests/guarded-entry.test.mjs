@@ -5,6 +5,7 @@ import worker from "../src/guarded-entry.ts";
 
 const entry = readFileSync(new URL("../src/guarded-entry.ts", import.meta.url), "utf8");
 const config = readFileSync(new URL("../wrangler.template.toml", import.meta.url), "utf8");
+const isolationWorkflow = readFileSync(new URL("../../.github/workflows/worker-1101-isolation.yml", import.meta.url), "utf8");
 
 test("legacy production Worker keeps the application as its static entrypoint", () => {
   const app = readFileSync(new URL("../src/app.ts", import.meta.url), "utf8");
@@ -46,6 +47,13 @@ test("__app-boot imports the complete application module before reporting readin
     app_module_loaded: true,
     fetch_handler: "available"
   });
+});
+
+test("staged isolation diagnostics distinguish shell liveness from real app readiness", () => {
+  assert.match(isolationWorkflow, /guarded-entry-shell-liveness[\\s\\S]*?"status":"shell_ready"/);
+  assert.match(isolationWorkflow, /guarded-entry-app-boot[\\s\\S]*?"status":"application_ready"/);
+  assert.match(isolationWorkflow, /guarded-entry-app-ping[\\s\\S]*?"probe":"edge-rtt"/);
+  assert.match(isolationWorkflow, /guarded-entry-health[\\s\\S]*?"status":"ready"/);
 });
 
 test("the real application ping route works through the guarded entrypoint", async () => {
