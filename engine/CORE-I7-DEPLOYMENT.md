@@ -49,7 +49,7 @@ It then deploys tester, radar and optimizer dependencies; seven cores; coordinat
 
 Each logical route maps to its own preferred gateway hostname, with a healthy configured gateway available as fallback. The route-status refresh uses the lightweight `/health` readiness endpoint, which checks required config-issuance bindings without running a full fleet-wide runtime probe. Full dependency diagnostics remain separate at `/api/v1/health`.
 
-New subscriptions are generated as 24 profiles: 8 VLESS, 8 Trojan, and 8 Shadowsocks. The config-tester service validates generated profiles before the subscription is persisted. Repeated timeouts are retained as unverified rather than falsely reported as passed; a hard rejection must be replaced or issuance fails.
+New subscriptions are generated as 24 profiles: 8 VLESS, 8 Trojan, and 8 Shadowsocks. The config-tester service must positively validate every generated profile before the subscription is persisted. If a profile remains inconclusive after retries, issuance fails closed; no unverified config is published.
 
 ## Recovery activation
 
