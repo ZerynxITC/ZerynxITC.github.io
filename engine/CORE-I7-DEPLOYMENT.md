@@ -8,7 +8,8 @@
 - 4 gateway Workers and 2 subscription-delivery Workers
 - 1 coordinator and 1 shared optimizer Worker
 - 5 isolated recovery Workers
-- **27 generated Worker deployments total** (22 main + 5 recovery)
+- **27 generated Worker deployments total** (22 main + 5 recovery), including seven isolated Core replacements named `zerynx-core-01-v1` through `zerynx-core-07-v1`
+- Existing Core Workers are left untouched during replacement rollout; Gateway and Coordinator service bindings point to the new `-v1` names
 
 The 42 logical repositories, 28 engine modules, 28 gateway paths and 14 optimizer passes are logical components mapped onto this fleet. They are not additional Cloudflare Workers.
 
@@ -47,11 +48,11 @@ Never commit these values to the repository or place them in Wrangler TOML varia
 ## Deployment order and migration targets
 
 The workflow applies migrations before deploying:
-1. Main schema to `zerynx-config-engine` through core-01's `DB` binding.
+1. Main schema to `zerynx-config-engine` through core-01-v1's `DB` binding.
 2. Radar schema to `zerynx-config-radar` through radar-pool-01's `RADAR_DB` binding.
 3. Recovery budget schema to `zerynx-config-telemetry` through recovery-repair's `DB` binding.
 
-It then deploys tester, radar and optimizer dependencies; seven cores; coordinator; gateways and subscription delivery; and finally the five recovery Workers.
+It then deploys tester, radar and optimizer dependencies; seven Core v1 replacements; coordinator; gateways and subscription delivery; and finally the five recovery Workers.
 
 ## Recovery activation after first deployment
 
