@@ -66,7 +66,7 @@ export default {
    // Radar and optimizer are optional because DNS fallback keeps config issuance available.
    const testerBindings=[env.TESTER_01,env.TESTER_02,env.TESTER_03];
    const ready=coreBindings(env).length===CORE_COUNT&&testerBindings.every(Boolean)&&String(env.CLUSTER_INTERNAL_TOKEN||"").length>=32&&String(env.TESTER_TOKEN||"").length>=32;
-   return json({ok:ready,role:"coordinator",cores:CORE_COUNT,testers_configured:testerBindings.filter(Boolean).length,radars_configured:radarBindings(env).filter(Boolean).length,optimizer_configured:Boolean(env.OPTIMIZER),readiness_scope:"config_issuance",main_worker_count:20,total_worker_count:25,status:ready?"ready":"configuration_missing"},ready?200:503,corsHeaders(request));
+   return json({ok:ready,role:"coordinator",cores:CORE_COUNT,testers_configured:testerBindings.filter(Boolean).length,radars_configured:radarBindings(env).filter(Boolean).length,optimizer_configured:Boolean(env.OPTIMIZER),readiness_scope:"config_issuance",main_worker_count:22,total_worker_count:27,status:ready?"ready":"configuration_missing"},ready?200:503,corsHeaders(request));
   }
   if(request.method==="GET"&&url.pathname==="/api/v1/health"){
    const cores=coreBindings(env);
@@ -82,7 +82,7 @@ export default {
    ]);
    const all=[...coreChecks,...radarChecks,...testerChecks,...optimizerChecks];
    const ok=cores.length===CORE_COUNT&&radars.length===4&&testers.length===3&&optimizer.length===1&&all.every(x=>x.ok);
-   return json({ok,cluster:"ZERYNX CORE i7 multi ultra",main_worker_count:20,total_worker_count:25,cores:coreChecks,radars:radarChecks,testers:testerChecks,optimizer:optimizerChecks},ok?200:503,corsHeaders(request));
+   return json({ok,cluster:"ZERYNX CORE i7 multi ultra",main_worker_count:22,total_worker_count:27,cores:coreChecks,radars:radarChecks,testers:testerChecks,optimizer:optimizerChecks},ok?200:503,corsHeaders(request));
   }
   if(request.method==="POST"&&url.pathname==="/internal/radar/refresh"){
    if(!tokenOk(request,env.CLUSTER_INTERNAL_TOKEN))return json({ok:false,error:"UNAUTHORIZED"},401);
