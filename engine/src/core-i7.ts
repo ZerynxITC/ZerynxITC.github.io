@@ -29,7 +29,7 @@ export interface WorkerDefinition {
 }
 
 export const MAIN_WORKERS: readonly WorkerDefinition[] = [
-  ...Array.from({ length: 7 }, (_, i) => ({ name: `zerynx-core-${String(i + 1).padStart(2, "0")}-v1`, role: "core" as const, core: i + 1, responsibility: "logical core runtime and task ownership" })),
+  ...Array.from({ length: 7 }, (_, i) => ({ name: `zerynx-core-${String(i + 1).padStart(2, "0")}-v2`, role: "core" as const, core: i + 1, responsibility: "logical core runtime and task ownership" })),
   ...Array.from({ length: 4 }, (_, i) => ({ name: `zerynx-radar-pool-${String(i + 1).padStart(2, "0")}`, role: "radar" as const, responsibility: "distributed IP/DNS radar scheduling and collection" })),
   ...Array.from({ length: 3 }, (_, i) => ({ name: `zerynx-config-tester-${String(i + 1).padStart(2, "0")}`, role: "tester" as const, responsibility: "isolated subscription config validation" })),
   ...Array.from({ length: 4 }, (_, i) => ({ name: `zerynx-gateway-${String(i + 1).padStart(2, "0")}`, role: "gateway" as const, responsibility: "active edge routing and failover" })),
