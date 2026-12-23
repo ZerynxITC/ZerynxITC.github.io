@@ -1,7 +1,7 @@
 # ZERYNX CORE i7 multi ultra
 
 The engine source is maintained on the repository's `main` branch. The staging
-fleet contains 20 main Workers plus five recovery Workers. See
+fleet defines 22 main Workers plus five recovery Workers (27 total). See
 `cluster/README.md` and `recovery/README.md` for the worker and recovery planes.
 
 The seven logical cores share exactly three physical D1 databases (main, radar,
