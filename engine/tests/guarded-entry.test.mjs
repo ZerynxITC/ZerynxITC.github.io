@@ -21,8 +21,8 @@ test("guarded boot does not expose stack traces to public callers", () => {
 });
 
 
-test("CORE i7 generated Workers use a static app entrypoint and avoid runtime app imports", () => {
+test("CORE i7 generated Workers use a guarded lazy-loaded Core entrypoint", () => {
   const generator = readFileSync(new URL("../cluster/generate-configs.mjs", import.meta.url), "utf8");
-  assert.match(generator, /common\(worker\.name, "\.\.\/\.\.\/src\/app\.ts", vars, extras, true\)/);
-  assert.doesNotMatch(generator, /common\(worker\.name, "\.\.\/\.\.\/src\/guarded-entry\.ts"/);
+  assert.match(generator, /common\(worker\.name, "\.\.\/\.\.\/src\/core-entry\.ts", vars, extras, true\)/);
+  assert.doesNotMatch(generator, /common\(worker\.name, "\.\.\/\.\.\/src\/app\.ts"/);
 });
