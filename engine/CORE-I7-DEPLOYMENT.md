@@ -5,10 +5,10 @@
 - 7 logical cores
 - 70 logical radar tasks (35 IP + 35 DNS), distributed over 4 radar Workers
 - 3 independent config-tester Workers
-- 2 gateway Workers and 2 subscription-delivery Workers
+- 4 gateway Workers and 2 subscription-delivery Workers
 - 1 coordinator and 1 shared optimizer Worker
 - 5 isolated recovery Workers
-- **25 generated Worker deployments total** (20 main + 5 recovery)
+- **27 generated Worker deployments total** (22 main + 5 recovery)
 
 The 42 logical repositories, 28 engine modules, 28 gateway paths and 14 optimizer passes are logical components mapped onto this fleet. They are not additional Cloudflare Workers.
 
@@ -24,7 +24,7 @@ Each core receives bindings to the shared stores. Do not create 21 D1 databases 
 
 Use the GitHub Actions workflow **ZERYNX CORE i7 — Guarded Fleet Deployment** at `.github/workflows/deploy-core-i7.yml`.
 
-It is manual-only. A deployment cannot start unless the `confirm_deploy` input is checked. It runs type checking, the full test suite, generates and validates all 25 configs, dry-runs all bundles, applies the three D1 migration sets, deploys in service-binding dependency order, and checks all 25 health endpoints.
+It is manual-only. A deployment cannot start unless the `confirm_deploy` input is checked. It runs type checking, the full test suite, generates and validates all 27 configs, dry-runs all bundles, applies the three D1 migration sets, deploys in service-binding dependency order, and checks all 27 health endpoints.
 
 The optional `bootstrap_resources` input defaults to false. Leave it false when the named D1/KV resources already exist. Enable it only when you intentionally authorize creation of missing resources in the selected Cloudflare account.
 
