@@ -144,7 +144,17 @@ test("safe deployment configures the four replacement edge hosts without deletin
 
 test("1101 watchdog scans every Worker and uses a bounded, opt-in repair budget", async () => {
   const watchdog = await readFile(new URL("../../.github/workflows/worker-1101-watchdog.yml", import.meta.url), "utf8");
-  for (const worker of ["zerynx-coordinator-01", "zerynx-config-edge-2", "zerynx-config-edge-3", "zerynx-config-edge-4"]) assert.ok(watchdog.includes(worker));
+  for (const worker of [
+    "zerynx-coordinator-01",
+    ...Array.from({ length: 7 }, (_, i) => `zerynx-core-${String(i + 1).padStart(2, "0")}`),
+    ...Array.from({ length: 4 }, (_, i) => `zerynx-radar-pool-${String(i + 1).padStart(2, "0")}`),
+    ...Array.from({ length: 3 }, (_, i) => `zerynx-config-tester-${String(i + 1).padStart(2, "0")}`),
+    ...Array.from({ length: 4 }, (_, i) => `zerynx-gateway-${String(i + 1).padStart(2, "0")}`),
+    ...Array.from({ length: 2 }, (_, i) => `zerynx-subscription-${String(i + 1).padStart(2, "0")}`),
+    "zerynx-optimizer-01",
+    "zerynx-recovery-watchdog", "zerynx-recovery-diagnostician", "zerynx-recovery-repair",
+    "zerynx-recovery-deployment", "zerynx-recovery-validator"
+  ]) assert.ok(watchdog.includes(worker), `watchdog must scan ${worker}`);
   assert.match(watchdog, /cron: "\*\/5 \* \* \* \*"/);
   assert.match(watchdog, /AUTO_REPAIR: 'false'/);
   assert.match(watchdog, /automatic repair is paused/);
