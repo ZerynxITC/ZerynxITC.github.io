@@ -2,6 +2,18 @@ export interface D1ProbeDatabase {
   prepare(sql: string): { first<T = Record<string, unknown>>(): Promise<T | null> };
 }
 
+export async function probeD1Table(db: D1ProbeDatabase | undefined, tableName: string): Promise<boolean> {
+  if (!db || !/^[a-z_]{1,64}$/.test(tableName)) return false;
+  try {
+    const result = await db.prepare(
+      "SELECT COUNT(*) AS present FROM sqlite_master WHERE type = 'table' AND name = '" + tableName + "'"
+    ).first<{ present: number }>();
+    return Number(result?.present) === 1;
+  } catch {
+    return false;
+  }
+}
+
 const REQUIRED_TABLES = [
   "nodes",
   "subscriptions",
