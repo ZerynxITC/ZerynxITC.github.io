@@ -21,11 +21,12 @@ test("guarded boot does not expose stack traces to public callers", () => {
   assert.doesNotMatch(entry, /JSON\.stringify\(\{\s*ok:\s*false,[\s\S]*?stack:/);
 });
 
-test("CORE i7 generated Workers use a guarded entrypoint with an explicit TypeScript module path", () => {
+test("CORE i7 generated Workers use the static application entrypoint", () => {
   const generator = readFileSync(new URL("../cluster/generate-configs.mjs", import.meta.url), "utf8");
-  assert.match(generator, /common\(worker\.name, "\.\.\/\.\.\/src\/guarded-entry\.ts", vars, extras, true\)/);
-  assert.match(entry, /await import\("\.\/app\.ts"\)/);
-  assert.match(entry, /ZERYNX_GUARDED_BOOT_FAILURE/);
+  assert.match(generator, /common\(worker\.name, "\.\.\/\.\.\/src\/app\.ts", vars, extras, true\)/);
+  assert.doesNotMatch(generator, /guarded-entry\.ts/);
+  const app = readFileSync(new URL("../src/app.ts", import.meta.url), "utf8");
+  assert.match(app, /Keep the production Worker entrypoint static/);
 });
 
 test("root and __boot identify shell liveness without claiming the app is ready", async () => {
