@@ -68,7 +68,7 @@ for (const worker of MAIN_WORKERS) {
   if (worker.role === "core") {
     const coreId = String(worker.core).padStart(2, "0");
     const vars = [
-      'APP_ENV = "staging"',
+      'APP_ENV = "production"',
       'ALLOWED_ORIGINS = "https://zerynxitc.github.io"',
       `NODE_HOST_ALLOWLIST = ${toml(gatewayHosts.join(","))}`,
       `WORKER_BASE_URL = ${toml("https://" + coordinatorHost)}`,
