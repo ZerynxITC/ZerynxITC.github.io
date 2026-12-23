@@ -11,6 +11,7 @@ test("app root does not claim readiness when storage bindings are missing", asyn
     ok: false,
     status: "temporarily_unavailable",
     databases: { main: false, radar: false, telemetry: false },
+    kv: { rate_limit: false, bot_state: false },
     role: "core",
     core_id: null
   });
@@ -23,6 +24,7 @@ test("app bootstrap returns a controlled 503 when D1 is absent", async () => {
     ok: false,
     status: "temporarily_unavailable",
     databases: { main: false, radar: false, telemetry: false },
+    kv: { rate_limit: false, bot_state: false },
     role: "core",
     core_id: null
   });
