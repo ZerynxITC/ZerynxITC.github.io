@@ -60,7 +60,7 @@ test("only Core Workers confirmed with 1101 are deleted and recreated with the s
   assert.equal(replacementScript.includes("/d1/database"), false);
   assert.equal(replacementScript.includes("/storage/kv/namespaces"), false);
   assert.doesNotMatch(section, /zerynx-subscription-/);
-  assert.match(section, /maintenance_config=.*coordinator-01\\.maintenance\\.toml/);
+  assert.ok(section.includes('maintenance_config="cluster/generated/wrangler.zerynx-coordinator-01.maintenance.toml"'));
   assert.match(section, /Expected to detach exactly 7 coordinator Core service bindings/);
   assert.match(section, /npx wrangler deploy --config "\$maintenance_config"/);
   assert.match(section, /trap restore_coordinator EXIT/);
