@@ -45,17 +45,21 @@ test("existing D1/KV resources are reused and missing resources are not auto-cre
   assert.match(provision, /POST/);
 });
 
-test("CORE i7 deployment contains no dedicated 1101 probes or replacement stage", () => {
+test("CORE i7 deployment verifies coordinator, all route gateways and subscription delivery without destructive 1101 repair", () => {
   assert.doesNotMatch(workflow, /replace-worker-on-1101\.mjs/);
   assert.doesNotMatch(workflow, /Delete and recreate only Core Workers confirmed with Cloudflare 1101/);
   assert.doesNotMatch(workflow, /Capture Cloudflare runtime exceptions if 1101 replacement fails/);
   assert.match(workflow, /Verify the single Coordinator health endpoint/);
   assert.match(workflow, /\/api\/v1\/health/);
-  assert.match(workflow, /No ping probes, per-Worker health loops, retries, or 1101 probes/);
+  assert.match(workflow, /Verify all four route gateways and both subscription delivery workers/);
+  assert.match(workflow, /configured_cores == 7 and \.healthy_cores == 7/);
+  assert.match(workflow, /\.plans \| length\) == 4/);
+  assert.match(workflow, /role == "subscription-delivery" and \.status == "ready"/);
+  assert.match(workflow, /Only one-time post-deploy health\/API checks ran/);
   assert.match(workflow, /coordinator="https:\/\/zerynx-coordinator-01\.\$CF_WORKERS_SUBDOMAIN\.workers\.dev\/api\/v1\/health"/);
   assert.match(workflow, /curl -sS --max-time 20/);
   assert.doesNotMatch(workflow, /wrangler tail|health_path|zerynx-health-runtime-retry/);
-  assert.equal((workflow.match(/curl -sS --max-time/g) || []).length, 1);
+  assert.ok((workflow.match(/curl -sS --max-time/g) || []).length >= 7);
 });
 
 
