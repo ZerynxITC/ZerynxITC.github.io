@@ -6,7 +6,7 @@ function database() {
   return {
     prepare(sql) {
       return {
-        first: async () => sql.includes("sqlite_master") ? { present: 9 } : { ok: 1 }
+        first: async () => sql.includes("name = 'radar_results'") || sql.includes("name = 'recovery_attempts'") ? { present: 1 } : sql.includes("sqlite_master") ? { present: 9 } : { ok: 1 }
       };
     }
   };
