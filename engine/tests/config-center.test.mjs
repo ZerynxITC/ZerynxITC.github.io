@@ -32,6 +32,8 @@ test("config page displays live cards and per-server account progress", async ()
     assert.ok(html.includes(text), "missing Config Center UI feature: " + text);
   }
   assert.match(html, /capacity\.toLocaleString/);
+  assert.match(html, /gateway_degraded/);
+  assert.match(html, /LIVE · DEGRADED/);
   assert.match(html, /measureEdgePing/);
 });
 
