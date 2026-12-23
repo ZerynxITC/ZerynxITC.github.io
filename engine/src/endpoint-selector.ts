@@ -3,6 +3,10 @@ export interface ProfileHostTarget {
   addresses: string[];
 }
 
+const BENCHMARK_CACHE_MS = 15_000;
+const benchmarkCache = new Map<string, { expiresAt: number; targets: ProfileHostTarget[] }>();
+const benchmarkInflight = new Map<string, Promise<ProfileHostTarget[]>>();
+
 export interface ProfileEndpoint {
   host: string;
   address: string;
@@ -36,6 +40,15 @@ export async function benchmarkProfileTargets(
   if (!targets.length) return [];
   const timeoutMs = Math.max(500, Math.min(5000, Number(options.timeoutMs) || 1800));
   const fetcher = options.fetcher || fetch;
+  const cacheable = !options.fetcher;
+  const key = targets.map(target => target.host + ":" + [...(target.addresses || [])].join(",")).join("|");
+  if (cacheable) {
+    const cached = benchmarkCache.get(key);
+    if (cached && cached.expiresAt > Date.now()) return cached.targets.map(target => ({ ...target, addresses: [...target.addresses] }));
+    const pending = benchmarkInflight.get(key);
+    if (pending) return (await pending).map(target => ({ ...target, addresses: [...target.addresses] }));
+  }
+  const run = async (): Promise<ProfileHostTarget[]> => {
   const results = await Promise.all(targets.map(async (target, index) => {
     const started = Date.now();
     try {
@@ -54,5 +67,20 @@ export async function benchmarkProfileTargets(
   const reachable = results.filter(result => result.ok).sort((a,b) => a.latencyMs-b.latencyMs || a.index-b.index);
   // Never discard the previously health-checked pool because a transient ping
   // endpoint failure should not make config issuance unavailable.
-  return reachable.length ? [...reachable.map(result=>result.target), ...results.filter(result=>!result.ok).map(result=>result.target)] : [...targets];
+  const ordered = reachable.length
+    ? [...reachable.map(result=>result.target), ...results.filter(result=>!result.ok).map(result=>result.target)]
+    : [...targets];
+  if (cacheable && reachable.length) {
+    benchmarkCache.set(key, { expiresAt: Date.now() + BENCHMARK_CACHE_MS, targets: ordered.map(target => ({ ...target, addresses: [...target.addresses] })) });
+    if (benchmarkCache.size > 128) {
+      for (const [cacheKey, entry] of benchmarkCache) if (entry.expiresAt <= Date.now()) benchmarkCache.delete(cacheKey);
+    }
+  }
+  return ordered;
+  };
+  if (!cacheable) return run();
+  const pending = run();
+  benchmarkInflight.set(key, pending);
+  try { return await pending; }
+  finally { if (benchmarkInflight.get(key) === pending) benchmarkInflight.delete(key); }
 }
