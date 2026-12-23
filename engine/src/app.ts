@@ -812,17 +812,17 @@ export async function validateGeneratedConfigs(
       const original = testableProfiles[index];
       outcomes[index] = await (async () => {
     const testerIndex = getTesterAssignment(subscriptionId, index);
-    const first = await runTest(original, testerIndex);
+    const first = await runTest(original, assignedTesterIndex);
     if (first.kind === "pass") return { config: original, verified: true, replaced: false, timeoutKept: false };
     if (first.kind === "infra") throw new Error("CONFIG_TESTER_INFRASTRUCTURE_FAILURE:" + (first.error || "unknown"));
 
     if (first.kind === "timeout") {
-      const second = await runTest(original, testerIndex);
+      const second = await runTest(original, assignedTesterIndex);
       if (second.kind === "pass") return { config: original, verified: true, replaced: false, timeoutKept: false };
       if (second.kind === "infra") throw new Error("CONFIG_TESTER_INFRASTRUCTURE_FAILURE:" + (second.error || "unknown"));
       if (second.kind === "timeout") {
         // A third independent attempt prevents transient network stalls from being mistaken for invalid configs.
-        const third = await runTest(original, testerIndex);
+        const third = await runTest(original, assignedTesterIndex);
         if (third.kind === "pass") return { config: original, verified: true, replaced: false, timeoutKept: false };
         if (third.kind === "infra") throw new Error("CONFIG_TESTER_INFRASTRUCTURE_FAILURE:" + (third.error || "unknown"));
         if (third.kind === "timeout") {
@@ -839,13 +839,13 @@ export async function validateGeneratedConfigs(
       candidate.uri !== original.uri
     );
     if (!replacement) throw new Error("CONFIG_REPLACEMENT_UNAVAILABLE:" + original.profile_id);
-    const replacementResult = await runTest(replacement, testerIndex);
+    const replacementResult = await runTest(replacement, assignedTesterIndex);
     if (replacementResult.kind === "pass") return { config: replacement, verified: true, replaced: true, timeoutKept: false };
     if (replacementResult.kind === "timeout") {
-      const retry = await runTest(replacement, testerIndex);
+      const retry = await runTest(replacement, assignedTesterIndex);
       if (retry.kind === "pass") return { config: replacement, verified: true, replaced: true, timeoutKept: false };
       if (retry.kind === "timeout") {
-        const third = await runTest(replacement, testerIndex);
+        const third = await runTest(replacement, assignedTesterIndex);
         if (third.kind === "pass") return { config: replacement, verified: true, replaced: true, timeoutKept: false };
         if (third.kind === "timeout") return { config: replacement, verified: false, replaced: true, timeoutKept: true };
         if (third.kind === "infra") throw new Error("CONFIG_TESTER_INFRASTRUCTURE_FAILURE:" + (third.error || "unknown"));
