@@ -332,5 +332,5 @@ jobs:
             echo "::error::$failed Worker health/startup checks failed; all 27 Workers were inspected."
             exit 1
           fi
-          echo "All 25 Workers passed their health endpoint checks."
+          echo "All 27 Workers passed their health endpoint checks."
           echo "::notice::Recovery auto-repair remains disabled until known-good Worker version IDs are recorded and validated."
