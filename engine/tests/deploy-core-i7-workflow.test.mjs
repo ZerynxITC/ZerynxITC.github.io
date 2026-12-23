@@ -23,13 +23,15 @@ test("CORE i7 deployment verifies and dry-runs all 27 Workers before applying mi
   assert.match(workflow, /npm run validate:fleet/);
 });
 
-test("CORE i7 deploy uses dependency order and leaves recovery repair disabled", () => {
+test("CORE i7 deploy uses dependency order and deploys the guarded recovery plane", () => {
   const tester = workflow.indexOf("Deploy tester, radar and optimizer dependencies");
   const cores = workflow.indexOf("Deploy seven core Workers");
   const coordinator = workflow.indexOf("Deploy coordinator, gateways and subscription delivery");
   const recovery = workflow.indexOf("Deploy guarded recovery plane");
   assert.ok(tester >= 0 && cores > tester && coordinator > cores && recovery > coordinator);
-  assert.match(workflow, /AUTO_REPAIR_ENABLED: "false"/);
+  assert.match(workflow, /Deploy guarded recovery plane \(automatic repair remains disabled\)/);
+  assert.match(workflow, /wrangler\.zerynx-recovery-repair\.toml/);
+  assert.doesNotMatch(workflow, /AUTO_REPAIR_ENABLED: "true"/);
   assert.match(workflow, /CLOUDFLARE_API_TOKEN/);
 });
 
@@ -48,8 +50,8 @@ test("CORE i7 deployment contains no dedicated 1101 probes or replacement stage"
   assert.match(workflow, /Verify the single Coordinator health endpoint/);
   assert.match(workflow, /\/api\/v1\/health/);
   assert.match(workflow, /No ping probes, per-Worker health loops, retries, or 1101 probes/);
-  assert.ok(workflow.includes(`worker="$(awk -F'"' '/^name = / {print $2; exit}' "$config")"`));
-  assert.ok(workflow.includes('if [[ -z "$worker" || ! "$worker" =~ ^zerynx-[a-z0-9-]+$ ]]; then'));
-  assert.ok(workflow.includes('timeout 8s npx wrangler tail "$worker" --format pretty'));
-  assert.ok(workflow.includes('curl -sS --max-time 10 "$base$health_path" -o /tmp/zerynx-health-runtime-retry'));
+  assert.match(workflow, /coordinator="https:\/\/zerynx-coordinator-01\.\$CF_WORKERS_SUBDOMAIN\.workers\.dev\/api\/v1\/health"/);
+  assert.match(workflow, /curl -sS --max-time 20/);
+  assert.doesNotMatch(workflow, /wrangler tail|health_path|zerynx-health-runtime-retry/);
+  assert.equal((workflow.match(/curl -sS --max-time/g) || []).length, 1);
 });
