@@ -146,7 +146,9 @@ test("1101 watchdog scans every Worker and uses a bounded, opt-in repair budget"
   const watchdog = await readFile(new URL("../../.github/workflows/worker-1101-watchdog.yml", import.meta.url), "utf8");
   for (const worker of ["zerynx-engine-prod-v2", "zerynx-config-edge-2", "zerynx-config-edge-3", "zerynx-config-edge-4"]) assert.ok(watchdog.includes(worker));
   assert.match(watchdog, /cron: "\*\/5 \* \* \* \*"/);
-  assert.match(watchdog, /WORKER_1101_AUTOREPAIR_ENABLED/);
+  assert.match(watchdog, /AUTO_REPAIR: 'false'/);
+  assert.match(watchdog, /automatic repair is paused/);
+  assert.match(watchdog, /Dispatch bounded automatic repair/);
   assert.match(watchdog, /recent_count/);
   assert.match(watchdog, /7200/);
   assert.match(watchdog, /-ge 8/);
