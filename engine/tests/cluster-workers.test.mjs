@@ -13,6 +13,21 @@ test("coordinator exposes health and refuses to route without core bindings",asy
  const route=await coordinator.fetch(new Request("https://cluster.example/api/v1/configs/create",{method:"POST"}),{});
  assert.equal(route.status,503);
 });
+test("route readiness ignores optional radar and optimizer services",async()=>{
+ const binding={fetch:async()=>Response.json({ok:true})};
+ const env={
+  CORE_01:binding,CORE_02:binding,CORE_03:binding,CORE_04:binding,CORE_05:binding,CORE_06:binding,CORE_07:binding,
+  TESTER_01:binding,TESTER_02:binding,TESTER_03:binding,
+  CLUSTER_INTERNAL_TOKEN:token,TESTER_TOKEN:token
+ };
+ const response=await coordinator.fetch(new Request("https://cluster.example/health"),env);
+ assert.equal(response.status,200);
+ const body=await response.json();
+ assert.equal(body.ok,true);
+ assert.equal(body.readiness_scope,"config_issuance");
+ assert.equal(body.radars_configured,0);
+ assert.equal(body.optimizer_configured,false);
+});
 test("coordinator internal radar refresh requires authentication",async()=>{
  const response=await coordinator.fetch(new Request("https://cluster.example/internal/radar/refresh",{method:"POST",headers:{"content-type":"application/json"},body:"{}"}),{});
  assert.equal(response.status,401);
