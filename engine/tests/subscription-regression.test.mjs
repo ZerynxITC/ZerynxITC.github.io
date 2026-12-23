@@ -14,8 +14,9 @@ test("subscription status header is permitted by Worker CORS preflight", () => {
   assert.doesNotMatch(dashboard, /zerynx-config-engine-v6\.victor-www\.workers\.dev/);
 });
 
-test("subscription dashboard always publishes the canonical single subscription URL", () => {
-  assert.match(dashboard, /\$\("feed"\)\.textContent\s*=\s*API\s*\+\s*"\/api\/v1\/subscriptions\/"\s*\+\s*encodeURIComponent\(token\)\s*;/);
+test("subscription dashboard publishes its active failover Gateway URL", () => {
+  assert.match(dashboard, /const subscriptionBase=activeAPI\|\|API/);
+  assert.match(dashboard, /subscriptionBase\+"\/api\/v1\/subscriptions\/"+encodeURIComponent\(token\)/);
   assert.doesNotMatch(dashboard, /unified\?"":"\/feed"/);
 });
 
@@ -35,7 +36,7 @@ test("edge host selection waits for fresh health and prefers the selected countr
 test("new subscriptions expose one canonical URL for dashboard navigation and client feed", () => {
   assert.match(worker, /const subscriptionUrl\s*=\s*new URL\("\/api\/v1\/subscriptions\/"\s*\+\s*token,\s*request\.url\)\.toString\(\)/);
   assert.match(worker, /subscription_url:subscriptionUrl[\s\S]*subscription_feed_url:subscriptionUrl/);
-  assert.match(dashboard, /API\+"\/api\/v1\/subscriptions\/"\+encodeURIComponent\(token\)/);
+  assert.match(dashboard, /subscriptionBase\+"\/api\/v1\/subscriptions\/"+encodeURIComponent\(token\)/);
 });
 
 test("new subscriptions generate 24 VLESS Trojan and Shadowsocks profiles across Worker and DNS pools", () => {
