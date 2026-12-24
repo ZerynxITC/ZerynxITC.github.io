@@ -28,3 +28,5 @@ probe-core-i7-shared-module-graph-2026-12-23
 probe-exact-guarded-entrypoint-2026-12-23
 
 probe-exact-core-v2-entrypoint-with-production-bindings-2026-12-24
+
+retry-exact-core-v2-isolation-after-token-env-fix-2026-12-24
