@@ -17,11 +17,14 @@ test("CORE i7 production deployment requires explicit dispatch confirmation or t
   assert.ok(workflow.includes("confirm_deploy:") && workflow.includes("default: false") && workflow.includes("type: boolean"));
   assert.ok(workflow.includes("if: ${{ github.event_name == 'push' || inputs.confirm_deploy == true }}"));
   assert.match(workflow, /environment: cloudflare-production/);
+  assert.ok(workflow.includes("CLOUDFLARE_ACCOUNT_ID=$account_id"));
 });
 test("production deploy verifies Tester, Radar, Optimizer and all Recovery roles independently", () => {
   assert.ok(workflow.includes("Verify Tester, Radar and Optimizer workers independently"));
   assert.ok(workflow.includes("Verify all five Recovery Plane workers independently"));
   assert.ok(workflow.includes("auto_repair_enabled == false"));
+  assert.ok(workflow.includes('build_id == "recovery-readiness-v2"'));
+  assert.ok(workflow.includes("deployment_probe=$GITHUB_RUN_ID-$attempt"));
   assert.ok(workflow.includes("Recovery plane is configured; automatic repair remains disabled."));
 });
 
