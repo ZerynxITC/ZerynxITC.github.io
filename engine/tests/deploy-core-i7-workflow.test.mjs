@@ -63,6 +63,10 @@ test("CORE i7 deployment verifies coordinator, all route gateways and subscripti
   assert.doesNotMatch(workflow, /Delete and recreate only Core Workers confirmed with Cloudflare 1101/);
   assert.doesNotMatch(workflow, /Capture Cloudflare runtime exceptions if 1101 replacement fails/);
   assert.match(workflow, /Diagnose all seven Core runtimes, configs and D1\/KV bindings/);
+  assert.match(workflow, /wrangler\.zerynx-core-\*-v2\.toml/);
+  assert.match(workflow, /Expected exactly seven isolated Core v2 configs/);
+  assert.match(workflow, /Refusing to deploy or modify any v1 Core config/);
+  assert.match(workflow, /existing v1 Workers remain untouched/);
   assert.match(workflow, /Verify Coordinator runtime independently/);
   assert.match(workflow, /Verify Coordinator-to-Core connections and remaining dependencies/);
   assert.match(workflow, /\.kv\.rate_limit == true and \.kv\.bot_state == true/);
