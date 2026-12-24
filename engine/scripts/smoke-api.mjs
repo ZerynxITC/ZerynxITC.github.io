@@ -199,7 +199,7 @@ try {
     assert.ok(subscriptionHosts.includes(new URL(routeCreated.subscription_url).hostname));
     const routeFeed = await workerFetch(routeCreated.subscription_url, { cache: "no-store" });
     assert.equal(routeFeed.status, 200);
-    assert.equal(Buffer.from(await routeFeed.text(), "base64").toString("utf8").trim().split(/\\r?\\n/).length, 16);
+    assert.equal(Buffer.from(await routeFeed.text(), "base64").toString("utf8").trim().split(/\r?\n/).length, 16);
     const routeHash = createHash("sha256").update(routeCreated.token).digest("hex");
     const routeRows = await d1("SELECT id FROM subscriptions WHERE token_hash=? LIMIT 1", [routeHash]);
     assert.equal(routeRows.length, 1);
