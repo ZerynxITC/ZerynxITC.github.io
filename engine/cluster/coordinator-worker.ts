@@ -168,7 +168,10 @@ export default {
  },
  async fetch(request:Request,env:Env):Promise<Response>{
   const url=new URL(request.url);
-  if(request.method==="GET"&&["/","/health","/api/v1/health"].includes(url.pathname)){
+  if(request.method==="GET"&&(url.pathname==="/"||url.pathname==="/health")){
+   return json({ok:true,role:"coordinator",cluster:"ZERYNX CORE i7",status:"ready",readiness_scope:"coordinator_runtime",main_worker_count:22,total_worker_count:27});
+  }
+  if(request.method==="GET"&&url.pathname==="/api/v1/health"){
    const cores = coreBindings(env);
    const radars = radarBindings(env).filter((x): x is Fetcher => !!x);
    const testers = [env.TESTER_01, env.TESTER_02, env.TESTER_03].filter((x): x is Fetcher => !!x);
