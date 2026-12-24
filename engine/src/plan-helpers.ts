@@ -9,9 +9,9 @@ export function getServerPlanLimits() {
 export function getServerPlanQuotas() {
   return [
     { server_code: "DE", quota_gb: 100 },
-    { server_code: "GB", quota_gb: 50 },
-    { server_code: "US", quota_gb: 30 },
-    { server_code: "TR", quota_gb: 15 }
+    { server_code: "GB", quota_gb: 5 },
+    { server_code: "US", quota_gb: 10 },
+    { server_code: "TR", quota_gb: 20 }
   ];
 }
 export function resolveVipTypeFromDigest(digest: string): "unlimited" | "expiry_only" | null {
