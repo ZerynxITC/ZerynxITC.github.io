@@ -32,10 +32,10 @@ interface Env {
 const JSON_HEADERS = { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" };
 const MAX_BODY_BYTES = 16_384;
 const SERVER_PLANS = [
-  { server_code: "DE", name: "مسیر اتصال ۰۱", quota_gb: 100, capacity: 5, route_id: "route-01", route_path_prefix: "de", protocol: "VLESS + Trojan + Shadowsocks", transport: "WebSocket + TLS", profile_count: 24, validity_days: 7 },
-  { server_code: "GB", name: "مسیر اتصال ۰۲", quota_gb: 50, capacity: 5, route_id: "route-02", route_path_prefix: "gb", protocol: "VLESS + Trojan + Shadowsocks", transport: "WebSocket + TLS", profile_count: 24, validity_days: 7 },
-  { server_code: "US", name: "مسیر اتصال ۰۳", quota_gb: 30, capacity: 10, route_id: "route-03", route_path_prefix: "us", protocol: "VLESS + Trojan + Shadowsocks", transport: "WebSocket + TLS", profile_count: 24, validity_days: 7 },
-  { server_code: "TR", name: "مسیر اتصال ۰۴", quota_gb: 15, capacity: 20, route_id: "route-04", route_path_prefix: "tr", protocol: "VLESS + Trojan + Shadowsocks", transport: "WebSocket + TLS", profile_count: 24, validity_days: 7 }
+  { server_code: "DE", name: "مسیر اتصال ۰۱", quota_gb: 100, capacity: 5, route_id: "route-01", route_path_prefix: "de", protocol: "VLESS + Trojan", transport: "WebSocket + TLS", profile_count: 16, validity_days: 7 },
+  { server_code: "GB", name: "مسیر اتصال ۰۲", quota_gb: 5, capacity: 5, route_id: "route-02", route_path_prefix: "gb", protocol: "VLESS + Trojan", transport: "WebSocket + TLS", profile_count: 16, validity_days: 7 },
+  { server_code: "US", name: "مسیر اتصال ۰۳", quota_gb: 10, capacity: 10, route_id: "route-03", route_path_prefix: "us", protocol: "VLESS + Trojan", transport: "WebSocket + TLS", profile_count: 16, validity_days: 7 },
+  { server_code: "TR", name: "مسیر اتصال ۰۴", quota_gb: 20, capacity: 20, route_id: "route-04", route_path_prefix: "tr", protocol: "VLESS + Trojan", transport: "WebSocket + TLS", profile_count: 16, validity_days: 7 }
 ] as const;
 export function getServerPlanLimits() {
   return SERVER_PLANS.map(({ server_code, capacity }) => ({ server_code, capacity }));
@@ -369,7 +369,7 @@ async function capacity(env: Env, ctx?: ExecutionContext): Promise<Response> {
         availability
       };
     });
-    return json({ok:true,checked_at:now,quota_options_gb:[15,30,50,100],plans});
+    return json({ok:true,checked_at:now,quota_options_gb:[5,10,20,100],plans});
   } catch { return json({ok:false,error:"CAPACITY_QUERY_FAILED"},503); }
 }
 
@@ -886,9 +886,9 @@ async function createSubscription(request: Request, env: Env, publicRequest = fa
   const db=dbUnavailable(env);if(db)return db;
   const body=await readJson(request,env);if(!body)return json({ok:false,error:"INVALID_JSON_OR_BODY_TOO_LARGE"},400);
   const requestedPlan=String(body.server_code??body.plan_code??"").trim().toUpperCase();
-  const serverCode=({DE:"DE",GERMANY:"DE",GB:"GB",UK:"GB",US:"US",USA:"US","UNITED STATES":"US",TR:"TR",TURKEY:"TR",TURKIYE:"TR","TÜRKIYE":"TR","100GB":"DE","50GB":"GB","30GB":"US","15GB":"TR"} as Record<string,string>)[requestedPlan]||"";
+  const serverCode=({DE:"DE",GERMANY:"DE",GB:"GB",UK:"GB",US:"US",USA:"US","UNITED STATES":"US",TR:"TR",TURKEY:"TR",TURKIYE:"TR","TÜRKIYE":"TR","100GB":"DE","5GB":"GB","10GB":"US","20GB":"TR"} as Record<string,string>)[requestedPlan]||"";
   if(!serverCode)return json({ok:false,error:"INVALID_SERVER",allowed:["DE","GB","US","TR"]},400);
-  const basePlan=({DE:{name:"Route 01",quota:100*1024**3,quotaGb:100},GB:{name:"Route 02",quota:50*1024**3,quotaGb:50},US:{name:"Route 03",quota:30*1024**3,quotaGb:30},TR:{name:"Route 04",quota:15*1024**3,quotaGb:15}} as const)[serverCode as "DE"|"GB"|"US"|"TR"];
+  const basePlan=({DE:{name:"Route 01",quota:100*1024**3,quotaGb:100},GB:{name:"Route 02",quota:5*1024**3,quotaGb:5},US:{name:"Route 03",quota:10*1024**3,quotaGb:10},TR:{name:"Route 04",quota:20*1024**3,quotaGb:20}} as const)[serverCode as "DE"|"GB"|"US"|"TR"];
   // Reject invalid VIP credentials before checking live route availability, so
   // validation results stay deterministic even while a node is temporarily offline.
   const vipCode=typeof body.vip_code==="string"?body.vip_code.trim():"";
@@ -915,7 +915,7 @@ async function createSubscription(request: Request, env: Env, publicRequest = fa
   const rawQuota = body.quota_gb ?? body.plan_gb ?? (/^(\d{1,4})GB$/i.exec(String(body.plan_code || ""))?.[1] ?? null);
   const selectedQuotaGb = rawQuota === null ? basePlan.quotaGb : Number(rawQuota);
   if (!vipNoExpiry && selectedQuotaGb !== basePlan.quotaGb) return json({ok:false,error:"CUSTOM_QUOTA_REQUIRES_VIP_CODE"},403);
-  if (vipNoExpiry && !vipUnlimited && (!Number.isInteger(selectedQuotaGb) || ![15,30,50,100].includes(selectedQuotaGb))) return json({ok:false,error:"INVALID_QUOTA_SELECTION",allowed_gb:[15,30,50,100]},400);
+  if (vipNoExpiry && !vipUnlimited && (!Number.isInteger(selectedQuotaGb) || ![5,10,20,100].includes(selectedQuotaGb))) return json({ok:false,error:"INVALID_QUOTA_SELECTION",allowed_gb:[5,10,20,100]},400);
   const quotaBytes=vipUnlimited?null:selectedQuotaGb*1024**3,unlimitedExpiry=vipNoExpiry;
   const createdAt=new Date().toISOString();
   const expiresAt=unlimitedExpiry?"9999-12-31T23:59:59.000Z":new Date(Date.now()+7*86400000).toISOString();
@@ -923,11 +923,11 @@ async function createSubscription(request: Request, env: Env, publicRequest = fa
   const id=crypto.randomUUID(),userId=crypto.randomUUID();
 
   const token=crypto.randomUUID().replaceAll("-","")+crypto.randomUUID().replaceAll("-","");
-  const clientUuid=crypto.randomUUID(),shadowsocksPassword=token,tokenHash=await sha256(token),uuidHash=await sha256(clientUuid.toLowerCase());
+  const clientUuid=crypto.randomUUID(),tokenHash=await sha256(token),uuidHash=await sha256(clientUuid.toLowerCase());
   const hosts=await getEdgeWorkerHosts(request,env,serverCode),tag=({DE:"Route 01",GB:"Route 02",US:"Route 03",TR:"Route 04"} as const)[serverCode as "DE"|"GB"|"US"|"TR"];
   let baseConfigs: Awaited<ReturnType<typeof generateEdgeTransportProfiles>>;
   try {
-    baseConfigs = await generateEdgeTransportProfiles(clientUuid, hosts, serverCode.toLowerCase(), env.RADAR_DB, 0, shadowsocksPassword);
+    baseConfigs = await generateEdgeTransportProfiles(clientUuid, hosts, serverCode.toLowerCase(), env.RADAR_DB, 0);
   } catch (error) {
     console.error("ZERYNX_CONFIG_GENERATION_FAILURE", error instanceof Error ? error.stack : String(error));
     return json({ ok: false, error: "CONFIG_GENERATION_FAILED" }, 503);
@@ -937,7 +937,7 @@ async function createSubscription(request: Request, env: Env, publicRequest = fa
   let generatedConfigs = baseConfigs;
   let validationSummary: Record<string, number | boolean> = { required: false, tested: 0, verified: 0, replaced: 0, kept_after_three_timeouts: 0 };
   try {
-    const validation = await validateGeneratedConfigs(baseConfigs, clientUuid, hosts, serverCode.toLowerCase(), env, id, undefined, shadowsocksPassword);
+    const validation = await validateGeneratedConfigs(baseConfigs, clientUuid, hosts, serverCode.toLowerCase(), env, id);
     generatedConfigs = validation.configs;
     validationSummary = validation.summary;
   } catch (error) {
@@ -975,14 +975,14 @@ async function createSubscription(request: Request, env: Env, publicRequest = fa
     const statements=[
       env.DB!.prepare("INSERT INTO subscriptions (id,user_id,token_hash,status,expires_at,quota_bytes,used_bytes,country_code,server_code,unlimited_expiry,created_at,owner_ip_hash) VALUES (?,?,?,'active',?,?,0,?,?,?,?,?)").bind(id,userId,tokenHash,expiresAt,quotaBytes,countryCode,serverCode,unlimitedExpiry?1:0,createdAt,ownerIpHash),
       env.DB!.prepare("INSERT INTO client_credentials (id,subscription_id,uuid_hash,trojan_hash) VALUES (?,?,?,?)").bind(crypto.randomUUID(),id,uuidHash,trojanHash),
-      // Persist all 24 validated profiles: 8 VLESS, 8 Trojan and 8 Shadowsocks.
+      // Persist the 16 validated standard profiles: 8 VLESS and 8 Trojan.
       ...generatedConfigs.map(item=>env.DB!.prepare("INSERT INTO config_profiles (id,subscription_id,protocol,display_name,config_uri,enabled) VALUES (?,?,?,?,?,1)").bind(crypto.randomUUID(),id,item.protocol,item.display_name,item.uri)),
       env.DB!.prepare("INSERT INTO audit_events (id,event_type,subject_id,detail_json) VALUES (?,'subscription.created',?,?)").bind(crypto.randomUUID(),id,JSON.stringify({server_code:serverCode,plan_code:planCode,validity_days:unlimitedExpiry?null:7,vip:vipUnlimited?"unlimited":vipNoExpiry?"expiry_only":"none",config_validation:validationSummary}))
     ];
     await env.DB!.batch(statements);
     const subscriptionUrl=new URL("/api/v1/subscriptions/"+token,request.url).toString();
     const dashboardUrl="https://zerynxitc.github.io/subscription.html?token="+token;
-    return json({ok:true,subscription:{id,server_code:serverCode,plan_code:planCode,plan_name:"ZERYNX "+tag+" "+(vipUnlimited?"Unlimited":planCode),quota_gb:vipUnlimited?null:selectedQuotaGb,quota_bytes:quotaBytes,unlimited_expiry:unlimitedExpiry,validity_days:unlimitedExpiry?null:7,expires_at:unlimitedExpiry?null:expiresAt},subscription_url:subscriptionUrl,dashboard_url:dashboardUrl,subscription_feed_url:subscriptionUrl,config_uri:configUris[0],config_count:configUris.length,config_validation:{uri_structure:"passed",automated_test:validationSummary,protocols:["VLESS","Trojan","Shadowsocks AES-256-GCM"],transport:"WebSocket + TLS",profiles:generatedConfigs.map(({profile_id,display_name,protocol})=>({id:profile_id,name:display_name,protocol}))},transport_profiles:generatedConfigs.map(({profile_id,display_name,protocol})=>({id:profile_id,label:display_name,protocol})),token},201);
+    return json({ok:true,subscription:{id,server_code:serverCode,plan_code:planCode,plan_name:"ZERYNX "+tag+" "+(vipUnlimited?"Unlimited":planCode),quota_gb:vipUnlimited?null:selectedQuotaGb,quota_bytes:quotaBytes,unlimited_expiry:unlimitedExpiry,validity_days:unlimitedExpiry?null:7,expires_at:unlimitedExpiry?null:expiresAt},subscription_url:subscriptionUrl,dashboard_url:dashboardUrl,subscription_feed_url:subscriptionUrl,config_uri:configUris[0],config_count:configUris.length,config_validation:{uri_structure:"passed",automated_test:validationSummary,protocols:["VLESS","Trojan"],transport:"WebSocket + TLS",profiles:generatedConfigs.map(({profile_id,display_name,protocol})=>({id:profile_id,name:display_name,protocol}))},transport_profiles:generatedConfigs.map(({profile_id,display_name,protocol})=>({id:profile_id,label:display_name,protocol})),token},201);
   }catch(error){
     if(publicRequest){
       try{await env.DB!.prepare("DELETE FROM ip_issue_limits WHERE owner_ip_hash=? AND subscription_id=?").bind(ownerIpHash,id).run();}
@@ -1326,7 +1326,7 @@ async function adminCoreI7(request: Request, env: Env): Promise<Response> {
       radar_tasks: { total: CORE_COUNT * 10, ip: CORE_COUNT * 5, dns: CORE_COUNT * 5, radar_workers: WORKER_LAYOUT.filter(worker => worker.role === "radar").length },
       logical_components_per_core: { repositories: 6, engines: 4, gateway_paths: 4, d1_partitions: 3, kv_partitions: 2, optimizers: 2 },
       physical_storage: { d1_databases: 3, kv_namespaces: 2 },
-      subscription_profiles: { total: 24, vless: 8, trojan: 8, shadowsocks: 8 },
+      subscription_profiles: { total: 16, vless: 8, trojan: 8 },
       tester_worker_count: WORKER_LAYOUT.filter(worker => worker.role === "tester").length,
       worker_layout: WORKER_LAYOUT,
       cores: Array.from({ length: CORE_COUNT }, (_, index) => getCoreTopology(index + 1)),
