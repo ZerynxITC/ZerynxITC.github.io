@@ -18,6 +18,13 @@ test("CORE i7 production deployment requires explicit dispatch confirmation or t
   assert.ok(workflow.includes("if: ${{ github.event_name == 'push' || inputs.confirm_deploy == true }}"));
   assert.match(workflow, /environment: cloudflare-production/);
 });
+test("production deploy verifies Tester, Radar, Optimizer and all Recovery roles independently", () => {
+  assert.ok(workflow.includes("Verify Tester, Radar and Optimizer workers independently"));
+  assert.ok(workflow.includes("Verify all five Recovery Plane workers independently"));
+  assert.ok(workflow.includes("auto_repair_enabled == false"));
+  assert.ok(workflow.includes("Recovery plane is configured; automatic repair remains disabled."));
+});
+
 test("production deploy runs public issuance and real VLESS/Trojan tunnel smoke tests", () => {
   assert.ok(workflow.includes("End-to-end public issuance and VLESS/Trojan tunnel smoke tests"));
   assert.ok(workflow.includes("node scripts/smoke-api.mjs"));
