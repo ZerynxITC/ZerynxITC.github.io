@@ -64,7 +64,7 @@ test("CORE i7 deployment verifies coordinator, all route gateways and subscripti
   assert.match(workflow, /Verify all seven Core workers independently/);
   assert.match(workflow, /Verify Coordinator runtime independently/);
   assert.match(workflow, /Verify Coordinator-to-Core connections and remaining dependencies/);
-  assert.match(workflow, /\.kv\.rate_limit != true or \.kv\.bot_state != true/);
+  assert.match(workflow, /\.kv\.rate_limit == true and \.kv\.bot_state == true/);
   assert.match(workflow, /\/api\/v1\/health/);
   assert.match(workflow, /Verify all four route gateways and both subscription delivery workers/);
   assert.match(workflow, /configured_cores == 7 and \.healthy_cores == 7/);
