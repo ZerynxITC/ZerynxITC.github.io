@@ -6,6 +6,7 @@ const workflow = await readFile(new URL("../../.github/workflows/deploy-core-i7.
 const provision = await readFile(new URL("../scripts/provision-cloudflare.mjs", import.meta.url), "utf8");
 const replacementScript = await readFile(new URL("../scripts/replace-worker-on-1101.mjs", import.meta.url), "utf8");
 const coreEntry = await readFile(new URL("../src/core-entry.ts", import.meta.url), "utf8");
+const coreRuntime = await readFile(new URL("../src/core-runtime.ts", import.meta.url), "utf8");
 const generator = await readFile(new URL("../cluster/generate-configs.mjs", import.meta.url), "utf8");
 const coordinator = await readFile(new URL("../cluster/coordinator-worker.ts", import.meta.url), "utf8");
 const configPage = await readFile(new URL("../../config.html", import.meta.url), "utf8");
@@ -94,21 +95,21 @@ test("generated Core CORS and Radar scan targets match the live site and gateway
   assert.match(coordinator, /hosts=parseRadarHosts\(env\.RADAR_HOSTS_JSON\)/);
 });
 
-test("Core entrypoint is import-free and isolates runtime readiness from dependency probes", () => {
-  assert.doesNotMatch(coreEntry, /^import\s/m);
-  assert.match(coreEntry, /if \(isGet && pathname === "\/__runtime"\) return runtimeHealth\(env\)/);
-  assert.match(coreEntry, /pathname\.startsWith\("\/__probe\/"\)/);
+test("Core runtime dispatcher is import-free and isolates runtime readiness from dependency probes", () => {
+  assert.doesNotMatch(coreRuntime, /^import\s/m);
+  assert.match(coreRuntime, /if \(isGet && pathname === "\/__runtime"\) return runtimeHealth\(env\)/);
+  assert.match(coreRuntime, /pathname\.startsWith\("\/__probe\/"\)/);
   assert.match(workflow, /Core \$index runtime entrypoint/);
   assert.match(workflow, /Core \$index configuration/);
   assert.match(workflow, /Core \$index isolated probe \$probe/);
   assert.match(workflow, /npx wrangler tail/);
   assert.match(workflow, /\/__config/);
-  assert.match(coreEntry, /runHealthProbe\("main_d1", \(\) => checkMainD1\(env\.DB\), coreId\)/);
-  assert.match(coreEntry, /runHealthProbe\("radar_d1", \(\) => checkD1Table\(env\.RADAR_DB, "radar_results"\), coreId\)/);
-  assert.match(coreEntry, /runHealthProbe\("telemetry_d1", \(\) => checkD1Table\(env\.TELEMETRY_DB, "recovery_attempts"\), coreId\)/);
-  assert.match(coreEntry, /runHealthProbe\("rate_limit_kv", \(\) => checkKV\(env\.RATE_LIMIT\), coreId\)/);
-  assert.match(coreEntry, /runHealthProbe\("bot_state_kv", \(\) => checkKV\(env\.BOT_STATE\), coreId\)/);
-  assert.match(coreEntry, /diagnostics:/);
+  assert.match(coreRuntime, /runHealthProbe\("main_d1", \(\) => checkMainD1\(env\.DB\), coreId\)/);
+  assert.match(coreRuntime, /runHealthProbe\("radar_d1", \(\) => checkD1Table\(env\.RADAR_DB, "radar_results"\), coreId\)/);
+  assert.match(coreRuntime, /runHealthProbe\("telemetry_d1", \(\) => checkD1Table\(env\.TELEMETRY_DB, "recovery_attempts"\), coreId\)/);
+  assert.match(coreRuntime, /runHealthProbe\("rate_limit_kv", \(\) => checkKV\(env\.RATE_LIMIT\), coreId\)/);
+  assert.match(coreRuntime, /runHealthProbe\("bot_state_kv", \(\) => checkKV\(env\.BOT_STATE\), coreId\)/);
+  assert.match(coreRuntime, /diagnostics:/);
   assert.match(workflow, /Diagnose all seven Core runtimes, configs and D1\/KV bindings/);
   assert.match(workflow, /\/__runtime/);
 });
@@ -119,10 +120,12 @@ test("Coordinator standalone health is independent from Core and dependency bind
   assert.match(coordinator, /url\.pathname==="\/api\/v1\/health"/);
 });
 
-test("Core v2 uses a guarded dynamic-import entrypoint to contain boot and request exceptions", () => {
+test("Core v2 statically links the app and keeps guarded dispatch in the import-free runtime module", () => {
   assert.match(generator, /\.\.\/\.\.\/src\/core-entry\.ts/);
-  assert.match(coreEntry, /await loadApp\(\)/);
-  assert.match(coreEntry, /ZERYNX_CORE_RUNTIME_CAUGHT/);
-  assert.match(coreEntry, /CORE_RUNTIME_UNAVAILABLE/);
-  assert.match(coreEntry, /return json\(/);
+  assert.match(coreEntry, /^import app from "\.\/app";/m);
+  assert.doesNotMatch(coreEntry, /import\("\.\/app/);
+  assert.match(coreRuntime, /await loadApp\(\)/);
+  assert.match(coreRuntime, /ZERYNX_CORE_RUNTIME_CAUGHT/);
+  assert.match(coreRuntime, /CORE_RUNTIME_UNAVAILABLE/);
+  assert.match(coreRuntime, /return json\(/);
 });
