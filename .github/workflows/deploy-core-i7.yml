@@ -231,6 +231,19 @@ jobs:
             failures=1
           fi
 
+          # Isolate all five dependency bindings on Core 01 so a runtime failure
+          # identifies the exact D1/KV operation instead of hiding behind one aggregate check.
+          for probe in main_d1 radar_d1 telemetry_d1 rate_limit_kv bot_state_kv; do
+            endpoint="https://zerynx-core-01-v2.$CF_WORKERS_SUBDOMAIN.workers.dev/__probe/$probe"
+            status="$(curl -sS --max-time 20 -o "$response_file" -w '%{http_code}' "$endpoint" || true)"
+            echo "Core 01 isolated probe $probe: HTTP $status"
+            if [[ "$status" != "200" ]] || ! jq -e --arg probe "$probe" '.ok == true and .role == "core" and .core_id == "01" and .probe == $probe and .diagnostic.ok == true' "$response_file" >/dev/null 2>&1; then
+              cat "$response_file"
+              echo "::error::Core 01 isolated dependency probe failed: $probe."
+              failures=1
+            fi
+          done
+
           # Continue through every Core even after a failure so one broken Core
           # cannot hide the status and diagnostics from the remaining six.
           for index in 01 02 03 04 05 06 07; do
