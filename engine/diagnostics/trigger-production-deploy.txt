@@ -1,1 +1,2 @@
 Production deployment authorized by repository owner on 2026-12-24. Reuse existing Cloudflare resources only; preserve v1 Workers and D1 data; keep AUTO_REPAIR_ENABLED=false. Run the guarded ZERYNX CORE i7 fleet deployment and all independent health, API issuance, subscription delivery, VLESS and Trojan tunnel smoke tests.
+Retry authorized: Recovery health now waits for the new build identity and validates all role-specific bindings. Re-run the complete guarded deployment and production E2E checks.
