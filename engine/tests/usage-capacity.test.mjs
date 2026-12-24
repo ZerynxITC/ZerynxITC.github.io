@@ -14,9 +14,9 @@ for (const migration of migrations) db.exec(readFileSync(resolve(root, "migratio
 
 const plans = {
   DE: { quota: 100 * 1024 ** 3, country: "DE" },
-  GB: { quota: 50 * 1024 ** 3, country: "GB" },
-  US: { quota: 30 * 1024 ** 3, country: "GB" },
-  TR: { quota: 15 * 1024 ** 3, country: "GB" }
+  GB: { quota: 5 * 1024 ** 3, country: "GB" },
+  US: { quota: 10 * 1024 ** 3, country: "GB" },
+  TR: { quota: 20 * 1024 ** 3, country: "GB" }
 };
 function insertSubscription(id, server = "DE", options = {}) {
   const created = new Date().toISOString();
@@ -62,7 +62,7 @@ test("VIP expiry-only plan keeps the selected server quota and never expires", (
 });
 
 test("atomic quota reservations prevent concurrent sessions from exceeding the shared plan", () => {
-  insertSubscription("gb-concurrent","GB");const reservation=30*1024**3,now=new Date().toISOString();
+  insertSubscription("gb-concurrent","GB");const reservation=3*1024**3,now=new Date().toISOString();
   const reserve=()=>db.prepare("UPDATE subscriptions SET used_bytes=used_bytes+?,updated_at=? WHERE id=? AND status='active' AND expires_at>? AND used_bytes+?<=quota_bytes RETURNING used_bytes").get(reservation,now,"gb-concurrent",now,reservation);
   const outcomes=[reserve(),reserve()];assert.equal(outcomes.filter(Boolean).length,1);
   assert.equal(Number(db.prepare("SELECT used_bytes FROM subscriptions WHERE id=?").get("gb-concurrent").used_bytes),reservation);
@@ -76,4 +76,20 @@ test("usage-event triggers add and remove exact bytes once", () => {
   assert.equal(Number(db.prepare("SELECT used_bytes FROM subscriptions WHERE id='usage-event'").get().used_bytes),0);
 });
 
+test("quota migration keeps existing subscriptions with unchanged legacy quotas updateable", () => {
+  const legacyDb = new DatabaseSync(":memory:");
+  for (const migration of migrations.filter(name => name !== "0017_align_subscription_quotas.sql")) {
+    legacyDb.exec(readFileSync(resolve(root, "migrations", migration), "utf8"));
+  }
+  const created = new Date().toISOString();
+  const expires = new Date(Date.parse(created) + 7 * 86400000).toISOString();
+  legacyDb.prepare("INSERT INTO subscriptions (id,user_id,token_hash,country_code,server_code,status,expires_at,quota_bytes,unlimited_expiry,created_at) VALUES (?,?,?,?,?,'active',?,?,0,?)")
+    .run("legacy-gb","legacy-user","legacy-token","GB","GB",expires,50*1024**3,created);
+  legacyDb.exec(readFileSync(resolve(root, "migrations", "0017_align_subscription_quotas.sql"), "utf8"));
+  const extended = new Date(Date.parse(expires) + 86400000).toISOString();
+  assert.doesNotThrow(() => legacyDb.prepare("UPDATE subscriptions SET expires_at=? WHERE id=?").run(extended,"legacy-gb"));
+  assert.throws(() => legacyDb.prepare("INSERT INTO subscriptions (id,user_id,token_hash,country_code,server_code,status,expires_at,quota_bytes,unlimited_expiry,created_at) VALUES (?,?,?,?,?,'active',?,?,0,?)")
+    .run("new-old-gb","legacy-user","new-token","GB","GB",expires,50*1024**3,created),/SERVER_PLAN_QUOTA_MISMATCH/);
+  legacyDb.close();
+});
 test("test database is closed cleanly",()=>{db.close();assert.equal(true,true);});
