@@ -239,6 +239,15 @@ test("Core 01 isolates a failing KV namespace from the other D1 and KV checks", 
   }
 });
 
+test("Core dispatcher accepts a statically linked app module object without a loader closure", async () => {
+  const request = new Request("https://core.example/app");
+  const response = await dispatchCoreRequest(request, { CORE_ID: "01" }, ctx, {
+    default: { fetch: async () => Response.json({ ok: true, source: "static-module" }) }
+  });
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), { ok: true, source: "static-module" });
+});
+
 test("Core entry converts application module initialization failures into controlled 503 responses", async () => {
   const originalError = console.error;
   console.error = () => {};
