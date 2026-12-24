@@ -1,96 +1,228 @@
-// Thin Core entrypoint: keep the module boot path small and guard application
-// module evaluation and handler failures against uncaught Worker exceptions.
-import { probeD1, probeD1Table } from "./d1-health.ts";
-import { probeKVBindings } from "./kv-health.ts";
-type AppModule = typeof import("./app.ts");
-type AppEnv = Parameters<AppModule["default"]["fetch"]>[1];
-type AppContext = Parameters<AppModule["default"]["fetch"]>[2];
+// Minimal Core i7 entrypoint.
+// Runtime and dependency health routes intentionally avoid importing the application
+// bundle or helper modules. This keeps the first request independent of app boot.
+interface CoreEnv {
+  CORE_ID?: string;
+  DB?: unknown;
+  RADAR_DB?: unknown;
+  TELEMETRY_DB?: unknown;
+  RATE_LIMIT?: unknown;
+  BOT_STATE?: unknown;
+}
+
+interface D1Statement {
+  first<T = Record<string, unknown>>(): Promise<T | null>;
+}
+interface D1Binding {
+  prepare(sql: string): D1Statement;
+}
+interface KVBinding {
+  get(key: string): Promise<unknown>;
+}
+
+interface ProbeResult {
+  ok: boolean;
+  reason?: string;
+  error_name?: string;
+  found?: number;
+  required?: number;
+}
+
+interface AppModule {
+  default?: {
+    fetch?: (request: Request, env: unknown, ctx: ExecutionContext) => Promise<Response>;
+  };
+}
 type AppLoader = () => Promise<AppModule>;
 
-const NO_STORE = { "cache-control": "no-store" };
+const NO_STORE = {
+  "cache-control": "no-store",
+  "content-type": "application/json; charset=utf-8"
+};
 
-async function directCoreHealth(env: AppEnv): Promise<Response> {
+const REQUIRED_MAIN_TABLES = [
+  "nodes",
+  "subscriptions",
+  "config_profiles",
+  "client_credentials",
+  "usage_events",
+  "active_sessions",
+  "rate_limits",
+  "ip_issue_limits",
+  "audit_events"
+] as const;
+
+function json(body: unknown, status = 200): Response {
+  return new Response(JSON.stringify(body), { status, headers: NO_STORE });
+}
+
+function errorName(error: unknown): string {
+  return error instanceof Error ? error.name : "UnknownError";
+}
+
+async function runHealthProbe(
+  name: string,
+  operation: () => Promise<ProbeResult>,
+  coreId: string | null
+): Promise<ProbeResult> {
   try {
-    const results = await Promise.allSettled([
-      probeD1(env.DB),
-      probeD1Table(env.RADAR_DB, "radar_results"),
-      probeD1Table(env.TELEMETRY_DB, "recovery_attempts"),
-      probeKVBindings(env.RATE_LIMIT, env.BOT_STATE)
-    ]);
-    const mainResponse = results[0].status === "fulfilled" ? results[0].value : null;
-    const mainPayload = mainResponse
-      ? await mainResponse.json().catch(() => null) as { ok?: unknown } | null
-      : null;
-    const databases = {
-      main: mainResponse?.ok === true && mainPayload?.ok === true,
-      radar: results[1].status === "fulfilled" && results[1].value === true,
-      telemetry: results[2].status === "fulfilled" && results[2].value === true
-    };
-    const kvResult = results[3].status === "fulfilled" ? results[3].value : null;
-    const kv = {
-      rate_limit: kvResult?.rate_limit === true,
-      bot_state: kvResult?.bot_state === true
-    };
-    const ok = databases.main && databases.radar && databases.telemetry && kv.rate_limit && kv.bot_state;
-    return Response.json({
-      ok, role: "core", core_id: env.CORE_ID || null,
-      status: ok ? "ready" : "temporarily_unavailable", databases, kv
-    }, { status: ok ? 200 : 503, headers: NO_STORE });
+    return await operation();
   } catch (error) {
-    console.error("ZERYNX_CORE_DIRECT_HEALTH_FAILURE", error instanceof Error ? error.message : "unknown");
-    return Response.json({ ok: false, role: "core", core_id: env.CORE_ID || null,
-      error: "CORE_HEALTH_UNAVAILABLE" }, { status: 503, headers: NO_STORE });
+    const nameOfError = errorName(error);
+    try {
+      console.error("ZERYNX_CORE_HEALTH_PROBE_FAILED", JSON.stringify({
+        core_id: coreId,
+        probe: name,
+        error_name: nameOfError,
+        message: error instanceof Error ? error.message.slice(0, 180) : "unknown"
+      }));
+    } catch {
+      // Health reporting must not fail because logging is unavailable.
+    }
+    return { ok: false, reason: "probe_exception", error_name: nameOfError };
   }
 }
 
+async function checkMainD1(binding: unknown): Promise<ProbeResult> {
+  if (!binding || typeof (binding as D1Binding).prepare !== "function") {
+    return { ok: false, reason: "binding_missing" };
+  }
+  const sql = "SELECT COUNT(*) AS present FROM sqlite_master WHERE type = 'table' AND name IN (" +
+    REQUIRED_MAIN_TABLES.map((name) => "'" + name + "'").join(",") + ")";
+  const row = await (binding as D1Binding).prepare(sql).first<{ present?: number }>();
+  const found = Number(row?.present ?? 0);
+  return {
+    ok: found === REQUIRED_MAIN_TABLES.length,
+    reason: found === REQUIRED_MAIN_TABLES.length ? undefined : "required_tables_missing",
+    found,
+    required: REQUIRED_MAIN_TABLES.length
+  };
+}
+
+async function checkD1Table(binding: unknown, table: "radar_results" | "recovery_attempts"): Promise<ProbeResult> {
+  if (!binding || typeof (binding as D1Binding).prepare !== "function") {
+    return { ok: false, reason: "binding_missing" };
+  }
+  const row = await (binding as D1Binding)
+    .prepare("SELECT COUNT(*) AS present FROM sqlite_master WHERE type = 'table' AND name = '" + table + "'")
+    .first<{ present?: number }>();
+  const found = Number(row?.present ?? 0);
+  return {
+    ok: found === 1,
+    reason: found === 1 ? undefined : "required_table_missing",
+    found,
+    required: 1
+  };
+}
+
+async function checkKV(binding: unknown): Promise<ProbeResult> {
+  if (!binding || typeof (binding as KVBinding).get !== "function") {
+    return { ok: false, reason: "binding_missing" };
+  }
+  await (binding as KVBinding).get("__zerynx_health_probe__");
+  return { ok: true };
+}
+
+async function directCoreHealth(env: CoreEnv): Promise<Response> {
+  const coreId = env.CORE_ID || null;
+
+  // Run each binding check independently and sequentially. A failure in one
+  // namespace must not prevent the remaining four checks from reporting.
+  const mainD1 = await runHealthProbe("main_d1", () => checkMainD1(env.DB), coreId);
+  const radarD1 = await runHealthProbe("radar_d1", () => checkD1Table(env.RADAR_DB, "radar_results"), coreId);
+  const telemetryD1 = await runHealthProbe("telemetry_d1", () => checkD1Table(env.TELEMETRY_DB, "recovery_attempts"), coreId);
+  const rateLimitKV = await runHealthProbe("rate_limit_kv", () => checkKV(env.RATE_LIMIT), coreId);
+  const botStateKV = await runHealthProbe("bot_state_kv", () => checkKV(env.BOT_STATE), coreId);
+
+  const databases = {
+    main: mainD1.ok,
+    radar: radarD1.ok,
+    telemetry: telemetryD1.ok
+  };
+  const kv = {
+    rate_limit: rateLimitKV.ok,
+    bot_state: botStateKV.ok
+  };
+  const ok = databases.main && databases.radar && databases.telemetry &&
+    kv.rate_limit && kv.bot_state;
+
+  return json({
+    ok,
+    role: "core",
+    core_id: coreId,
+    status: ok ? "ready" : "temporarily_unavailable",
+    databases,
+    kv,
+    diagnostics: {
+      main_d1: mainD1,
+      radar_d1: radarD1,
+      telemetry_d1: telemetryD1,
+      rate_limit_kv: rateLimitKV,
+      bot_state_kv: botStateKV
+    }
+  }, ok ? 200 : 503);
+}
+
+function runtimeHealth(env: CoreEnv): Response {
+  // No D1, KV, Service Binding, or application-module access is allowed here.
+  return json({
+    ok: true,
+    role: "core",
+    core_id: env.CORE_ID || null,
+    status: "ready",
+    readiness_scope: "core_entrypoint_runtime"
+  });
+}
+
+const defaultAppLoader: AppLoader = async () =>
+  await import("./app.ts") as unknown as AppModule;
+
 export async function dispatchCoreRequest(
   request: Request,
-  env: AppEnv,
-  ctx: AppContext,
-  loadApp: AppLoader = () => import("./app.ts")
+  env: CoreEnv,
+  ctx: ExecutionContext,
+  loadApp: AppLoader = defaultAppLoader
 ): Promise<Response> {
   try {
     const pathname = new URL(request.url).pathname.replace(/\/+$/, "") || "/";
-    const isHealthRequest = request.method === "GET" &&
+    const isGet = request.method === "GET";
+
+    if (isGet && pathname === "/__runtime") return runtimeHealth(env);
+
+    const isHealthRequest = isGet &&
       (pathname === "/" || pathname === "/health" || pathname === "/api/v1/health");
 
-    const runApplication = async (): Promise<Response> => {
-      // Keep the large application module out of the Core entrypoint's static
-      // evaluation path. Both import and handler errors are caught below.
-      const app = await loadApp();
-      return await app.default.fetch(request, env, ctx);
-    };
-
-    // Keep health routing independent from the lazily-loaded application bundle.
-    // This gives the Coordinator a deterministic Core endpoint even if app module
-    // evaluation or route registration is delayed or unavailable.
     if (isHealthRequest) return await directCoreHealth(env);
-    return await runApplication();
 
+    // Keep application loading lazy; health checks never evaluate app.ts.
+    const app = await loadApp();
+    if (!app.default || typeof app.default.fetch !== "function") {
+      throw new Error("CORE_APP_EXPORT_INVALID");
+    }
+    return await app.default.fetch(request, env, ctx);
   } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
-    const stack = error instanceof Error ? error.stack : undefined;
+    const nameOfError = errorName(error);
     try {
       console.error("ZERYNX_CORE_RUNTIME_CAUGHT", JSON.stringify({
         core_id: env.CORE_ID || null,
-        message: message.slice(0, 300),
-        stack: stack?.slice(0, 4000) || null
+        error_name: nameOfError,
+        message: error instanceof Error ? error.message.slice(0, 300) : "unknown"
       }));
-    } catch { /* Logging must never rethrow into the Workers runtime. */ }
-    return Response.json({
+    } catch {
+      // Logging must never rethrow into the Workers runtime.
+    }
+    return json({
       ok: false,
       role: "core",
       core_id: env.CORE_ID || null,
-      error: "CORE_RUNTIME_UNAVAILABLE"
-    }, {
-      status: 503,
-      headers: NO_STORE
-    });
+      error: "CORE_RUNTIME_UNAVAILABLE",
+      error_name: nameOfError
+    }, 503);
   }
 }
 
 export default {
-  fetch(request: Request, env: AppEnv, ctx: AppContext): Promise<Response> {
+  fetch(request: Request, env: CoreEnv, ctx: ExecutionContext): Promise<Response> {
     return dispatchCoreRequest(request, env, ctx);
   }
 };
