@@ -31,6 +31,7 @@ test("production deploy runs public issuance and real VLESS/Trojan tunnel smoke 
   assert.ok(workflow.includes("node scripts/smoke-vless.mjs"));
   assert.ok(workflow.includes("node scripts/smoke-trojan.mjs"));
   assert.ok(workflow.includes('CF_API_TOKEN="$CLOUDFLARE_API_TOKEN"'));
+  assert.ok(workflow.includes('WORKER_ADMIN_API_TOKEN="$(printf \'%s\' "$INTERNAL_TOKENS_JSON" | jq -r .admin)"'));
   assert.ok(workflow.includes('WORKER_BASE_URL="https://zerynx-gateway-01.$CF_WORKERS_SUBDOMAIN.workers.dev"'));
 });
 
