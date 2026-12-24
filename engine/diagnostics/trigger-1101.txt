@@ -52,3 +52,5 @@ repeat-fast-bounded-core-import-isolation-after-simplified-subscription-binding-
 validate-static-module-object-dispatch-without-closure-in-exact-core-entrypoint-2026-12-24
 
 validate-direct-static-module-dispatch-after-removing-loader-union-2026-12-24
+
+compare-app-only-vs-runtime-only-vs-combined-core-module-imports-2026-12-24
