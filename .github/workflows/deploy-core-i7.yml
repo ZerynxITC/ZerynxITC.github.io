@@ -84,6 +84,7 @@ jobs:
           done
           {
             echo "CF_ACCOUNT_ID=$account_id"
+            echo "CLOUDFLARE_ACCOUNT_ID=$account_id"
             echo "CF_WORKERS_SUBDOMAIN=$subdomain"
             echo "TESTER_TOKEN=$tester"
             echo "RADAR_TOKEN=$radar"
@@ -244,14 +245,22 @@ jobs:
           for role in watchdog diagnostician repair deployment validator; do
             worker="zerynx-recovery-$role"
             endpoint="https://$worker.$CF_WORKERS_SUBDOMAIN.workers.dev/health"
-            status="$(curl -sS --max-time 20 -o "$response_file" -w '%{http_code}' "$endpoint" || true)"
-            [[ "$status" == "200" ]] || { cat "$response_file"; echo "::error::Recovery $role health returned HTTP $status."; exit 1; }
-            jq -e --arg role "$role" '.ok == true and .role == $role and .status == "ready" and .auto_repair_enabled == false and ([.checks[]] | all(. == true))' "$response_file" >/dev/null || {
+            passed=0
+            for attempt in 1 2 3 4 5 6 7 8; do
+              status="$(curl -sS --max-time 20 -H "Cache-Control: no-cache" -o "$response_file" -w '%{http_code}' "$endpoint?deployment_probe=$GITHUB_RUN_ID-$attempt" || true)"
+              if [[ "$status" == "200" ]] && jq -e --arg role "$role" '.ok == true and .build_id == "recovery-readiness-v2" and .role == $role and .status == "ready" and .auto_repair_enabled == false and ([.checks[]] | all(. == true))' "$response_file" >/dev/null 2>&1; then
+                passed=1
+                break
+              fi
+              echo "Waiting for $worker deployment propagation (attempt $attempt/8, HTTP $status)."
+              sleep 4
+            done
+            if [[ "$passed" != "1" ]]; then
               cat "$response_file"
-              echo "::error::Recovery $role readiness or required bindings are incomplete."
+              echo "::error::Recovery $role did not expose the new readiness build with all required bindings."
               exit 1
-            }
-            echo "Recovery $role passed role-specific binding readiness."
+            fi
+            echo "Recovery $role passed role-specific binding readiness on build recovery-readiness-v2."
           done
           echo "Recovery plane is configured; automatic repair remains disabled."
 
