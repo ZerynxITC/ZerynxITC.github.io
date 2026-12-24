@@ -3,11 +3,25 @@
 // bundle or helper modules. This keeps the first request independent of app boot.
 interface CoreEnv {
   CORE_ID?: string;
+  APP_ENV?: string;
+  ALLOWED_ORIGINS?: string;
+  NODE_HOST_ALLOWLIST?: string;
+  WORKER_BASE_URL?: string;
+  EDGE_WORKER_HOSTS?: string;
+  MAX_REQUEST_BODY_BYTES?: string;
+  RADAR_MAX_NODES?: string;
+  RADAR_TIMEOUT_MS?: string;
+  CONFIG_TESTING_REQUIRED?: string;
+  TESTER_TOKEN?: string;
+  INTERNAL_TOKENS_JSON?: string;
   DB?: unknown;
   RADAR_DB?: unknown;
   TELEMETRY_DB?: unknown;
   RATE_LIMIT?: unknown;
   BOT_STATE?: unknown;
+  TESTER_01?: unknown;
+  TESTER_02?: unknown;
+  TESTER_03?: unknown;
 }
 
 interface D1Statement {
@@ -123,6 +137,94 @@ async function checkKV(binding: unknown): Promise<ProbeResult> {
   return { ok: true };
 }
 
+function hasMethod(value: unknown, method: string): boolean {
+  return !!value && typeof value === "object" &&
+    typeof (value as Record<string, unknown>)[method] === "function";
+}
+
+function splitHosts(value: string | undefined): string[] {
+  return String(value || "").split(",").map(host => host.trim().toLowerCase()).filter(Boolean);
+}
+
+function hasValidInternalTokens(value: string | undefined): boolean {
+  try {
+    const parsed: unknown = JSON.parse(value || "null");
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return false;
+    const tokens = parsed as Record<string, unknown>;
+    return typeof tokens.admin === "string" && tokens.admin.length >= 32 &&
+      typeof tokens.usage === "string" && tokens.usage.length >= 32;
+  } catch {
+    return false;
+  }
+}
+
+function configurationHealth(env: CoreEnv): Response {
+  const coreId = env.CORE_ID || null;
+  let coordinatorHost = "";
+  let subdomain = "";
+  try {
+    const base = new URL(String(env.WORKER_BASE_URL || ""));
+    coordinatorHost = base.hostname.toLowerCase();
+    const parts = coordinatorHost.split(".");
+    subdomain = parts.length === 4 ? parts[1] : "";
+    if (base.protocol !== "https:" || base.pathname !== "/" || base.search || base.hash ||
+        base.username || base.password || base.port ||
+        coordinatorHost !== "zerynx-coordinator-01." + subdomain + ".workers.dev") {
+      coordinatorHost = "";
+    }
+  } catch {
+    coordinatorHost = "";
+  }
+
+  const expectedGateways = subdomain
+    ? [1, 2, 3, 4].map(index => "zerynx-gateway-" + String(index).padStart(2, "0") + "." + subdomain + ".workers.dev")
+    : [];
+  const nodeHosts = splitHosts(env.NODE_HOST_ALLOWLIST);
+  const edgeHosts = splitHosts(env.EDGE_WORKER_HOSTS);
+  const internalExpectedHosts = coordinatorHost ? [coordinatorHost, ...expectedGateways].sort() : [];
+  const vars = {
+    core_id: /^0[1-7]$/.test(String(coreId || "")),
+    app_env: env.APP_ENV === "production",
+    allowed_origins: splitHosts(env.ALLOWED_ORIGINS).includes("https://zerynxitc.github.io"),
+    worker_base_url: !!coordinatorHost,
+    node_host_allowlist: JSON.stringify([...nodeHosts].sort()) === JSON.stringify(internalExpectedHosts),
+    edge_worker_hosts: JSON.stringify([...edgeHosts].sort()) === JSON.stringify([...expectedGateways].sort()),
+    max_request_body_bytes: Number.isInteger(Number(env.MAX_REQUEST_BODY_BYTES)) &&
+      Number(env.MAX_REQUEST_BODY_BYTES) >= 1024 && Number(env.MAX_REQUEST_BODY_BYTES) <= 65536,
+    radar_max_nodes: Number.isInteger(Number(env.RADAR_MAX_NODES)) &&
+      Number(env.RADAR_MAX_NODES) >= 1 && Number(env.RADAR_MAX_NODES) <= 40,
+    radar_timeout_ms: Number.isInteger(Number(env.RADAR_TIMEOUT_MS)) &&
+      Number(env.RADAR_TIMEOUT_MS) >= 500 && Number(env.RADAR_TIMEOUT_MS) <= 2500,
+    config_testing_required: env.CONFIG_TESTING_REQUIRED === "true"
+  };
+  const secrets = {
+    tester_token: typeof env.TESTER_TOKEN === "string" && env.TESTER_TOKEN.length >= 32,
+    internal_tokens_json: hasValidInternalTokens(env.INTERNAL_TOKENS_JSON)
+  };
+  const bindings = {
+    DB: hasMethod(env.DB, "prepare"),
+    RADAR_DB: hasMethod(env.RADAR_DB, "prepare"),
+    TELEMETRY_DB: hasMethod(env.TELEMETRY_DB, "prepare"),
+    RATE_LIMIT: hasMethod(env.RATE_LIMIT, "get"),
+    BOT_STATE: hasMethod(env.BOT_STATE, "get"),
+    TESTER_01: hasMethod(env.TESTER_01, "fetch"),
+    TESTER_02: hasMethod(env.TESTER_02, "fetch"),
+    TESTER_03: hasMethod(env.TESTER_03, "fetch")
+  };
+  const ok = Object.values(vars).every(Boolean) &&
+    Object.values(secrets).every(Boolean) &&
+    Object.values(bindings).every(Boolean);
+  return json({
+    ok,
+    role: "core",
+    core_id: coreId,
+    status: ok ? "configured" : "configuration_mismatch",
+    vars,
+    secrets,
+    bindings
+  }, ok ? 200 : 503);
+}
+
 async function directCoreHealth(env: CoreEnv): Promise<Response> {
   const coreId = env.CORE_ID || null;
 
@@ -216,6 +318,7 @@ export async function dispatchCoreRequest(
     const isGet = request.method === "GET";
 
     if (isGet && pathname === "/__runtime") return runtimeHealth(env);
+    if (isGet && pathname === "/__config") return configurationHealth(env);
     if (isGet && pathname.startsWith("/__probe/")) {
       return await isolatedCoreProbe(pathname.slice("/__probe/".length), env);
     }
@@ -237,7 +340,8 @@ export async function dispatchCoreRequest(
       console.error("ZERYNX_CORE_RUNTIME_CAUGHT", JSON.stringify({
         core_id: env.CORE_ID || null,
         error_name: nameOfError,
-        message: error instanceof Error ? error.message.slice(0, 300) : "unknown"
+        message: error instanceof Error ? error.message.slice(0, 300) : "unknown",
+        stack: error instanceof Error ? error.stack?.slice(0, 4000) || null : null
       }));
     } catch {
       // Logging must never rethrow into the Workers runtime.
