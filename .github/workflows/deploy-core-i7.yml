@@ -211,7 +211,7 @@ jobs:
           npx wrangler deploy --config recovery/generated/wrangler.zerynx-recovery-repair.toml --secrets-file "$recovery_file"
           npx wrangler deploy --config recovery/generated/wrangler.zerynx-recovery-watchdog.toml --secrets-file "$recovery_file"
 
-      - name: Verify all seven Core workers independently
+      - name: Verify Core 01 runtime entrypoint and all seven Core health endpoints
         id: core_health
         working-directory: engine
         shell: bash
@@ -219,19 +219,42 @@ jobs:
           set -euo pipefail
           response_file="$(mktemp)"
           trap 'rm -f "$response_file"' EXIT
+          failures=0
+
+          # Runtime-only route must not touch D1, KV, Service Bindings or app.ts.
+          runtime_endpoint="https://zerynx-core-01-v2.$CF_WORKERS_SUBDOMAIN.workers.dev/__runtime"
+          runtime_status="$(curl -sS --max-time 20 -o "$response_file" -w '%{http_code}' "$runtime_endpoint" || true)"
+          echo "Core 01 runtime-only entrypoint: HTTP $runtime_status"
+          if [[ "$runtime_status" != "200" ]] || ! jq -e '.ok == true and .role == "core" and .core_id == "01" and .readiness_scope == "core_entrypoint_runtime"' "$response_file" >/dev/null 2>&1; then
+            cat "$response_file"
+            echo "::error::Core 01 failed its binding-free runtime entrypoint check."
+            failures=1
+          fi
+
+          # Continue through every Core even after a failure so one broken Core
+          # cannot hide the status and diagnostics from the remaining six.
           for index in 01 02 03 04 05 06 07; do
             endpoint="https://zerynx-core-$index-v2.$CF_WORKERS_SUBDOMAIN.workers.dev/api/v1/health"
             status="$(curl -sS --max-time 20 -o "$response_file" -w '%{http_code}' "$endpoint" || true)"
-            echo "Core $index direct health: HTTP $status"
-            [[ "$status" == "200" ]] || { cat "$response_file"; echo "::error::Core $index failed its independent health check."; exit 1; }
-            jq -e --arg id "$index" '.ok == true and .role == "core" and .core_id == $id and .databases.main == true and .databases.radar == true and .databases.telemetry == true and .kv.rate_limit == true and .kv.bot_state == true' "$response_file" >/dev/null || {
+            echo "Core $index direct dependency health: HTTP $status"
+            if [[ "$status" != "200" ]]; then
+              cat "$response_file"
+              echo "::error::Core $index failed its independent dependency health check."
+              failures=1
+              continue
+            fi
+            if ! jq -e --arg id "$index" '.ok == true and .role == "core" and .core_id == $id and .databases.main == true and .databases.radar == true and .databases.telemetry == true and .kv.rate_limit == true and .kv.bot_state == true' "$response_file" >/dev/null; then
               cat "$response_file"
               echo "::error::Core $index reported unhealthy identity, D1 or KV dependencies."
-              exit 1
-            }
+              failures=1
+            fi
           done
-          echo "All seven Core workers passed independent direct health checks."
 
+          if [[ "$failures" != "0" ]]; then
+            echo "::error::Core runtime/dependency diagnostics found one or more failures."
+            exit 1
+          fi
+          echo "Core 01 runtime and all seven Core dependency health checks passed."
       - name: Verify Coordinator runtime independently
         id: coordinator_health
         working-directory: engine
