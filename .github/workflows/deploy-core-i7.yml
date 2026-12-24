@@ -211,63 +211,98 @@ jobs:
           npx wrangler deploy --config recovery/generated/wrangler.zerynx-recovery-repair.toml --secrets-file "$recovery_file"
           npx wrangler deploy --config recovery/generated/wrangler.zerynx-recovery-watchdog.toml --secrets-file "$recovery_file"
 
-      - name: Verify Core 01 runtime entrypoint and all seven Core health endpoints
+      - name: Diagnose all seven Core runtimes, configs and D1/KV bindings
         id: core_health
         working-directory: engine
         shell: bash
         run: |
           set -euo pipefail
+          log_dir="$(mktemp -d)"
           response_file="$(mktemp)"
-          trap 'rm -f "$response_file"' EXIT
+          tail_pids=""
+          cleanup() {
+            for pid in $tail_pids; do
+              kill "$pid" >/dev/null 2>&1 || true
+            done
+            rm -f "$response_file"
+            rm -rf "$log_dir"
+          }
+          trap cleanup EXIT
           failures=0
 
-          # Runtime-only route must not touch D1, KV, Service Bindings or app.ts.
-          runtime_endpoint="https://zerynx-core-01-v2.$CF_WORKERS_SUBDOMAIN.workers.dev/__runtime"
-          runtime_status="$(curl -sS --max-time 20 -o "$response_file" -w '%{http_code}' "$runtime_endpoint" || true)"
-          echo "Core 01 runtime-only entrypoint: HTTP $runtime_status"
-          if [[ "$runtime_status" != "200" ]] || ! jq -e '.ok == true and .role == "core" and .core_id == "01" and .readiness_scope == "core_entrypoint_runtime"' "$response_file" >/dev/null 2>&1; then
-            cat "$response_file"
-            echo "::error::Core 01 failed its binding-free runtime entrypoint check."
-            failures=1
-          fi
+          # Best-effort live tails capture the actual Cloudflare exception stack.
+          # If the API token lacks Tail permission, diagnostics continue without failing here.
+          for index in 01 02 03 04 05 06 07; do
+            worker="zerynx-core-$index-v2"
+            timeout 30s npx wrangler tail "$worker" --format json --status error \
+              --header "x-zerynx-diagnostic: core-$index" \
+              > "$log_dir/$worker.json" 2>&1 &
+            tail_pids="$tail_pids $!"
+          done
+          sleep 3
 
-          # Isolate all five dependency bindings on Core 01 so a runtime failure
-          # identifies the exact D1/KV operation instead of hiding behind one aggregate check.
-          for probe in main_d1 radar_d1 telemetry_d1 rate_limit_kv bot_state_kv; do
-            endpoint="https://zerynx-core-01-v2.$CF_WORKERS_SUBDOMAIN.workers.dev/__probe/$probe"
-            status="$(curl -sS --max-time 20 -o "$response_file" -w '%{http_code}' "$endpoint" || true)"
-            echo "Core 01 isolated probe $probe: HTTP $status"
-            if [[ "$status" != "200" ]] || ! jq -e --arg probe "$probe" '.ok == true and .role == "core" and .core_id == "01" and .probe == $probe and .diagnostic.ok == true' "$response_file" >/dev/null 2>&1; then
+          for index in 01 02 03 04 05 06 07; do
+            base="https://zerynx-core-$index-v2.$CF_WORKERS_SUBDOMAIN.workers.dev"
+            diagnostic_header="x-zerynx-diagnostic: core-$index"
+
+            status="$(curl -sS --max-time 15 -H "$diagnostic_header" -o "$response_file" -w '%{http_code}' "$base/__runtime" || true)"
+            echo "Core $index runtime entrypoint: HTTP $status"
+            if [[ "$status" != "200" ]] || ! jq -e --arg id "$index" '.ok == true and .role == "core" and .core_id == $id and .readiness_scope == "core_entrypoint_runtime"' "$response_file" >/dev/null 2>&1; then
               cat "$response_file"
-              echo "::error::Core 01 isolated dependency probe failed: $probe."
+              echo "::error::Core $index runtime entrypoint failed."
+              failures=1
+            fi
+
+            status="$(curl -sS --max-time 15 -H "$diagnostic_header" -o "$response_file" -w '%{http_code}' "$base/__config" || true)"
+            echo "Core $index configuration: HTTP $status"
+            if [[ "$status" != "200" ]] || ! jq -e --arg id "$index" '.ok == true and .role == "core" and .core_id == $id and ([.vars[],.secrets[],.bindings[]] | all(. == true))' "$response_file" >/dev/null 2>&1; then
+              cat "$response_file"
+              echo "::error::Core $index has missing or mismatched runtime configuration."
+              failures=1
+            fi
+
+            for probe in main_d1 radar_d1 telemetry_d1 rate_limit_kv bot_state_kv; do
+              status="$(curl -sS --max-time 15 -H "$diagnostic_header" -o "$response_file" -w '%{http_code}' "$base/__probe/$probe" || true)"
+              echo "Core $index isolated probe $probe: HTTP $status"
+              if [[ "$status" != "200" ]] || ! jq -e --arg id "$index" --arg probe "$probe" '.ok == true and .role == "core" and .core_id == $id and .probe == $probe and .diagnostic.ok == true' "$response_file" >/dev/null 2>&1; then
+                cat "$response_file"
+                echo "::error::Core $index isolated dependency probe failed: $probe."
+                failures=1
+              fi
+            done
+
+            status="$(curl -sS --max-time 15 -H "$diagnostic_header" -o "$response_file" -w '%{http_code}' "$base/api/v1/health" || true)"
+            echo "Core $index aggregate dependency health: HTTP $status"
+            if [[ "$status" != "200" ]] || ! jq -e --arg id "$index" '.ok == true and .role == "core" and .core_id == $id and .databases.main == true and .databases.radar == true and .databases.telemetry == true and .kv.rate_limit == true and .kv.bot_state == true' "$response_file" >/dev/null 2>&1; then
+              cat "$response_file"
+              echo "::error::Core $index aggregate health failed."
               failures=1
             fi
           done
 
-          # Continue through every Core even after a failure so one broken Core
-          # cannot hide the status and diagnostics from the remaining six.
+          # Allow live-tail streams to emit exceptions produced by the diagnostic requests.
+          sleep 2
+          for pid in $tail_pids; do
+            kill "$pid" >/dev/null 2>&1 || true
+            wait "$pid" 2>/dev/null || true
+          done
+          tail_pids=""
+          echo "===== Cloudflare Core exception tails (diagnostic requests only) ====="
           for index in 01 02 03 04 05 06 07; do
-            endpoint="https://zerynx-core-$index-v2.$CF_WORKERS_SUBDOMAIN.workers.dev/api/v1/health"
-            status="$(curl -sS --max-time 20 -o "$response_file" -w '%{http_code}' "$endpoint" || true)"
-            echo "Core $index direct dependency health: HTTP $status"
-            if [[ "$status" != "200" ]]; then
-              cat "$response_file"
-              echo "::error::Core $index failed its independent dependency health check."
-              failures=1
-              continue
-            fi
-            if ! jq -e --arg id "$index" '.ok == true and .role == "core" and .core_id == $id and .databases.main == true and .databases.radar == true and .databases.telemetry == true and .kv.rate_limit == true and .kv.bot_state == true' "$response_file" >/dev/null; then
-              cat "$response_file"
-              echo "::error::Core $index reported unhealthy identity, D1 or KV dependencies."
-              failures=1
+            worker="zerynx-core-$index-v2"
+            echo "----- $worker -----"
+            if [[ -s "$log_dir/$worker.json" ]]; then
+              cat "$log_dir/$worker.json"
+            else
+              echo "No tail output captured (tail permission/session may be unavailable)."
             fi
           done
 
           if [[ "$failures" != "0" ]]; then
-            echo "::error::Core runtime/dependency diagnostics found one or more failures."
+            echo "::error::One or more Core runtime/configuration/dependency checks failed."
             exit 1
           fi
-          echo "Core 01 runtime and all seven Core dependency health checks passed."
+          echo "All seven Core runtime entrypoints, configurations, five D1/KV probes and aggregate health checks passed."
       - name: Verify Coordinator runtime independently
         id: coordinator_health
         working-directory: engine
