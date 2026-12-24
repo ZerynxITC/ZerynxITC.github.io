@@ -208,9 +208,12 @@ try {
 
   }
 
-  const publicPlan = capacity.plans.find((plan) => plan.server_code === "TR" && plan.availability === "available")
-    || capacity.plans.find((plan) => plan.server_code === "GB" && plan.availability === "available")
-    || capacity.plans.find((plan) => plan.availability === "available");
+  const publicCapacityResponse = await workerFetch(base + "/api/v1/capacity", { cache: "no-store" });
+  const publicCapacity = await publicCapacityResponse.json();
+  assert.equal(publicCapacityResponse.status, 200);
+  const publicPlan = publicCapacity.plans.find((plan) => plan.server_code === "TR" && plan.availability === "available")
+    || publicCapacity.plans.find((plan) => plan.server_code === "GB" && plan.availability === "available")
+    || publicCapacity.plans.find((plan) => plan.availability === "available");
   if (!publicPlan) throw new Error("No available server plan is available for public issuance smoke test");
   if (publicPlan.server_code !== "TR") console.log("Türkiye/UK plan unavailable in this smoke snapshot; testing " + publicPlan.server_code + " fallback.");
   const invalidVipResponse = await workerFetch(base + "/api/v1/configs/create", {
