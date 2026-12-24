@@ -34,10 +34,7 @@ test("edge host selection waits for fresh health and prefers the selected countr
 
 
 test("new subscriptions expose one canonical URL for dashboard navigation and client feed", () => {
-  assert.ok(worker.includes("function getSubscriptionHost(env: Env, subscriptionId: string, requestUrl: string)"));
-  assert.ok(worker.includes("const subscriptionBase=getSubscriptionHost(env,id,request.url)"));
-  assert.ok(worker.includes('new URL("/api/v1/subscriptions/"+token,subscriptionBase).toString()'));
-  assert.ok(worker.includes("SUBSCRIPTION_HOSTS"));
+  assert.ok(worker.includes('new URL("/api/v1/subscriptions/"+token,request.url).toString()'));
   assert.match(worker, /subscription_url:subscriptionUrl[\s\S]*subscription_feed_url:subscriptionUrl/);
   assert.ok(dashboard.includes('subscriptionBase+"/api/v1/subscriptions/"+encodeURIComponent(token)'));
 });
