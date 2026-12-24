@@ -234,6 +234,27 @@ jobs:
           npx wrangler deploy --config recovery/generated/wrangler.zerynx-recovery-repair.toml --secrets-file "$recovery_file"
           npx wrangler deploy --config recovery/generated/wrangler.zerynx-recovery-watchdog.toml --secrets-file "$recovery_file"
 
+      - name: Verify all five Recovery Plane workers independently
+        working-directory: engine
+        shell: bash
+        run: |
+          set -euo pipefail
+          response_file="$(mktemp)"
+          trap 'rm -f "$response_file"' EXIT
+          for role in watchdog diagnostician repair deployment validator; do
+            worker="zerynx-recovery-$role"
+            endpoint="https://$worker.$CF_WORKERS_SUBDOMAIN.workers.dev/health"
+            status="$(curl -sS --max-time 20 -o "$response_file" -w '%{http_code}' "$endpoint" || true)"
+            [[ "$status" == "200" ]] || { cat "$response_file"; echo "::error::Recovery $role health returned HTTP $status."; exit 1; }
+            jq -e --arg role "$role" '.ok == true and .role == $role and .status == "ready" and .auto_repair_enabled == false and ([.checks[]] | all(. == true))' "$response_file" >/dev/null || {
+              cat "$response_file"
+              echo "::error::Recovery $role readiness or required bindings are incomplete."
+              exit 1
+            }
+            echo "Recovery $role passed role-specific binding readiness."
+          done
+          echo "Recovery plane is configured; automatic repair remains disabled."
+
       - name: Diagnose all seven Core runtimes, configs and D1/KV bindings
         id: core_health
         working-directory: engine
@@ -366,6 +387,45 @@ jobs:
             exit 1
           }
           echo "Coordinator-to-Core connections and all coordinator dependencies passed."
+
+      - name: Verify Tester, Radar and Optimizer workers independently
+        working-directory: engine
+        shell: bash
+        run: |
+          set -euo pipefail
+          response_file="$(mktemp)"
+          trap 'rm -f "$response_file"' EXIT
+          for index in 01 02 03; do
+            endpoint="https://zerynx-config-tester-$index.$CF_WORKERS_SUBDOMAIN.workers.dev/health"
+            status="$(curl -sS --max-time 20 -o "$response_file" -w '%{http_code}' "$endpoint" || true)"
+            [[ "$status" == "200" ]] || { cat "$response_file"; echo "::error::Tester $index health returned HTTP $status."; exit 1; }
+            jq -e '.ok == true and .role == "tester" and .status == "ready"' "$response_file" >/dev/null || {
+              cat "$response_file"
+              echo "::error::Tester $index readiness failed."
+              exit 1
+            }
+            echo "Tester $index passed independent health."
+          done
+          for index in 01 02 03 04; do
+            endpoint="https://zerynx-radar-pool-$index.$CF_WORKERS_SUBDOMAIN.workers.dev/health"
+            status="$(curl -sS --max-time 20 -o "$response_file" -w '%{http_code}' "$endpoint" || true)"
+            [[ "$status" == "200" ]] || { cat "$response_file"; echo "::error::Radar $index health returned HTTP $status."; exit 1; }
+            jq -e --arg pool "$index" '.ok == true and .role == "radar" and .status == "ready" and ((.pool|tostring) == $pool)' "$response_file" >/dev/null || {
+              cat "$response_file"
+              echo "::error::Radar $index readiness failed."
+              exit 1
+            }
+            echo "Radar $index passed independent health."
+          done
+          endpoint="https://zerynx-optimizer-01.$CF_WORKERS_SUBDOMAIN.workers.dev/health"
+          status="$(curl -sS --max-time 20 -o "$response_file" -w '%{http_code}' "$endpoint" || true)"
+          [[ "$status" == "200" ]] || { cat "$response_file"; echo "::error::Optimizer health returned HTTP $status."; exit 1; }
+          jq -e '.ok == true and .role == "optimizer" and .status == "ready"' "$response_file" >/dev/null || {
+            cat "$response_file"
+            echo "::error::Optimizer readiness failed."
+            exit 1
+          }
+          echo "Optimizer passed independent health."
 
       - name: Verify all four route gateways and both subscription delivery workers
         working-directory: engine
