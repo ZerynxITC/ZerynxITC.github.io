@@ -171,6 +171,41 @@ try {
   assert.equal(details.subscription.configs[0].name, "ZERYNX-" + ({DE:"R1",GB:"R2",US:"R3",TR:"R4"}[availablePlan.server_code]) + "-1");
   assert.ok(details.subscription.configs.some(profile => profile.uri === created.config_uri));
 
+  // Exercise every remaining logical route through the authenticated issuance path.
+  for (const serverCode of ["DE", "GB", "US", "TR"].filter(code => code !== availablePlan.server_code)) {
+    const freshCapacityResponse = await workerFetch(base + "/api/v1/capacity", { cache: "no-store" });
+    const freshCapacity = await freshCapacityResponse.json();
+    assert.equal(freshCapacityResponse.status, 200);
+    const plan = freshCapacity.plans.find(item => item.server_code === serverCode);
+    if (!plan || !plan.issuance_enabled) {
+      console.log("Skipping " + serverCode + " route smoke: no free slot at the time of this run.");
+      continue;
+    }
+    const routeResponse = await workerFetch(base + "/api/v1/admin/subscriptions", {
+      method: "POST",
+      headers: { authorization: "Bearer " + adminToken, "content-type": "application/json", "cache-control": "no-cache" },
+      body: JSON.stringify({ server_code: serverCode }),
+      signal: AbortSignal.timeout(10000)
+    });
+    const routeText = await routeResponse.text();
+    let routeCreated;
+    try { routeCreated = JSON.parse(routeText); }
+    catch { throw new Error(serverCode + " route issuance returned non-JSON: HTTP " + routeResponse.status + " " + routeText.slice(0, 200)); }
+    assert.equal(routeResponse.status, 201, serverCode + " route issuance must return 201: " + JSON.stringify(routeCreated));
+    assert.equal(routeCreated.subscription.server_code, serverCode);
+    assert.equal(routeCreated.subscription.quota_bytes, plan.quota_gb * 1024 ** 3);
+    assert.equal(routeCreated.subscription.validity_days, 7);
+    assert.equal(routeCreated.config_count, 16);
+    assert.ok(subscriptionHosts.includes(new URL(routeCreated.subscription_url).hostname));
+    const routeFeed = await workerFetch(routeCreated.subscription_url, { cache: "no-store" });
+    assert.equal(routeFeed.status, 200);
+    assert.equal(Buffer.from(await routeFeed.text(), "base64").toString("utf8").trim().split(/\\r?\\n/).length, 16);
+    const routeHash = createHash("sha256").update(routeCreated.token).digest("hex");
+    const routeRows = await d1("SELECT id FROM subscriptions WHERE token_hash=? LIMIT 1", [routeHash]);
+    assert.equal(routeRows.length, 1);
+    additionalSubscriptionIds.push(String(routeRows[0].id));
+  }
+
   }
 
   const publicPlan = capacity.plans.find((plan) => plan.server_code === "TR" && plan.availability === "available")
