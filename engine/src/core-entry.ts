@@ -9,8 +9,6 @@ export { dispatchCoreRequest } from "./core-runtime";
 
 export default {
   fetch(request: Request, env: CoreEnv, ctx: ExecutionContext): Promise<Response> {
-    return dispatchCoreRequest(request, env, ctx, async () => ({
-      default: app
-    }) as never);
+    return dispatchCoreRequest(request, env, ctx, { default: app });
   }
 };
