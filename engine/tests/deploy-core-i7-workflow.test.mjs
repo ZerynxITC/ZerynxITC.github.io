@@ -104,6 +104,7 @@ test("generated Core CORS and Radar scan targets match the live site and gateway
   assert.match(generator, /ALLOWED_ORIGINS = "https:\/\/zerynxitc\.github\.io"/);
   assert.doesNotMatch(generator, /ALLOWED_ORIGINS = "https:\/\/zerynxit\.github\.io"/);
   assert.match(generator, /RADAR_HOSTS_JSON = \$\{toml\(JSON\.stringify\(gatewayHosts\)\)\}/);
+  assert.ok(generator.includes("SUBSCRIPTION_HOSTS_JSON") && generator.includes("zerynx-subscription-"));
   assert.match(generator, /RADAR_HOST_ALLOWLIST = \$\{toml\(JSON\.stringify\(gatewayHosts\)\)\}/);
   assert.match(generator, /const gatewayHosts = Array\.from\(\{ length: 4 \}/);
   assert.match(generator, /const coreHosts = coreWorkers\.map/);
