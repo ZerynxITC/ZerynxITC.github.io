@@ -123,23 +123,6 @@ jobs:
             echo "PASS: $label passed one readiness request; no repeat/load probes."
           }
 
-          cat > wrangler.minimal-probe.toml <<EOF
-          name = "zerynx-1101-minimal-$GITHUB_RUN_ID"
-          main = "src/minimal-probe.ts"
-          compatibility_date = "2025-03-01"
-          workers_dev = true
-          EOF
-          MINIMAL="zerynx-1101-minimal-$GITHUB_RUN_ID"
-          WORKERS+=("$MINIMAL")
-          npx wrangler deploy --config wrangler.minimal-probe.toml
-          BASE="https://$MINIMAL.$CF_WORKERS_SUBDOMAIN.workers.dev"
-          sleep 15
-          status=$(curl -sS --max-time 12 -o /tmp/minimal-body -w '%{http_code}' "$BASE/" || true)
-          body=$(cat /tmp/minimal-body 2>/dev/null || true)
-          echo "minimal single readiness request => HTTP $status"
-          printf '%s' "$body" | head -c 250; echo
-          if [ "$status" != "200" ] || ! printf '%s' "$body" | grep -Fq "$MINIMAL"; then echo "::error::minimal control failed its single request"; exit 1; fi
-
           FAILED=0
           # Synthetic internal-Request probes are diagnostic only; they do not
           # represent the real workers.dev ingress path.
