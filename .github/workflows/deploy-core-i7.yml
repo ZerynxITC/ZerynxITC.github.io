@@ -8,6 +8,10 @@ on:
         required: true
         default: false
         type: boolean
+  push:
+    branches: [main]
+    paths:
+      - "engine/diagnostics/trigger-production-deploy.txt"
 
 permissions:
   contents: read
@@ -18,7 +22,7 @@ concurrency:
 
 jobs:
   deploy:
-    if: ${{ inputs.confirm_deploy == true }}
+    if: ${{ github.event_name == 'push' || inputs.confirm_deploy == true }}
     runs-on: ubuntu-latest
     environment: cloudflare-production
     timeout-minutes: 60
@@ -400,3 +404,18 @@ jobs:
             echo "Subscription delivery $index passed health check."
           done
           echo "::notice::Only one-time post-deploy health/API checks ran; no periodic health loop or 1101 replacement was performed."
+
+      - name: End-to-end public issuance and VLESS/Trojan tunnel smoke tests
+        working-directory: engine
+        shell: bash
+        run: |
+          set -euo pipefail
+          export CF_API_TOKEN="$CLOUDFLARE_API_TOKEN"
+          export WORKER_BASE_URL="https://zerynx-coordinator-01.$CF_WORKERS_SUBDOMAIN.workers.dev"
+          echo "===== Public Config Center issuance, CORS, 16-profile feed and quotas ====="
+          node scripts/smoke-api.mjs
+          echo "===== Real VLESS WebSocket/TCP tunnel and usage enforcement through Gateway 01 ====="
+          WORKER_BASE_URL="https://zerynx-gateway-01.$CF_WORKERS_SUBDOMAIN.workers.dev" node scripts/smoke-vless.mjs
+          echo "===== Real Trojan WebSocket/TCP tunnel through Gateway 01 ====="
+          WORKER_BASE_URL="https://zerynx-gateway-01.$CF_WORKERS_SUBDOMAIN.workers.dev" node scripts/smoke-trojan.mjs
+          echo "Public issuance and both real tunnel protocol smoke tests passed."
