@@ -52,11 +52,12 @@ test("Coordinator preserves a Core HTTP 503 and exposes safe dependency diagnost
 });
 test("coordinator exposes health and refuses to route without core bindings",async()=>{
  const health=await coordinator.fetch(new Request("https://cluster.example/health"),{});
- assert.equal(health.status,503);
+ assert.equal(health.status,200);
  const healthBody=await health.json();
- assert.equal(healthBody.ok,false);
+ assert.equal(healthBody.ok,true);
+ assert.equal(healthBody.readiness_scope,"coordinator_runtime");
  const root=await coordinator.fetch(new Request("https://cluster.example/"),{});
- assert.equal(root.status,503);
+ assert.equal(root.status,200);
  assert.equal((await root.json()).role,"coordinator");
  const route=await coordinator.fetch(new Request("https://cluster.example/api/v1/configs/create",{method:"POST"}),{});
  assert.equal(route.status,503);
