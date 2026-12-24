@@ -52,7 +52,8 @@ test("config validation follows the requested timeout retry policy", () => {
   assert.equal(decideConfigTest(["pass"]),"publish_verified");
   assert.equal(decideConfigTest(["timeout"]),"retry_same");
   assert.equal(decideConfigTest(["timeout","pass"]),"publish_verified");
-  assert.equal(decideConfigTest(["timeout","timeout"]),"publish_original_unverified");
+  assert.equal(decideConfigTest(["timeout","timeout"]),"retry_same");
+  assert.equal(decideConfigTest(["timeout","timeout","timeout"]),"publish_original_unverified");
   assert.equal(decideConfigTest(["reject","reject"]),"replace_similar");
   assert.throws(() => decideConfigTest(["timeout","timeout","timeout","timeout"]), /CONFIG_TEST_ATTEMPT_LIMIT/);
 });
