@@ -8,7 +8,7 @@ export interface CoreEnv {
   NODE_HOST_ALLOWLIST?: string;
   WORKER_BASE_URL?: string;
   EDGE_WORKER_HOSTS?: string;
-  SUBSCRIPTION_HOSTS_JSON?: string;
+  SUBSCRIPTION_HOSTS?: string;
   MAX_REQUEST_BODY_BYTES?: string;
   RADAR_MAX_NODES?: string;
   RADAR_TIMEOUT_MS?: string;
@@ -182,13 +182,10 @@ function configurationHealth(env: CoreEnv): Response {
     : [];
   const nodeHosts = splitHosts(env.NODE_HOST_ALLOWLIST);
   const edgeHosts = splitHosts(env.EDGE_WORKER_HOSTS);
-  let subscriptionHosts: string[] = [];
-  try {
-    const parsed: unknown = JSON.parse(env.SUBSCRIPTION_HOSTS_JSON || "[]");
-    if (Array.isArray(parsed)) subscriptionHosts = parsed.filter((host): host is string =>
-      typeof host === "string" && host === host.toLowerCase() && host.endsWith(".workers.dev") && host.split(".").length === 4
-    ).sort();
-  } catch { subscriptionHosts = []; }
+  const subscriptionHosts = String(env.SUBSCRIPTION_HOSTS || "").split(",")
+    .map((host) => host.trim().toLowerCase())
+    .filter((host) => host.endsWith(".workers.dev") && host.split(".").length === 4)
+    .sort();
   const expectedSubscriptions = subdomain
     ? [1, 2].map(index => "zerynx-subscription-" + String(index).padStart(2, "0") + "." + subdomain + ".workers.dev").sort()
     : [];
