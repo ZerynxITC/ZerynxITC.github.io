@@ -188,7 +188,8 @@ export function decideConfigTest(results: readonly ("pass" | "timeout" | "reject
   if (results.length > 3) throw new RangeError("CONFIG_TEST_ATTEMPT_LIMIT");
   if (results.includes("pass")) return "publish_verified";
   if (results.length === 1) return results[0] === "timeout" ? "retry_same" : "replace_similar";
-  if (results.length === 2 && results[0] === "timeout" && results[1] === "timeout") return "publish_original_unverified";
+  if (results.length === 2 && results[0] === "timeout" && results[1] === "timeout") return "retry_same";
+  if (results.length === 3 && results.every(result => result === "timeout")) return "publish_original_unverified";
   return "replace_similar";
 }
 
