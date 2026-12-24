@@ -18,19 +18,48 @@ async function invoke(role, path, payload, extra = {}) {
   });
 }
 
-test("each recovery Worker exposes a role-aware liveness endpoint without secrets", async () => {
+test("each recovery Worker exposes role-aware readiness only when its required bindings exist", async () => {
+  const targets = JSON.stringify([{name:"zerynx-core-01-v2",url:"https://zerynx-core-01-v2.example.workers.dev"}]);
+  const state = { get: async () => null, put: async () => {} };
+  const fetcher = { fetch: async () => Response.json({ok:true}) };
   for (const role of ["watchdog", "diagnostician", "repair", "deployment", "validator"]) {
-    const env={ RECOVERY_ROLE: role, WORKER_NAME: "zerynx-recovery-" + role };
-    const response = await worker.fetch(new Request("https://recovery.example/health"),env);
-    const root = await worker.fetch(new Request("https://recovery.example/"),env);
-    assert.equal(root.status,200);
-    assert.equal((await root.json()).role,role);
+    const env = {
+      RECOVERY_ROLE: role,
+      WORKER_NAME: "zerynx-recovery-" + role,
+      RECOVERY_TOKEN: token,
+      RECOVERY_STATE: state,
+      TARGET_WORKERS_JSON: targets,
+      AUTO_REPAIR_ENABLED: "false",
+      ...(role === "watchdog" ? { DIAGNOSTIC: fetcher, REPAIR: fetcher } : {}),
+      ...(role === "repair" ? { DB: { prepare: () => ({ bind: () => ({ first: async () => null, run: async () => ({}) }) }) }, DEPLOYMENT: fetcher } : {}),
+      ...(role === "deployment" ? { CLOUDFLARE_ACCOUNT_ID: "a".repeat(32), CLOUDFLARE_API_TOKEN: token, VALIDATOR: fetcher } : {})
+    };
+    const response = await worker.fetch(new Request("https://recovery.example/health"), env);
+    const root = await worker.fetch(new Request("https://recovery.example/"), env);
+    assert.equal(root.status, 200);
+    assert.equal((await root.json()).role, role);
     assert.equal(response.status, 200);
     const body = await response.json();
     assert.equal(body.role, role);
     assert.equal(body.ok, true);
+    assert.equal(body.auto_repair_enabled, false);
+    assert.equal(Object.values(body.checks).every(Boolean), true);
     assert.equal(JSON.stringify(body).includes(token), false);
   }
+});
+
+test("Recovery readiness fails closed when a required role binding is missing", async () => {
+  const response = await worker.fetch(new Request("https://recovery.example/health"), {
+    RECOVERY_ROLE: "watchdog",
+    RECOVERY_TOKEN: token,
+    TARGET_WORKERS_JSON: "[]"
+  });
+  assert.equal(response.status, 503);
+  const body = await response.json();
+  assert.equal(body.ok, false);
+  assert.equal(body.checks.recovery_state, false);
+  assert.equal(body.checks.targets, false);
+  assert.equal(body.checks.diagnostic_binding, false);
 });
 
 test("watchdog refuses scans without authentication and without an allowlisted target", async () => {
