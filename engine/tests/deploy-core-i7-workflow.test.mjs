@@ -7,6 +7,7 @@ const provision = await readFile(new URL("../scripts/provision-cloudflare.mjs", 
 const replacementScript = await readFile(new URL("../scripts/replace-worker-on-1101.mjs", import.meta.url), "utf8");
 const coreEntry = await readFile(new URL("../src/core-entry.ts", import.meta.url), "utf8");
 const generator = await readFile(new URL("../cluster/generate-configs.mjs", import.meta.url), "utf8");
+const coordinator = await readFile(new URL("../cluster/coordinator-worker.ts", import.meta.url), "utf8");
 const configPage = await readFile(new URL("../../config.html", import.meta.url), "utf8");
 
 test("CORE i7 production deployment is manual-only and requires explicit confirmation", () => {
@@ -77,6 +78,31 @@ test("CORE i7 deployment verifies coordinator, all route gateways and subscripti
   assert.ok((workflow.match(/curl -sS --max-time/g) || []).length >= 4);
 });
 
+
+test("generated Core CORS and Radar scan targets match the live site and gateway topology", () => {
+  assert.match(generator, /ALLOWED_ORIGINS = "https:\/\/zerynxitc\.github\.io"/);
+  assert.doesNotMatch(generator, /ALLOWED_ORIGINS = "https:\/\/zerynxit\.github\.io"/);
+  assert.match(generator, /RADAR_HOSTS_JSON = \$\{toml\(JSON\.stringify\(gatewayHosts\)\)\}/);
+  assert.match(generator, /RADAR_HOST_ALLOWLIST = \$\{toml\(JSON\.stringify\(gatewayHosts\)\)\}/);
+  assert.match(generator, /const gatewayHosts = Array\.from\(\{ length: 4 \}/);
+  assert.match(generator, /const coreHosts = coreWorkers\.map/);
+  assert.match(coordinator, /const hosts = parseCoreHosts\(env\.CORE_HOSTS_JSON\)/);
+  assert.match(coordinator, /const hosts=parseRadarHosts\(env\.RADAR_HOSTS_JSON\)/);
+});
+
+test("Core health route independently probes all three D1 stores and both KV namespaces", () => {
+  assert.match(coreEntry, /probeD1\(env\.DB\)/);
+  assert.match(coreEntry, /probeD1Table\(env\.RADAR_DB, "radar_results"\)/);
+  assert.match(coreEntry, /probeD1Table\(env\.TELEMETRY_DB, "recovery_attempts"\)/);
+  assert.match(coreEntry, /probeKVBindings\(env\.RATE_LIMIT, env\.BOT_STATE\)/);
+  assert.match(coreEntry, /if \(isHealthRequest\) return await directCoreHealth\(env\)/);
+});
+
+test("Coordinator standalone health is independent from Core and dependency bindings", () => {
+  assert.match(coordinator, /url\.pathname==="\/health"/);
+  assert.match(coordinator, /readiness_scope:"coordinator_runtime"/);
+  assert.match(coordinator, /url\.pathname==="\/api\/v1\/health"/);
+});
 
 test("Core v2 uses a guarded dynamic-import entrypoint to contain boot and request exceptions", () => {
   assert.match(generator, /\.\.\/\.\.\/src\/core-entry\.ts/);
