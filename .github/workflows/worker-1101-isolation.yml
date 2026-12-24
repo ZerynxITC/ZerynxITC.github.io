@@ -128,6 +128,7 @@ jobs:
           # Focused isolation: prove the runtime module, combined static module graph,
           # and exact production Core entrypoint separately. Each gets one request only.
           run_probe core-runtime-import "src/core-runtime-import-probe.ts" 'core_entrypoint_runtime' "/__runtime" || FAILED=1
+          run_probe core-app-import "src/core-app-import-probe.ts" '"readiness_scope":"app_module_import"' "/" || FAILED=1
           run_probe core-combined-import "src/core-combined-import-probe.ts" '"dispatcher":"function"' "/" || FAILED=1
 
           # Reproduce exact production Core config on one disposable Worker.
