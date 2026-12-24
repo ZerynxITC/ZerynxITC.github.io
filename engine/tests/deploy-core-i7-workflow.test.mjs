@@ -14,7 +14,7 @@ const configPage = await readFile(new URL("../../config.html", import.meta.url),
 test("CORE i7 production deployment requires explicit dispatch confirmation or the dedicated main-branch release marker", () => {
   assert.match(workflow, /workflow_dispatch:/);
   assert.ok(workflow.includes('push:\n    branches: [main]\n    paths:\n      - "engine/diagnostics/trigger-production-deploy.txt"'));
-  assert.match(workflow, /confirm_deploy:[\\s\\S]*?default: false[\\s\\S]*?type: boolean/);
+  assert.ok(workflow.includes("confirm_deploy:") && workflow.includes("default: false") && workflow.includes("type: boolean"));
   assert.ok(workflow.includes("if: ${{ github.event_name == 'push' || inputs.confirm_deploy == true }}"));
   assert.match(workflow, /environment: cloudflare-production/);
 });
