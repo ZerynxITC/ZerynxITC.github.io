@@ -32,6 +32,59 @@ test("Core 01 runtime-only route succeeds without touching D1, KV or app imports
   });
 });
 
+test("Core 01 exposes five independent read-only dependency probes", async () => {
+  const names = ["main_d1", "radar_d1", "telemetry_d1", "rate_limit_kv", "bot_state_kv"];
+  for (const name of names) {
+    const response = await dispatchCoreRequest(
+      new Request("https://core.example/__probe/" + name),
+      healthyEnv,
+      ctx
+    );
+    assert.equal(response.status, 200, name);
+    const payload = await response.json();
+    assert.equal(payload.ok, true, name);
+    assert.equal(payload.probe, name);
+    assert.equal(payload.diagnostic.ok, true);
+  }
+});
+
+test("Core 01 isolated probe touches only the selected binding", async () => {
+  let mainReads = 0;
+  let radarReads = 0;
+  let telemetryReads = 0;
+  let rateReads = 0;
+  let stateReads = 0;
+  const env = {
+    CORE_ID: "01",
+    DB: { prepare() { mainReads++; return { first: async () => ({ present: 9 }) }; } },
+    RADAR_DB: { prepare() { radarReads++; return { first: async () => ({ present: 1 }) }; } },
+    TELEMETRY_DB: { prepare() { telemetryReads++; return { first: async () => ({ present: 1 }) }; } },
+    RATE_LIMIT: { get: async () => { rateReads++; return null; } },
+    BOT_STATE: { get: async () => { stateReads++; return null; } }
+  };
+  const response = await dispatchCoreRequest(
+    new Request("https://core.example/__probe/bot_state_kv"),
+    env,
+    ctx
+  );
+  assert.equal(response.status, 200);
+  assert.equal(mainReads, 0);
+  assert.equal(radarReads, 0);
+  assert.equal(telemetryReads, 0);
+  assert.equal(rateReads, 0);
+  assert.equal(stateReads, 1);
+});
+
+test("Core 01 isolated probe names are validated and unknown names return 404", async () => {
+  const response = await dispatchCoreRequest(
+    new Request("https://core.example/__probe/unknown"),
+    healthyEnv,
+    ctx
+  );
+  assert.equal(response.status, 404);
+  assert.equal((await response.json()).error, "UNKNOWN_CORE_HEALTH_PROBE");
+});
+
 test("Core 01 health succeeds when all three D1 and both KV bindings are healthy", async () => {
   const response = await dispatchCoreRequest(healthRequest, healthyEnv, ctx, async () => {
     throw new Error("health must not load app module");
