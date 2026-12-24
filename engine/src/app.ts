@@ -24,7 +24,7 @@ interface Env {
   NODE_HOST_ALLOWLIST?: string;
   WORKER_BASE_URL?: string;
   EDGE_WORKER_HOSTS?: string;
-  SUBSCRIPTION_HOSTS_JSON?: string;
+  SUBSCRIPTION_HOSTS?: string;
   MAX_REQUEST_BODY_BYTES?: string;
   RADAR_MAX_NODES?: string;
   RADAR_TIMEOUT_MS?: string;
@@ -164,20 +164,12 @@ async function coreHealth(env: Env): Promise<Response> {
 const EDGE_NODE_INDEX: Record<string, number> = { DE: 0, GB: 1, US: 2, TR: 3 };
 
 function getSubscriptionHost(env: Env, subscriptionId: string, requestUrl: string): string {
-  let hosts: string[] = [];
-  try {
-    const parsed: unknown = JSON.parse(env.SUBSCRIPTION_HOSTS_JSON || "[]");
-    if (Array.isArray(parsed)) {
-      hosts = parsed.filter((value): value is string =>
-        typeof value === "string" &&
-        /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)*\.workers\.dev$/.test(value)
-      );
-    }
-  } catch { hosts = []; }
+  const hosts = String(env.SUBSCRIPTION_HOSTS || "").split(",")
+    .map((host) => host.trim().toLowerCase())
+    .filter((host) => host.endsWith(".workers.dev"));
   if (!hosts.length) return new URL(requestUrl).origin;
-  let hash = 2166136261;
-  for (const char of subscriptionId) hash = Math.imul(hash ^ char.charCodeAt(0), 16777619);
-  return "https://" + hosts[(hash >>> 0) % hosts.length];
+  const selector = subscriptionId.length + (subscriptionId.charCodeAt(0) || 0);
+  return "https://" + hosts[selector % hosts.length];
 }
 
 function getConfiguredEdgeHosts(env: Env): string[] {
