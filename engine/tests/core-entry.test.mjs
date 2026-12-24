@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { dispatchCoreRequest } from "../src/core-entry.ts";
+import { dispatchCoreRequest } from "../src/core-runtime.ts";
 
 const healthRequest = new Request("https://core.example/api/v1/health");
 const runtimeRequest = new Request("https://core.example/__runtime");
