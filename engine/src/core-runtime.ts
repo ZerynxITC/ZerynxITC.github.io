@@ -48,6 +48,7 @@ interface AppModule {
   };
 }
 type AppLoader = () => Promise<AppModule>;
+type AppSource = AppModule | AppLoader;
 
 const NO_STORE = {
   "cache-control": "no-store",
@@ -304,15 +305,11 @@ function runtimeHealth(env: CoreEnv): Response {
   });
 }
 
-const defaultAppLoader: AppLoader = async () => {
-  throw new Error("CORE_APP_LOADER_NOT_CONFIGURED");
-};
-
 export async function dispatchCoreRequest(
   request: Request,
   env: CoreEnv,
   ctx: ExecutionContext,
-  loadApp: AppLoader = defaultAppLoader
+  appSource?: AppSource
 ): Promise<Response> {
   try {
     const pathname = new URL(request.url).pathname.replace(/\/+$/, "") || "/";
@@ -330,8 +327,8 @@ export async function dispatchCoreRequest(
     if (isHealthRequest) return await directCoreHealth(env);
 
     // Keep application loading lazy; health checks never evaluate app.ts.
-    const app = await loadApp();
-    if (!app.default || typeof app.default.fetch !== "function") {
+    const app = typeof appSource === "function" ? await appSource() : appSource;
+    if (!app?.default || typeof app.default.fetch !== "function") {
       throw new Error("CORE_APP_EXPORT_INVALID");
     }
     return await app.default.fetch(request, env, ctx);
