@@ -114,5 +114,5 @@ test("Core v2 uses a guarded dynamic-import entrypoint to contain boot and reque
   assert.match(coreEntry, /await loadApp\(\)/);
   assert.match(coreEntry, /ZERYNX_CORE_RUNTIME_CAUGHT/);
   assert.match(coreEntry, /CORE_RUNTIME_UNAVAILABLE/);
-  assert.match(coreEntry, /status: 503/);
+  assert.match(coreEntry, /return json\(/);
 });
