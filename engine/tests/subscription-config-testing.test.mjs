@@ -43,7 +43,7 @@ test("subscription keeps the same config after two consecutive timeouts",async()
   : Response.json({ok:true}));
  const result=await validateGeneratedConfigs(configs,"client-uuid",["edge-1.workers.dev"],"de",env,"sub-timeout");
  assert.equal(result.configs[0].uri,configs[0].uri);
- assert.equal(result.summary.kept_after_two_timeouts,1);
+ assert.equal(result.summary.kept_after_three_timeouts,1);
  assert.equal(result.summary.tested,18);
  assert.equal(calls.reduce((a,b)=>a+b,0),18);
 });
@@ -71,7 +71,7 @@ test("subscription accepts a config that succeeds on the third timeout retry",as
  const result=await validateGeneratedConfigs(configs,"client-uuid",["edge-1.workers.dev"],"de",env,"sub-third-pass");
  assert.equal(result.configs[0].uri,configs[0].uri);
  assert.equal(result.summary.verified,16);
- assert.equal(result.summary.kept_after_two_timeouts,0);
+ assert.equal(result.summary.kept_after_three_timeouts,0);
  assert.equal(result.summary.tested,18);
  assert.equal(calls.reduce((a,b)=>a+b,0),18);
 });
@@ -89,7 +89,7 @@ test("tester transport TimeoutError is retried instead of treated as infrastruct
  const env={CONFIG_TESTING_REQUIRED:"true",TESTER_TOKEN:"a-test-secret-longer-than-thirty-two-characters",TESTER_01:make(0),TESTER_02:make(1),TESTER_03:make(2)};
  const result=await validateGeneratedConfigs(configs,"client-uuid",["edge-1.workers.dev"],"de",env,"sub-transport-timeout");
  assert.equal(result.summary.verified,16);
- assert.equal(result.summary.kept_after_two_timeouts,0);
+ assert.equal(result.summary.kept_after_three_timeouts,0);
  assert.equal(result.summary.tested,18);
  assert.equal(calls.reduce((a,b)=>a+b,0),18);
 });
