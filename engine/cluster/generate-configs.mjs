@@ -81,7 +81,6 @@ for (const worker of MAIN_WORKERS) {
       `NODE_HOST_ALLOWLIST = ${toml([coordinatorHost, ...gatewayHosts].join(","))}`,
       `WORKER_BASE_URL = ${toml("https://" + coordinatorHost)}`,
       `EDGE_WORKER_HOSTS = ${toml(gatewayHosts.join(","))}`,
-      `SUBSCRIPTION_HOSTS = ${toml(Array.from({ length: 2 }, (_, index) => "zerynx-subscription-" + String(index + 1).padStart(2, "0") + "." + subdomain + ".workers.dev").join(","))}`,
       'MAX_REQUEST_BODY_BYTES = "16384"',
       'RADAR_MAX_NODES = "4"',
       'RADAR_TIMEOUT_MS = "1200"',
