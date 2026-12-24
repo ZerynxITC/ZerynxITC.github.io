@@ -54,3 +54,5 @@ validate-static-module-object-dispatch-without-closure-in-exact-core-entrypoint-
 validate-direct-static-module-dispatch-after-removing-loader-union-2026-12-24
 
 compare-app-only-vs-runtime-only-vs-combined-core-module-imports-2026-12-24
+
+inspect-app-default-export-vs-module-evaluation-with-optional-probe-2026-12-24
