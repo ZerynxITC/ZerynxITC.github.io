@@ -75,7 +75,7 @@ body{background:radial-gradient(ellipse at 82% 0%,#4e66ba42,transparent 37%),rad
 </section>
 <section class="section-shell">
 <div class="d-flex flex-wrap justify-content-between align-items-end gap-2">
-<div><h2 class="section-title">انتخاب مسیر</h2><p class="section-sub">مسیر موردنظرت را انتخاب کن و کانفیگ چندپروتکلی بساز.</p></div>
+<div><h2 class="section-title">انتخاب مسیر</h2><p class="section-sub">مسیر موردنظرت را انتخاب کن و کانفیگ چندپروتکلی بساز. <span class="text-warning">نام کشور، برچسب مسیر منطقی است و موقعیت جغرافیایی ثابت IP خروجی را تضمین نمی‌کند.</span></p></div>
 <button class="back" id="reload" type="button"><i class="bi bi-arrow-clockwise"></i> تازه‌سازی</button>
 </div>
 <div class="server-row" id="servers" aria-label="مسیرهای اتصال"></div>
@@ -142,8 +142,8 @@ async function apiFetch(path,options={}){
  throw lastError||new Error("ALL_GATEWAYS_UNAVAILABLE");
 }
 const $=id=>document.getElementById(id);
-const routeInfo={DE:{name:"مسیر اتصال ۰۱",flag:"01"},GB:{name:"مسیر اتصال ۰۲",flag:"02"},US:{name:"مسیر اتصال ۰۳",flag:"03"},TR:{name:"مسیر اتصال ۰۴",flag:"04"}};
-const fallback=[{server_code:"DE",name:"مسیر اتصال ۰۱",route_id:"route-01",route_path_prefix:"de",quota_gb:100,validity_days:7,protocol:"VLESS + Trojan",profile_count:16,availability:"unconfigured",issuance_enabled:false},{server_code:"GB",name:"مسیر اتصال ۰۲",route_id:"route-02",route_path_prefix:"gb",quota_gb:5,validity_days:7,protocol:"VLESS + Trojan",profile_count:16,availability:"unconfigured",issuance_enabled:false},{server_code:"US",name:"مسیر اتصال ۰۳",route_id:"route-03",route_path_prefix:"us",quota_gb:10,validity_days:7,protocol:"VLESS + Trojan",profile_count:16,availability:"unconfigured",issuance_enabled:false},{server_code:"TR",name:"مسیر اتصال ۰۴",route_id:"route-04",route_path_prefix:"tr",quota_gb:20,validity_days:7,protocol:"VLESS + Trojan",profile_count:16,availability:"unconfigured",issuance_enabled:false}];
+const routeInfo={DE:{name:"مسیر آلمان",flag:"DE"},GB:{name:"مسیر انگلیس",flag:"UK"},US:{name:"مسیر آمریکا",flag:"US"},TR:{name:"مسیر ترکیه",flag:"TR"}};
+const fallback=[{server_code:"DE",name:"مسیر آلمان",route_id:"route-01",route_path_prefix:"de",quota_gb:100,validity_days:7,protocol:"VLESS + Trojan",profile_count:16,availability:"unconfigured",issuance_enabled:false},{server_code:"GB",name:"مسیر انگلیس",route_id:"route-02",route_path_prefix:"gb",quota_gb:5,validity_days:7,protocol:"VLESS + Trojan",profile_count:16,availability:"unconfigured",issuance_enabled:false},{server_code:"US",name:"مسیر آمریکا",route_id:"route-03",route_path_prefix:"us",quota_gb:10,validity_days:7,protocol:"VLESS + Trojan",profile_count:16,availability:"unconfigured",issuance_enabled:false},{server_code:"TR",name:"مسیر ترکیه",route_id:"route-04",route_path_prefix:"tr",quota_gb:20,validity_days:7,protocol:"VLESS + Trojan",profile_count:16,availability:"unconfigured",issuance_enabled:false}];
 let plans=fallback,apiOnline=false,isLoading=true,isRadarRefreshing=false,radarPollTimer=null,radarBusy=false,vipType="",vipCheckedCode="",pingMs=null,pingJitterMs=null,pingMinMs=null,radarCheckedAt=null;
 function status(ok,message){apiOnline=ok;$("healthDot").className=ok?"dot":"dot off";$("healthText").textContent=message;}
 function showError(message){$("errorBox").textContent=message;$("errorBox").classList.add("show");}
