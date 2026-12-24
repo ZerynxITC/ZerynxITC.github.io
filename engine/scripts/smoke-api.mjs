@@ -313,6 +313,7 @@ try {
   console.log("Public Config Center issuance, 16-profile VLESS/Trojan pool and DNS route selection, quotas and seven-day expiry passed.");
 } finally {
   for (const id of [subscriptionId, publicSubscriptionId, ...additionalSubscriptionIds].filter(Boolean)) {
+    await d1("DELETE FROM ip_issue_limits WHERE subscription_id=?", [id]);
     await d1("DELETE FROM usage_events WHERE subscription_id=?", [id]);
     await d1("DELETE FROM config_profiles WHERE subscription_id=?", [id]);
     await d1("DELETE FROM client_credentials WHERE subscription_id=?", [id]);
