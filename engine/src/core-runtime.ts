@@ -47,8 +47,7 @@ interface AppModule {
     fetch?: (request: Request, env: any, ctx: ExecutionContext) => Promise<Response>;
   };
 }
-type AppLoader = () => Promise<AppModule>;
-type AppSource = AppModule | AppLoader;
+
 
 const NO_STORE = {
   "cache-control": "no-store",
@@ -309,7 +308,7 @@ export async function dispatchCoreRequest(
   request: Request,
   env: CoreEnv,
   ctx: ExecutionContext,
-  appSource?: AppSource
+  appModule?: AppModule
 ): Promise<Response> {
   try {
     const pathname = new URL(request.url).pathname.replace(/\/+$/, "") || "/";
@@ -327,7 +326,7 @@ export async function dispatchCoreRequest(
     if (isHealthRequest) return await directCoreHealth(env);
 
     // Keep application loading lazy; health checks never evaluate app.ts.
-    const app = typeof appSource === "function" ? await appSource() : appSource;
+    const app = appModule;
     if (!app?.default || typeof app.default.fetch !== "function") {
       throw new Error("CORE_APP_EXPORT_INVALID");
     }
