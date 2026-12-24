@@ -7,6 +7,8 @@ const adminToken = process.env.WORKER_ADMIN_API_TOKEN;
 const accountId = process.env.CF_ACCOUNT_ID;
 const apiToken = process.env.CF_API_TOKEN;
 const workerHost = base ? new URL(base).hostname : "";
+const workerSuffix = workerHost.includes(".") ? workerHost.slice(workerHost.indexOf(".") + 1) : "";
+const subscriptionHosts = [1, 2].map(index => "zerynx-subscription-" + String(index).padStart(2, "0") + "." + workerSuffix);
 const workerFetch = (url, init = {}) => fetch(url, { ...init, headers: { "user-agent": "ZERYNX-Smoke/1.0 (+https://github.com/ZerynxITC/ZerynxITC.github.io)", ...(init.headers || {}) } });
 if (!base || !accountId || !apiToken) throw new Error("Missing API smoke-test environment");
 
@@ -91,7 +93,8 @@ try {
   assert.equal(created.ok, true);
   assert.equal(created.subscription.quota_bytes, expectedQuota);
   assert.equal(created.subscription.validity_days, 7);
-  assert.ok(created.subscription_url.startsWith(base + "/api/v1/subscriptions/"));
+  assert.ok(subscriptionHosts.includes(new URL(created.subscription_url).hostname), "canonical subscription URL must use one of the two delivery Workers");
+  assert.ok(new URL(created.subscription_url).pathname.startsWith("/api/v1/subscriptions/"));
   assert.equal(created.subscription_feed_url, created.subscription_url, "dashboard and client must share one canonical URL");
   assert.ok(created.dashboard_url.startsWith("https://zerynxitc.github.io/subscription.html?token="));
   assert.ok(created.config_uri.startsWith("vless://"));
@@ -154,7 +157,7 @@ try {
   assert.ok(!refreshedFeedText.includes("legacy-profile-marker"), "old subscription feeds must rebuild with the current generator");
   assert.equal(refreshedFeedText.split(/\r?\n/).length, 16, "existing subscription links must rebuild to full multi-protocol profile pool");
 
-  const detailsResponse = await workerFetch(base + "/api/v1/subscriptions/" + token, { headers: { "X-Zerynx-Subscription-Mode": "status" } });
+  const detailsResponse = await workerFetch(created.subscription_url, { headers: { "X-Zerynx-Subscription-Mode": "status" } });
   const details = await detailsResponse.json();
   assert.equal(detailsResponse.status, 200);
   assert.equal(details.ok, true);
@@ -218,7 +221,8 @@ try {
   assert.equal(publicFeed.status, 200);
   assert.equal(Buffer.from(await publicFeed.text(), "base64").toString("utf8").trim().split(/\r?\n/).length, 16);
   assert.equal(publicCreated.subscription.validity_days, 7);
-  assert.ok(publicCreated.subscription_url.startsWith(base + "/api/v1/subscriptions/"));
+  assert.ok(subscriptionHosts.includes(new URL(publicCreated.subscription_url).hostname), "public subscription URL must use one of the two delivery Workers");
+  assert.ok(new URL(publicCreated.subscription_url).pathname.startsWith("/api/v1/subscriptions/"));
   assert.equal(publicCreated.subscription_feed_url, publicCreated.subscription_url);
   assert.ok(publicCreated.dashboard_url.startsWith("https://zerynxitc.github.io/subscription.html?token="));
   assert.ok(publicCreated.config_uri.startsWith("vless://"));
@@ -228,7 +232,7 @@ try {
   assert.equal(publicRows.length, 1);
   publicSubscriptionId = String(publicRows[0].id);
   const publicToken = new URL(publicCreated.subscription_url).pathname.split("/").pop();
-  const publicDetailsResponse = await workerFetch(base + "/api/v1/subscriptions/" + publicToken, { headers: { "X-Zerynx-Subscription-Mode": "status" } });
+  const publicDetailsResponse = await workerFetch(publicCreated.subscription_url, { headers: { "X-Zerynx-Subscription-Mode": "status" } });
   const publicDetails = await publicDetailsResponse.json();
   assert.equal(publicDetailsResponse.status, 200);
   assert.equal(publicDetails.subscription.server_code, publicPlan.server_code);
