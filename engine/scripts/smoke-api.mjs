@@ -177,8 +177,8 @@ try {
     const freshCapacity = await freshCapacityResponse.json();
     assert.equal(freshCapacityResponse.status, 200);
     const plan = freshCapacity.plans.find(item => item.server_code === serverCode);
-    if (!plan || !plan.issuance_enabled) {
-      console.log("Skipping " + serverCode + " route smoke: no free slot at the time of this run.");
+    if (!plan || !plan.issuance_enabled || Number(plan.active_accounts || 0) + 1 >= Number(plan.capacity || 0)) {
+      console.log("Skipping " + serverCode + " route smoke: preserving the last available slot for the public issuance check.");
       continue;
     }
     const routeResponse = await workerFetch(base + "/api/v1/admin/subscriptions", {
