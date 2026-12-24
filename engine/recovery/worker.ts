@@ -97,6 +97,7 @@ function recoveryReadiness(env: Env): Record<string, unknown> {
   const ok = Object.values(checks).every(Boolean);
   return {
     ok,
+    build_id: "recovery-readiness-v2",
     worker: env.WORKER_NAME || "zerynx-recovery",
     role,
     status: ok ? "ready" : "configuration_missing",
