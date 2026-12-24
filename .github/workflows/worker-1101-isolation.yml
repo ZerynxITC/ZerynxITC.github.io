@@ -125,26 +125,12 @@ jobs:
           }
 
           FAILED=0
-          # Synthetic internal-Request probes are diagnostic only; they do not
-          # represent the real workers.dev ingress path.
-          run_probe app-fetch-isolation "src/app-fetch-isolation-probe.ts" '"ok":true' || true
-          run_probe app-fetch-direct-root "src/app-fetch-direct-probe.ts" '"status":"ready"' "/" || true
-          run_probe app-fetch-direct-health "src/app-fetch-direct-probe.ts" '"status":"ready"' "/?path=/api/v1/health" || true
-          run_probe app-fetch-pass-through-root "src/app-fetch-pass-through-probe.ts" '"status":"ready"' "/" || FAILED=1
-          run_probe app-fetch-pass-through-health "src/app-fetch-pass-through-probe.ts" '"status":"ready"' "/api/v1/health" || FAILED=1
-          run_probe app-fetch-clone-root "src/app-fetch-clone-probe.ts" '"status":"ready"' "/" || true
-          run_probe app-fetch-clone-health "src/app-fetch-clone-probe.ts" '"status":"ready"' "/api/v1/health" || true
+          # Focused isolation: prove the runtime module, combined static module graph,
+          # and exact production Core entrypoint separately. Each gets one request only.
+          run_probe core-runtime-import "src/core-runtime-import-probe.ts" 'core_entrypoint_runtime' "/__runtime" || FAILED=1
+          run_probe core-combined-import "src/core-combined-import-probe.ts" '"dispatcher":"function"' "/" || FAILED=1
 
-          # Diagnostic-only: dynamic-import wrappers previously reproduced 1101.
-          # Their result is recorded, but they are not acceptance gates after static-linkage fix.
-          run_probe guarded-entry-root "src/guarded-entry.ts" '"status":"ready"' "/" || true
-          run_probe guarded-entry-health "src/guarded-entry.ts" '"status":"ready"' "/api/v1/health" || true
-          run_probe app-import-root "src/app-import-probe.ts" '"status":"ready"' "/" || true
-          run_probe app-import-health "src/app-import-probe.ts" '"status":"ready"' "/api/v1/health" || true
-
-          # Reproduce the production Core v2 configuration on one disposable Worker.
-          # Only the Worker name changes; entrypoint, compatibility date, vars,
-          # three D1 bindings, two KV bindings and three Tester service bindings stay identical.
+          # Reproduce exact production Core config on one disposable Worker.
           node --experimental-strip-types cluster/generate-configs.mjs
           CORE_PROBE_NAME="zerynx-1101-core-entry-$GITHUB_RUN_ID"
           CORE_CONFIG="cluster/generated/wrangler.zerynx-core-01-v2.toml"
@@ -167,50 +153,6 @@ jobs:
             fi
           done
           echo "Production Core Worker was never modified; the exact entrypoint/config was tested only on a disposable Worker."
-
-          # Control A: retain every production binding but replace only the entrypoint
-          # with the tiny static probe. This determines whether bindings alone cause 1101.
-          CORE_MIN_NAME="zerynx-1101-core-bindings-control-$GITHUB_RUN_ID"
-          CORE_MIN_CONFIG="cluster/generated/wrangler.core-bindings-control.toml"
-          sed -e "s/name = \"zerynx-core-01-v2\"/name = \"$CORE_MIN_NAME\"/" \
-              -e 's#^main = ".*"#main = "../../src/minimal-probe.ts"#' \
-              "$CORE_CONFIG" > "$CORE_MIN_CONFIG"
-          WORKERS+=("$CORE_MIN_NAME")
-          npx wrangler deploy --config "$CORE_MIN_CONFIG"
-          BASE="https://$CORE_MIN_NAME.$CF_WORKERS_SUBDOMAIN.workers.dev"
-          sleep 15
-          body_file=$(mktemp)
-          status=$(curl -sS --max-time 12 -o "$body_file" -w '%{http_code}' "$BASE/" || true)
-          body=$(cat "$body_file" 2>/dev/null || true); rm -f "$body_file"
-          echo "minimal entrypoint with production D1/KV/Service bindings => HTTP $status; ${body:0:500}"
-          if [ "$status" != "200" ] || ! printf '%s' "$body" | grep -Fq "$CORE_MIN_NAME"; then
-            echo "::warning::Minimal entrypoint with production bindings did not return 200; preserve this as a binding-plane diagnostic, not a Core-entrypoint verdict."
-          fi
-
-          # Control B: exact Core entrypoint without D1/KV/Service bindings.
-          # If this still returns 1101, the issue is in the Core module graph/entrypoint,
-          # not in the account's existing storage or service bindings.
-          CORE_NOBIND_NAME="zerynx-1101-core-no-bindings-$GITHUB_RUN_ID"
-          WORKERS+=("$CORE_NOBIND_NAME")
-          cat > wrangler.core-no-bindings.toml <<EOF
-          name = "$CORE_NOBIND_NAME"
-          main = "src/core-entry.ts"
-          compatibility_date = "2026-12-01"
-          workers_dev = true
-          [vars]
-          CORE_ID = "01"
-          EOF
-          npx wrangler deploy --config wrangler.core-no-bindings.toml
-          BASE="https://$CORE_NOBIND_NAME.$CF_WORKERS_SUBDOMAIN.workers.dev"
-          sleep 15
-          body_file=$(mktemp)
-          status=$(curl -sS --max-time 12 -o "$body_file" -w '%{http_code}' "$BASE/__runtime" || true)
-          body=$(cat "$body_file" 2>/dev/null || true); rm -f "$body_file"
-          echo "Core entrypoint without external bindings /__runtime => HTTP $status; ${body:0:500}"
-          if [ "$status" != "200" ] || ! printf '%s' "$body" | grep -Fq 'core_entrypoint_runtime'; then
-            echo "::error::Core entrypoint without external bindings failed."
-            FAILED=1
-          fi
           [ "$FAILED" -eq 0 ] || exit 1
 
       - name: Upload no-secret diagnostic summary
