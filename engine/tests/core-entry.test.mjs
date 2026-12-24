@@ -85,6 +85,34 @@ test("Core 01 isolated probe names are validated and unknown names return 404", 
   assert.equal((await response.json()).error, "UNKNOWN_CORE_HEALTH_PROBE");
 });
 
+test("Core 01 isolated probes report the exact missing or broken condition for every binding", async () => {
+  const cases = [
+    { name: "main_d1", patch: { DB: undefined }, reason: "binding_missing" },
+    { name: "radar_d1", patch: { RADAR_DB: healthyDb(0) }, reason: "required_table_missing" },
+    { name: "telemetry_d1", patch: { TELEMETRY_DB: undefined }, reason: "binding_missing" },
+    { name: "rate_limit_kv", patch: { RATE_LIMIT: undefined }, reason: "binding_missing" },
+    { name: "bot_state_kv", patch: { BOT_STATE: { get: async () => { throw new Error("simulated KV failure"); } } }, reason: "probe_exception" }
+  ];
+  const originalError = console.error;
+  console.error = () => {};
+  try {
+    for (const item of cases) {
+      const response = await dispatchCoreRequest(
+        new Request("https://core.example/__probe/" + item.name),
+        { ...healthyEnv, ...item.patch },
+        ctx
+      );
+      assert.equal(response.status, 503, item.name);
+      const payload = await response.json();
+      assert.equal(payload.probe, item.name);
+      assert.equal(payload.diagnostic.ok, false);
+      assert.equal(payload.diagnostic.reason, item.reason, item.name);
+    }
+  } finally {
+    console.error = originalError;
+  }
+});
+
 test("Core 01 health succeeds when all three D1 and both KV bindings are healthy", async () => {
   const response = await dispatchCoreRequest(healthRequest, healthyEnv, ctx, async () => {
     throw new Error("health must not load app module");
