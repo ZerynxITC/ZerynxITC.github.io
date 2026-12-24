@@ -50,3 +50,5 @@ repeat-static-app-module-import-after-simplifying-subscription-host-selection-20
 repeat-fast-bounded-core-import-isolation-after-simplified-subscription-binding-2026-12-24
 
 validate-static-module-object-dispatch-without-closure-in-exact-core-entrypoint-2026-12-24
+
+validate-direct-static-module-dispatch-after-removing-loader-union-2026-12-24
