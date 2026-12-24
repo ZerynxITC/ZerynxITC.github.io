@@ -93,9 +93,10 @@ jobs:
           WORKERS=()
           cleanup() {
             for name in "${WORKERS[@]}"; do
-              curl -sS --max-time 15 -X DELETE "https://api.cloudflare.com/client/v4/accounts/$CF_ACCOUNT_ID/workers/scripts/$name" \
-                -H "Authorization: Bearer $CF_API_TOKEN" >/dev/null || true
+              (curl -sS --max-time 8 -X DELETE "https://api.cloudflare.com/client/v4/accounts/$CF_ACCOUNT_ID/workers/scripts/$name" \
+                -H "Authorization: Bearer $CF_API_TOKEN" >/dev/null 2>&1 || true) &
             done
+            wait || true
             rm -f "$SECRET_FILE"
           }
           trap cleanup EXIT
