@@ -23,7 +23,7 @@ test("shared Gateway nodes require the Gateway health contract, not a proxied Co
 test("config cards normalize logical route codes and display neutral route markers", async () => {
   const page = await read("../config.html");
   assert.match(page, /String\(p\.server_code\|\|""\)\.trim\(\)\.toUpperCase\(\)/);
-  for (const marker of ['flag:"01"', 'flag:"02"', 'flag:"03"', 'flag:"04"']) assert.ok(page.includes(marker));
+  for (const marker of ['flag:"DE"', 'flag:"UK"', 'flag:"US"', 'flag:"TR"']) assert.ok(page.includes(marker));
   for (const countryFlag of ["🇩🇪", "🇬🇧", "🇺🇸", "🇹🇷"]) assert.ok(!page.includes(countryFlag));
 });
 
