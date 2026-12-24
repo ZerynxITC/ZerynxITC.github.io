@@ -44,3 +44,5 @@ focused-core-runtime-and-static-module-isolation-2026-12-24
 repeat-focused-core-runtime-and-static-module-isolation-after-subscription-host-binding-change-2026-12-24
 
 retry-exact-core-v2-entrypoint-with-workers-dev-propagation-backoff-2026-12-24
+
+repeat-static-app-module-import-after-simplifying-subscription-host-selection-2026-12-24
