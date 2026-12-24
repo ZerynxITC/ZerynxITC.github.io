@@ -40,14 +40,14 @@ test("new subscriptions expose one canonical URL for dashboard navigation and cl
 });
 
 test("new subscriptions issue sixteen standard VLESS and Trojan profiles across Worker and DNS pools", () => {
-  assert.match(worker, /protocols:\\["VLESS","Trojan"\\]/);
+  assert.ok(worker.includes('protocols:["VLESS","Trojan"]'));
   assert.match(worker, /buildTransportConfigs/);
   assert.match(worker, /buildTrojanConfigs/);
   const start=worker.indexOf("async function createSubscription"),end=worker.indexOf("export function extractClientUuidFromStoredProfiles",start);
   assert.doesNotMatch(worker.slice(start,end),/shadowsocksPassword|buildShadowsocksConfigs/);
-  assert.match(worker, /selectProfileEndpoint/);
-  assert.match(worker, /generateEdgeTransportProfiles\\(clientUuid, hosts, serverCode\\.toLowerCase\\(\\), env\\.RADAR_DB, 0\\)/);
-  assert.match(worker, /const routeTargets = String/);
+  assert.ok(worker.includes("selectProfileEndpoint"));
+  assert.ok(worker.includes('generateEdgeTransportProfiles(clientUuid, hosts, serverCode.toLowerCase(), env.RADAR_DB, 0)'));
+  assert.ok(worker.includes("const routeTargets = String"));
 });
 
 test("public config pages and Cloudflare provisioner use the clean live Worker identity", () => {
