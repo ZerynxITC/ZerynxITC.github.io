@@ -13,18 +13,18 @@ const configPage = await readFile(new URL("../../config.html", import.meta.url),
 
 test("CORE i7 production deployment requires explicit dispatch confirmation or the dedicated main-branch release marker", () => {
   assert.match(workflow, /workflow_dispatch:/);
-  assert.match(workflow, /push:[\\s\\S]*?branches: \\[main\\][\\s\\S]*?trigger-production-deploy\\.txt/);
+  assert.ok(workflow.includes('push:\n    branches: [main]\n    paths:\n      - "engine/diagnostics/trigger-production-deploy.txt"'));
   assert.match(workflow, /confirm_deploy:[\\s\\S]*?default: false[\\s\\S]*?type: boolean/);
-  assert.match(workflow, /if: \\$\\{\\{ github\\.event_name == 'push' \\|\\| inputs\\.confirm_deploy == true \\}\\}/);
+  assert.ok(workflow.includes("if: ${{ github.event_name == 'push' || inputs.confirm_deploy == true }}"));
   assert.match(workflow, /environment: cloudflare-production/);
 });
 test("production deploy runs public issuance and real VLESS/Trojan tunnel smoke tests", () => {
-  assert.match(workflow, /End-to-end public issuance and VLESS\\/Trojan tunnel smoke tests/);
-  assert.match(workflow, /node scripts\\/smoke-api\\.mjs/);
-  assert.match(workflow, /node scripts\\/smoke-vless\\.mjs/);
-  assert.match(workflow, /node scripts\\/smoke-trojan\\.mjs/);
-  assert.match(workflow, /CF_API_TOKEN=\\"\\$CLOUDFLARE_API_TOKEN\\"/);
-  assert.match(workflow, /WORKER_BASE_URL=\\"https:\\/\\/zerynx-gateway-01/);
+  assert.ok(workflow.includes("End-to-end public issuance and VLESS/Trojan tunnel smoke tests"));
+  assert.ok(workflow.includes("node scripts/smoke-api.mjs"));
+  assert.ok(workflow.includes("node scripts/smoke-vless.mjs"));
+  assert.ok(workflow.includes("node scripts/smoke-trojan.mjs"));
+  assert.ok(workflow.includes('CF_API_TOKEN="$CLOUDFLARE_API_TOKEN"'));
+  assert.ok(workflow.includes('WORKER_BASE_URL="https://zerynx-gateway-01.$CF_WORKERS_SUBDOMAIN.workers.dev"'));
 });
 
 test("Cloudflare deployment hostname must match the static Config Center API pool", () => {
