@@ -19,9 +19,7 @@ const healthyEnv = {
 const ctx = {};
 
 test("Core 01 runtime-only route succeeds without touching D1, KV or app imports", async () => {
-  const response = await dispatchCoreRequest(runtimeRequest, { CORE_ID: "01" }, ctx, async () => {
-    throw new Error("runtime route must not load app");
-  });
+  const response = await dispatchCoreRequest(runtimeRequest, { CORE_ID: "01" }, ctx);
   assert.equal(response.status, 200);
   assert.deepEqual(await response.json(), {
     ok: true,
@@ -174,9 +172,7 @@ test("Core 01 configuration diagnostics identify incorrect shared allowlist and 
 });
 
 test("Core 01 health succeeds when all three D1 and both KV bindings are healthy", async () => {
-  const response = await dispatchCoreRequest(healthRequest, healthyEnv, ctx, async () => {
-    throw new Error("health must not load app module");
-  });
+  const response = await dispatchCoreRequest(healthRequest, healthyEnv, ctx);
   assert.equal(response.status, 200);
   const payload = await response.json();
   assert.equal(payload.ok, true);
@@ -248,13 +244,11 @@ test("Core dispatcher accepts a statically linked app module object without a lo
   assert.deepEqual(await response.json(), { ok: true, source: "static-module" });
 });
 
-test("Core entry converts application module initialization failures into controlled 503 responses", async () => {
+test("Core entry reports a missing statically linked app module as a controlled 503", async () => {
   const originalError = console.error;
   console.error = () => {};
   try {
-    const response = await dispatchCoreRequest(appRequest, { CORE_ID: "01" }, ctx, async () => {
-      throw new Error("simulated module initialization failure");
-    });
+    const response = await dispatchCoreRequest(appRequest, { CORE_ID: "01" }, ctx);
     assert.equal(response.status, 503);
     const payload = await response.json();
     assert.equal(payload.error, "CORE_RUNTIME_UNAVAILABLE");
@@ -268,9 +262,9 @@ test("Core entry converts application handler failures into controlled 503 respo
   const originalError = console.error;
   console.error = () => {};
   try {
-    const response = await dispatchCoreRequest(appRequest, { CORE_ID: "01" }, ctx, async () => ({
+    const response = await dispatchCoreRequest(appRequest, { CORE_ID: "01" }, ctx, {
       default: { fetch: async () => { throw new Error("simulated handler failure"); } }
-    }));
+    });
     assert.equal(response.status, 503);
     const payload = await response.json();
     assert.equal(payload.error, "CORE_RUNTIME_UNAVAILABLE");
@@ -281,9 +275,9 @@ test("Core entry converts application handler failures into controlled 503 respo
 });
 
 test("Core entry forwards successful application responses without modifying them", async () => {
-  const response = await dispatchCoreRequest(appRequest, { CORE_ID: "01" }, ctx, async () => ({
+  const response = await dispatchCoreRequest(appRequest, { CORE_ID: "01" }, ctx, {
     default: { fetch: async () => Response.json({ ok: true, role: "core", core_id: "01" }) }
-  }));
+  });
   assert.equal(response.status, 200);
   assert.deepEqual(await response.json(), { ok: true, role: "core", core_id: "01" });
 });
