@@ -1,14 +1,25 @@
-// Static application linkage is intentional. The dynamic-import Worker path
-// reproducibly returned Cloudflare 1101, while static app.fetch probes returned 200.
-// Runtime/health dispatch remains in core-runtime.ts and does not call app.fetch.
 import app from "./app";
-import { dispatchCoreRequest } from "./core-runtime";
-import type { CoreEnv } from "./core-runtime";
+import { dispatchCoreRequest, type CoreEnv } from "./core-runtime";
 
-export { dispatchCoreRequest } from "./core-runtime";
+const APP_MODULE = { default: app };
 
 export default {
-  fetch(request: Request, env: CoreEnv, ctx: ExecutionContext): Promise<Response> {
-    return dispatchCoreRequest(request, env, ctx, { default: app });
+  async fetch(request: Request, env: CoreEnv, ctx: ExecutionContext): Promise<Response> {
+    const pathname = new URL(request.url).pathname.replace(/\/+$/, "") || "/";
+    const isGet = request.method === "GET";
+    const isIndependentHealth = isGet && (
+      pathname === "/__runtime" ||
+      pathname === "/__config" ||
+      pathname.startsWith("/__probe/") ||
+      pathname === "/" ||
+      pathname === "/health" ||
+      pathname === "/api/v1/health"
+    );
+
+    // Keep diagnostic and health requests independent of the application module argument.
+    if (isIndependentHealth) {
+      return dispatchCoreRequest(request, env, ctx);
+    }
+    return dispatchCoreRequest(request, env, ctx, APP_MODULE);
   }
 };
