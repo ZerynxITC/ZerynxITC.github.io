@@ -143,12 +143,22 @@ jobs:
           BASE="https://$CORE_PROBE_NAME.$CF_WORKERS_SUBDOMAIN.workers.dev"
           sleep 15
           for probe in __runtime __config; do
-            body_file=$(mktemp)
-            status=$(curl -sS --max-time 12 -o "$body_file" -w '%{http_code}' "$BASE/$probe" || true)
-            body=$(cat "$body_file" 2>/dev/null || true); rm -f "$body_file"
-            echo "exact Core entrypoint $probe => HTTP $status; ${body:0:900}"
-            if [ "$status" != "200" ] || ! printf '%s' "$body" | jq -e --arg probe "$probe" 'if $probe == "__runtime" then .ok == true and .role == "core" and .core_id == "01" and .readiness_scope == "core_entrypoint_runtime" else .ok == true and .role == "core" and .core_id == "01" and .status == "configured" end' >/dev/null 2>&1; then
-              echo "::error::Exact Core v2 entrypoint failed $probe under production-equivalent bindings."
+            passed=0
+            body=""
+            for attempt in 1 2 3 4 5 6 7 8; do
+              body_file=$(mktemp)
+              status=$(curl -sS --max-time 12 -H "Cache-Control: no-cache" -o "$body_file" -w '%{http_code}' "$BASE/$probe?isolation_probe=$GITHUB_RUN_ID-$attempt" || true)
+              body=$(cat "$body_file" 2>/dev/null || true); rm -f "$body_file"
+              if [ "$status" = "200" ] && printf '%s' "$body" | jq -e --arg probe "$probe" 'if $probe == "__runtime" then .ok == true and .role == "core" and .core_id == "01" and .readiness_scope == "core_entrypoint_runtime" else .ok == true and .role == "core" and .core_id == "01" and .status == "configured" end' >/dev/null 2>&1; then
+                passed=1
+                echo "exact Core entrypoint $probe => HTTP 200 (attempt $attempt/8)"
+                break
+              fi
+              echo "exact Core entrypoint $probe not ready: HTTP $status (attempt $attempt/8); ${body:0:300}"
+              sleep 4
+            done
+            if [ "$passed" != "1" ]; then
+              echo "::error::Exact Core v2 entrypoint failed $probe after deployment propagation retries."
               FAILED=1
             fi
           done
