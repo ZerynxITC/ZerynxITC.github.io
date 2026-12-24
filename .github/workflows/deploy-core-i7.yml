@@ -211,7 +211,47 @@ jobs:
           npx wrangler deploy --config recovery/generated/wrangler.zerynx-recovery-repair.toml --secrets-file "$recovery_file"
           npx wrangler deploy --config recovery/generated/wrangler.zerynx-recovery-watchdog.toml --secrets-file "$recovery_file"
 
-      - name: Verify the single Coordinator health endpoint
+      - name: Verify all seven Core workers independently
+        id: core_health
+        working-directory: engine
+        shell: bash
+        run: |
+          set -euo pipefail
+          response_file="$(mktemp)"
+          trap 'rm -f "$response_file"' EXIT
+          for index in 01 02 03 04 05 06 07; do
+            endpoint="https://zerynx-core-$index-v2.$CF_WORKERS_SUBDOMAIN.workers.dev/api/v1/health"
+            status="$(curl -sS --max-time 20 -o "$response_file" -w '%{http_code}' "$endpoint" || true)"
+            echo "Core $index direct health: HTTP $status"
+            [[ "$status" == "200" ]] || { cat "$response_file"; echo "::error::Core $index failed its independent health check."; exit 1; }
+            jq -e --arg id "$index" '.ok == true and .role == "core" and .core_id == $id and .databases.main == true and .databases.radar == true and .databases.telemetry == true and .kv.rate_limit == true and .kv.bot_state == true' "$response_file" >/dev/null || {
+              cat "$response_file"
+              echo "::error::Core $index reported unhealthy identity, D1 or KV dependencies."
+              exit 1
+            }
+          done
+          echo "All seven Core workers passed independent direct health checks."
+
+      - name: Verify Coordinator runtime independently
+        id: coordinator_health
+        working-directory: engine
+        shell: bash
+        run: |
+          set -euo pipefail
+          endpoint="https://zerynx-coordinator-01.$CF_WORKERS_SUBDOMAIN.workers.dev/health"
+          response_file="$(mktemp)"
+          trap 'rm -f "$response_file"' EXIT
+          status="$(curl -sS --max-time 20 -o "$response_file" -w '%{http_code}' "$endpoint" || true)"
+          echo "Coordinator standalone health: HTTP $status"
+          [[ "$status" == "200" ]] || { cat "$response_file"; echo "::error::Coordinator runtime health failed independently."; exit 1; }
+          jq -e '.ok == true and .role == "coordinator" and .status == "ready" and .readiness_scope == "coordinator_runtime"' "$response_file" >/dev/null || {
+            cat "$response_file"
+            echo "::error::Coordinator standalone health payload is invalid."
+            exit 1
+          }
+          echo "Coordinator runtime passed its independent health check."
+
+      - name: Verify Coordinator-to-Core connections and remaining dependencies
         working-directory: engine
         shell: bash
         run: |
@@ -220,18 +260,18 @@ jobs:
           response_file="$(mktemp)"
           trap 'rm -f "$response_file"' EXIT
           status="$(curl -sS --max-time 20 -o "$response_file" -w '%{http_code}' "$coordinator" || true)"
-          echo "Coordinator health endpoint: HTTP $status"
-          if [[ "$status" != "200" ]]; then
-            cat "$response_file" || true
-            echo "::error::The single Coordinator health endpoint did not return HTTP 200."
-            exit 1
-          fi
-          jq -e '.ok == true and .role == "coordinator" and (.cores | length) == 7 and (.radars | length) == 4 and (.testers | length) == 3 and (.optimizer | length) == 1 and ([.cores[],.radars[],.testers[],.optimizer[]] | all(.ok == true)) and ([.cores[] | select(.databases.main != true or .databases.radar != true or .databases.telemetry != true or .kv.rate_limit != true or .kv.bot_state != true)] | length == 0)' "$response_file" >/dev/null || {
+          echo "Coordinator-to-Core connection health: HTTP $status"
+          [[ "$status" == "200" ]] || {
             cat "$response_file"
-            echo "::error::Coordinator reported one or more unhealthy internal dependencies."
+            echo "::error::Coordinator runtime is up, but one or more internal connections/dependencies failed."
             exit 1
           }
-          echo "Single health endpoint passed: all seven Core v2 bindings and coordinator dependencies reported healthy."
+          jq -e '.ok == true and .role == "coordinator" and (.cores | length) == 7 and (.radars | length) == 4 and (.testers | length) == 3 and (.optimizer | length) == 1 and ([.cores[],.radars[],.testers[],.optimizer[]] | all(.ok == true))' "$response_file" >/dev/null || {
+            cat "$response_file"
+            echo "::error::Coordinator connection report contains an unhealthy dependency."
+            exit 1
+          }
+          echo "Coordinator-to-Core connections and all coordinator dependencies passed."
 
       - name: Verify all four route gateways and both subscription delivery workers
         working-directory: engine
