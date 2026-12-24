@@ -5,7 +5,8 @@ export default {
     return Response.json({
       ok: true,
       role: "core",
-      app_fetch: typeof app.fetch,
+      app_type: typeof app,
+      app_fetch: typeof app?.fetch,
       readiness_scope: "app_module_import"
     });
   }
