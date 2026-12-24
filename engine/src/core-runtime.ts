@@ -186,7 +186,7 @@ function configurationHealth(env: CoreEnv): Response {
   try {
     const parsed: unknown = JSON.parse(env.SUBSCRIPTION_HOSTS_JSON || "[]");
     if (Array.isArray(parsed)) subscriptionHosts = parsed.filter((host): host is string =>
-      typeof host === "string" && /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)*\\.workers\\.dev$/.test(host)
+      typeof host === "string" && host === host.toLowerCase() && host.endsWith(".workers.dev") && host.split(".").length === 4
     ).sort();
   } catch { subscriptionHosts = []; }
   const expectedSubscriptions = subdomain
