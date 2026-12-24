@@ -7,7 +7,6 @@ const adminToken = process.env.WORKER_ADMIN_API_TOKEN;
 const accountId = process.env.CF_ACCOUNT_ID;
 const apiToken = process.env.CF_API_TOKEN;
 const workerHost = base ? new URL(base).hostname : "";
-const workerSuffix = workerHost.includes(".") ? workerHost.slice(workerHost.indexOf(".") + 1) : "";
 const workerFetch = (url, init = {}) => fetch(url, { ...init, headers: { "user-agent": "ZERYNX-Smoke/1.0 (+https://github.com/ZerynxITC/ZerynxITC.github.io)", ...(init.headers || {}) } });
 if (!base || !accountId || !apiToken) throw new Error("Missing API smoke-test environment");
 
