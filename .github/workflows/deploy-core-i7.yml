@@ -282,6 +282,23 @@ jobs:
           }
           trap cleanup EXIT
           failures=0
+          probe_endpoint() {
+            local url="$1" header="$2" label="$3" attempts="$4" delay="$5" filter="$6"
+            shift 6
+            local attempt status
+            for attempt in $(seq 1 "$attempts"); do
+              status="$(curl -sS --max-time 15 -H "$header" -H "Cache-Control: no-cache" -o "$response_file" -w '%{http_code}' "$url?zerynx_probe=$GITHUB_RUN_ID-$attempt" || true)"
+              if [[ "$status" == "200" ]] && jq -e "$@" "$filter" "$response_file" >/dev/null 2>&1; then
+                echo "$label: HTTP 200 (attempt $attempt/$attempts)"
+                return 0
+              fi
+              echo "$label not ready yet: HTTP $status (attempt $attempt/$attempts)."
+              sleep "$delay"
+            done
+            cat "$response_file"
+            echo "::error::$label failed after $attempts readiness attempts."
+            return 1
+          }
 
           # Best-effort live tails capture the actual Cloudflare exception stack.
           # If the API token lacks Tail permission, diagnostics continue without failing here.
@@ -298,39 +315,18 @@ jobs:
             base="https://zerynx-core-$index-v2.$CF_WORKERS_SUBDOMAIN.workers.dev"
             diagnostic_header="x-zerynx-diagnostic: core-$index"
 
-            status="$(curl -sS --max-time 15 -H "$diagnostic_header" -o "$response_file" -w '%{http_code}' "$base/__runtime" || true)"
-            echo "Core $index runtime entrypoint: HTTP $status"
-            if [[ "$status" != "200" ]] || ! jq -e --arg id "$index" '.ok == true and .role == "core" and .core_id == $id and .readiness_scope == "core_entrypoint_runtime"' "$response_file" >/dev/null 2>&1; then
-              cat "$response_file"
-              echo "::error::Core $index runtime entrypoint failed."
+            if ! probe_endpoint "$base/__runtime" "$diagnostic_header" "Core $index runtime entrypoint" 8 4 '.ok == true and .role == "core" and .core_id == $id and .readiness_scope == "core_entrypoint_runtime"' --arg id "$index"; then
               failures=1
+              continue
             fi
 
-            status="$(curl -sS --max-time 15 -H "$diagnostic_header" -o "$response_file" -w '%{http_code}' "$base/__config" || true)"
-            echo "Core $index configuration: HTTP $status"
-            if [[ "$status" != "200" ]] || ! jq -e --arg id "$index" '.ok == true and .role == "core" and .core_id == $id and ([.vars[],.secrets[],.bindings[]] | all(. == true))' "$response_file" >/dev/null 2>&1; then
-              cat "$response_file"
-              echo "::error::Core $index has missing or mismatched runtime configuration."
-              failures=1
-            fi
+            probe_endpoint "$base/__config" "$diagnostic_header" "Core $index configuration" 5 3 '.ok == true and .role == "core" and .core_id == $id and ([.vars[],.secrets[],.bindings[]] | all(. == true))' --arg id "$index" || failures=1
 
             for probe in main_d1 radar_d1 telemetry_d1 rate_limit_kv bot_state_kv; do
-              status="$(curl -sS --max-time 15 -H "$diagnostic_header" -o "$response_file" -w '%{http_code}' "$base/__probe/$probe" || true)"
-              echo "Core $index isolated probe $probe: HTTP $status"
-              if [[ "$status" != "200" ]] || ! jq -e --arg id "$index" --arg probe "$probe" '.ok == true and .role == "core" and .core_id == $id and .probe == $probe and .diagnostic.ok == true' "$response_file" >/dev/null 2>&1; then
-                cat "$response_file"
-                echo "::error::Core $index isolated dependency probe failed: $probe."
-                failures=1
-              fi
+              probe_endpoint "$base/__probe/$probe" "$diagnostic_header" "Core $index isolated probe $probe" 4 2 '.ok == true and .role == "core" and .core_id == $id and .probe == $probe and .diagnostic.ok == true' --arg id "$index" --arg probe "$probe" || failures=1
             done
 
-            status="$(curl -sS --max-time 15 -H "$diagnostic_header" -o "$response_file" -w '%{http_code}' "$base/api/v1/health" || true)"
-            echo "Core $index aggregate dependency health: HTTP $status"
-            if [[ "$status" != "200" ]] || ! jq -e --arg id "$index" '.ok == true and .role == "core" and .core_id == $id and .databases.main == true and .databases.radar == true and .databases.telemetry == true and .kv.rate_limit == true and .kv.bot_state == true' "$response_file" >/dev/null 2>&1; then
-              cat "$response_file"
-              echo "::error::Core $index aggregate health failed."
-              failures=1
-            fi
+            probe_endpoint "$base/api/v1/health" "$diagnostic_header" "Core $index aggregate dependency health" 5 3 '.ok == true and .role == "core" and .core_id == $id and .databases.main == true and .databases.radar == true and .databases.telemetry == true and .kv.rate_limit == true and .kv.bot_state == true' --arg id "$index" || failures=1
           done
 
           # Allow live-tail streams to emit exceptions produced by the diagnostic requests.
