@@ -38,3 +38,5 @@ retry-core-binding-controls-without-premature-minimal-gate-2026-12-24
 validate-static-core-entrypoint-after-dynamic-import-1101-fix-2026-12-24
 
 confirm-static-core-entrypoint-after-diagnostic-gating-fix-2026-12-24
+
+focused-core-runtime-and-static-module-isolation-2026-12-24
