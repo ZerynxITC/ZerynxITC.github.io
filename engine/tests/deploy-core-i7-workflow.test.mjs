@@ -105,7 +105,7 @@ test("Core entrypoint is import-free and isolates runtime readiness from depende
   assert.match(coreEntry, /runHealthProbe\("rate_limit_kv", \(\) => checkKV\(env\.RATE_LIMIT\), coreId\)/);
   assert.match(coreEntry, /runHealthProbe\("bot_state_kv", \(\) => checkKV\(env\.BOT_STATE\), coreId\)/);
   assert.match(coreEntry, /diagnostics:/);
-  assert.match(workflow, /Core 01 runtime entrypoint and all seven Core health endpoints/);
+  assert.match(workflow, /Diagnose all seven Core runtimes, configs and D1\/KV bindings/);
   assert.match(workflow, /\/__runtime/);
 });
 
