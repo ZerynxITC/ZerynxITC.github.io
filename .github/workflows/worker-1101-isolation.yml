@@ -70,6 +70,7 @@ jobs:
         run: |
           set -euo pipefail
           export CF_ACCOUNT_ID CF_API_TOKEN CF_WORKERS_SUBDOMAIN
+          export CLOUDFLARE_API_TOKEN="$CF_API_TOKEN"
           node scripts/provision-cloudflare.mjs
           test -s wrangler.toml
           ! grep -Eq '__[A-Z0-9_]+__' wrangler.toml
