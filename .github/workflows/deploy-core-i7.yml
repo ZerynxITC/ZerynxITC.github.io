@@ -172,9 +172,28 @@ jobs:
           jq -n --arg tester "$TESTER_TOKEN" --arg internal "$INTERNAL_TOKENS_JSON" \
             '{TESTER_TOKEN:$tester,INTERNAL_TOKENS_JSON:$internal}' > "$secrets_file"
           chmod 600 "$secrets_file"
-          for config in cluster/generated/wrangler.zerynx-core-*.toml; do
-            # Deploy the statically bundled Core app. Runtime readiness is
-            # verified separately after all dependency bindings exist.
+
+          # Create/use only the isolated v2 names. Never deploy over the v1 fleet.
+          shopt -s nullglob
+          core_configs=(cluster/generated/wrangler.zerynx-core-*-v2.toml)
+          if [[ "${#core_configs[@]}" -ne 7 ]]; then
+            echo "::error::Expected exactly seven isolated Core v2 configs; found ${#core_configs[@]}."
+            exit 1
+          fi
+          for index in 01 02 03 04 05 06 07; do
+            expected="cluster/generated/wrangler.zerynx-core-$index-v2.toml"
+            if [[ ! -f "$expected" ]]; then
+              echo "::error::Missing isolated Core config: $expected"
+              exit 1
+            fi
+          done
+          if compgen -G "cluster/generated/wrangler.zerynx-core-*-v1.toml" > /dev/null; then
+            echo "::error::Refusing to deploy or modify any v1 Core config."
+            exit 1
+          fi
+          for config in "${core_configs[@]}"; do
+            # Wrangler targets the distinct v2 Worker names from these configs;
+            # existing v1 Workers remain untouched and available for rollback.
             npx wrangler deploy --config "$config" --secrets-file "$secrets_file"
           done
 
