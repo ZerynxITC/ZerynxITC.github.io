@@ -25,6 +25,7 @@ test("production deploy verifies Tester, Radar, Optimizer and all Recovery roles
   assert.ok(workflow.includes("auto_repair_enabled == false"));
   assert.ok(workflow.includes('build_id == "recovery-readiness-v2"'));
   assert.ok(workflow.includes("deployment_probe=$GITHUB_RUN_ID-$attempt"));
+  assert.ok(workflow.includes('"Core $index runtime entrypoint" 24 5'));
   assert.ok(workflow.includes("Recovery plane is configured; automatic repair remains disabled."));
 });
 
