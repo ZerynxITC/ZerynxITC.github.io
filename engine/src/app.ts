@@ -24,6 +24,7 @@ interface Env {
   NODE_HOST_ALLOWLIST?: string;
   WORKER_BASE_URL?: string;
   EDGE_WORKER_HOSTS?: string;
+  SUBSCRIPTION_HOSTS_JSON?: string;
   MAX_REQUEST_BODY_BYTES?: string;
   RADAR_MAX_NODES?: string;
   RADAR_TIMEOUT_MS?: string;
@@ -161,6 +162,23 @@ async function coreHealth(env: Env): Promise<Response> {
 }
 
 const EDGE_NODE_INDEX: Record<string, number> = { DE: 0, GB: 1, US: 2, TR: 3 };
+
+function getSubscriptionHost(env: Env, subscriptionId: string, requestUrl: string): string {
+  let hosts: string[] = [];
+  try {
+    const parsed: unknown = JSON.parse(env.SUBSCRIPTION_HOSTS_JSON || "[]");
+    if (Array.isArray(parsed)) {
+      hosts = parsed.filter((value): value is string =>
+        typeof value === "string" &&
+        /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)*\.workers\.dev$/.test(value)
+      );
+    }
+  } catch { hosts = []; }
+  if (!hosts.length) return new URL(requestUrl).origin;
+  let hash = 2166136261;
+  for (const char of subscriptionId) hash = Math.imul(hash ^ char.charCodeAt(0), 16777619);
+  return "https://" + hosts[(hash >>> 0) % hosts.length];
+}
 
 function getConfiguredEdgeHosts(env: Env): string[] {
   return [...new Set(String(env.EDGE_WORKER_HOSTS || "")
@@ -980,7 +998,8 @@ async function createSubscription(request: Request, env: Env, publicRequest = fa
       env.DB!.prepare("INSERT INTO audit_events (id,event_type,subject_id,detail_json) VALUES (?,'subscription.created',?,?)").bind(crypto.randomUUID(),id,JSON.stringify({server_code:serverCode,plan_code:planCode,validity_days:unlimitedExpiry?null:7,vip:vipUnlimited?"unlimited":vipNoExpiry?"expiry_only":"none",config_validation:validationSummary}))
     ];
     await env.DB!.batch(statements);
-    const subscriptionUrl=new URL("/api/v1/subscriptions/"+token,request.url).toString();
+    const subscriptionBase=getSubscriptionHost(env,id,request.url);
+     const subscriptionUrl=new URL("/api/v1/subscriptions/"+token,subscriptionBase).toString();
     const dashboardUrl="https://zerynxitc.github.io/subscription.html?token="+token;
     return json({ok:true,subscription:{id,server_code:serverCode,plan_code:planCode,plan_name:"ZERYNX "+tag+" "+(vipUnlimited?"Unlimited":planCode),quota_gb:vipUnlimited?null:selectedQuotaGb,quota_bytes:quotaBytes,unlimited_expiry:unlimitedExpiry,validity_days:unlimitedExpiry?null:7,expires_at:unlimitedExpiry?null:expiresAt},subscription_url:subscriptionUrl,dashboard_url:dashboardUrl,subscription_feed_url:subscriptionUrl,config_uri:configUris[0],config_count:configUris.length,config_validation:{uri_structure:"passed",automated_test:validationSummary,protocols:["VLESS","Trojan"],transport:"WebSocket + TLS",profiles:generatedConfigs.map(({profile_id,display_name,protocol})=>({id:profile_id,name:display_name,protocol}))},transport_profiles:generatedConfigs.map(({profile_id,display_name,protocol})=>({id:profile_id,label:display_name,protocol})),token},201);
   }catch(error){
