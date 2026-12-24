@@ -163,6 +163,34 @@ async function directCoreHealth(env: CoreEnv): Promise<Response> {
   }, ok ? 200 : 503);
 }
 
+async function isolatedCoreProbe(name: string, env: CoreEnv): Promise<Response> {
+  const coreId = env.CORE_ID || null;
+  const probes: Record<string, () => Promise<ProbeResult>> = {
+    main_d1: () => checkMainD1(env.DB),
+    radar_d1: () => checkD1Table(env.RADAR_DB, "radar_results"),
+    telemetry_d1: () => checkD1Table(env.TELEMETRY_DB, "recovery_attempts"),
+    rate_limit_kv: () => checkKV(env.RATE_LIMIT),
+    bot_state_kv: () => checkKV(env.BOT_STATE)
+  };
+  const operation = probes[name];
+  if (!operation) {
+    return json({
+      ok: false,
+      role: "core",
+      core_id: coreId,
+      error: "UNKNOWN_CORE_HEALTH_PROBE"
+    }, 404);
+  }
+  const result = await runHealthProbe(name, operation, coreId);
+  return json({
+    ok: result.ok,
+    role: "core",
+    core_id: coreId,
+    probe: name,
+    diagnostic: result
+  }, result.ok ? 200 : 503);
+}
+
 function runtimeHealth(env: CoreEnv): Response {
   // No D1, KV, Service Binding, or application-module access is allowed here.
   return json({
@@ -188,6 +216,9 @@ export async function dispatchCoreRequest(
     const isGet = request.method === "GET";
 
     if (isGet && pathname === "/__runtime") return runtimeHealth(env);
+    if (isGet && pathname.startsWith("/__probe/")) {
+      return await isolatedCoreProbe(pathname.slice("/__probe/".length), env);
+    }
 
     const isHealthRequest = isGet &&
       (pathname === "/" || pathname === "/health" || pathname === "/api/v1/health");
