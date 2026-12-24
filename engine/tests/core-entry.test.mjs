@@ -113,6 +113,66 @@ test("Core 01 isolated probes report the exact missing or broken condition for e
   }
 });
 
+test("Core 01 configuration diagnostics validate every runtime variable and binding without exposing secrets", async () => {
+  const response = await dispatchCoreRequest(
+    new Request("https://core.example/__config"),
+    {
+      ...healthyEnv,
+      APP_ENV: "production",
+      ALLOWED_ORIGINS: "https://zerynxitc.github.io",
+      NODE_HOST_ALLOWLIST: "zerynx-coordinator-01.47-agent.workers.dev,zerynx-gateway-01.47-agent.workers.dev,zerynx-gateway-02.47-agent.workers.dev,zerynx-gateway-03.47-agent.workers.dev,zerynx-gateway-04.47-agent.workers.dev",
+      WORKER_BASE_URL: "https://zerynx-coordinator-01.47-agent.workers.dev",
+      EDGE_WORKER_HOSTS: "zerynx-gateway-01.47-agent.workers.dev,zerynx-gateway-02.47-agent.workers.dev,zerynx-gateway-03.47-agent.workers.dev,zerynx-gateway-04.47-agent.workers.dev",
+      MAX_REQUEST_BODY_BYTES: "16384",
+      RADAR_MAX_NODES: "4",
+      RADAR_TIMEOUT_MS: "1200",
+      CONFIG_TESTING_REQUIRED: "true",
+      TESTER_TOKEN: "x".repeat(64),
+      INTERNAL_TOKENS_JSON: JSON.stringify({ admin: "a".repeat(64), usage: "u".repeat(64) }),
+      TESTER_01: { fetch: async () => Response.json({ ok: true }) },
+      TESTER_02: { fetch: async () => Response.json({ ok: true }) },
+      TESTER_03: { fetch: async () => Response.json({ ok: true }) }
+    },
+    ctx
+  );
+  assert.equal(response.status, 200);
+  const payload = await response.json();
+  assert.equal(payload.ok, true);
+  assert.equal(payload.core_id, "01");
+  assert.equal(Object.values(payload.vars).every(Boolean), true);
+  assert.equal(Object.values(payload.secrets).every(Boolean), true);
+  assert.equal(Object.values(payload.bindings).every(Boolean), true);
+  assert.equal(JSON.stringify(payload).includes("x".repeat(64)), false);
+});
+
+test("Core 01 configuration diagnostics identify incorrect shared allowlist and missing service bindings", async () => {
+  const response = await dispatchCoreRequest(
+    new Request("https://core.example/__config"),
+    {
+      ...healthyEnv,
+      APP_ENV: "production",
+      ALLOWED_ORIGINS: "https://zerynxitc.github.io",
+      NODE_HOST_ALLOWLIST: "zerynx-gateway-01.47-agent.workers.dev",
+      WORKER_BASE_URL: "https://zerynx-coordinator-01.47-agent.workers.dev",
+      EDGE_WORKER_HOSTS: "zerynx-gateway-01.47-agent.workers.dev,zerynx-gateway-02.47-agent.workers.dev,zerynx-gateway-03.47-agent.workers.dev,zerynx-gateway-04.47-agent.workers.dev",
+      MAX_REQUEST_BODY_BYTES: "16384",
+      RADAR_MAX_NODES: "4",
+      RADAR_TIMEOUT_MS: "1200",
+      CONFIG_TESTING_REQUIRED: "true",
+      TESTER_TOKEN: "x".repeat(64),
+      INTERNAL_TOKENS_JSON: JSON.stringify({ admin: "a".repeat(64), usage: "u".repeat(64) }),
+      TESTER_01: { fetch: async () => Response.json({ ok: true }) },
+      TESTER_02: undefined,
+      TESTER_03: { fetch: async () => Response.json({ ok: true }) }
+    },
+    ctx
+  );
+  assert.equal(response.status, 503);
+  const payload = await response.json();
+  assert.equal(payload.vars.node_host_allowlist, false);
+  assert.equal(payload.bindings.TESTER_02, false);
+});
+
 test("Core 01 health succeeds when all three D1 and both KV bindings are healthy", async () => {
   const response = await dispatchCoreRequest(healthRequest, healthyEnv, ctx, async () => {
     throw new Error("health must not load app module");
