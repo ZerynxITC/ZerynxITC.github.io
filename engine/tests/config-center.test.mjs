@@ -39,7 +39,7 @@ test("fast edge ping is independent of D1 health and has explicit CORS", async (
 
 test("config page displays live cards and per-server account progress", async () => {
   const html = await readFile(new URL("../../config.html", import.meta.url), "utf8");
-  for (const text of ["مسیر اتصال ۰۱", "مسیر اتصال ۰۲", "مسیر اتصال ۰۳", "مسیر اتصال ۰۴", "flag:\"01\"", "flag:\"02\"", "flag:\"03\"", "flag:\"04\"", "LIVE", "account-track", "radarStatus", "/api/v1/ping"]) {
+  for (const text of ["مسیر آلمان", "مسیر انگلیس", "مسیر آمریکا", "مسیر ترکیه", "flag:\"DE\"", "flag:\"UK\"", "flag:\"US\"", "flag:\"TR\"", "موقعیت جغرافیایی ثابت IP خروجی را تضمین نمی‌کند", "LIVE", "account-track", "radarStatus", "/api/v1/ping"]) {
     assert.ok(html.includes(text), "missing Config Center UI feature: " + text);
   }
   assert.match(html, /capacity\.toLocaleString/);
@@ -118,7 +118,7 @@ test("each server plan advertises sixteen standard VLESS and Trojan profiles", a
 test("Config Center exposes four routes and the 16-profile two-protocol pool", async () => {
   const html = await readFile(new URL("../../config.html", import.meta.url), "utf8");
   const source = await readFile(new URL("../src/app.ts", import.meta.url), "utf8");
-  assert.match(html, /مسیر اتصال ۰۱/);
+  assert.match(html, /مسیر آلمان/);
   assert.match(html, /16 PROFILES/);
   assert.ok(source.includes('protocol: "VLESS + Trojan"'));
   assert.equal((source.match(/profile_count: 16/g) || []).length, 4);
