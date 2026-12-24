@@ -123,6 +123,7 @@ test("Core 01 configuration diagnostics validate every runtime variable and bind
       NODE_HOST_ALLOWLIST: "zerynx-coordinator-01.47-agent.workers.dev,zerynx-gateway-01.47-agent.workers.dev,zerynx-gateway-02.47-agent.workers.dev,zerynx-gateway-03.47-agent.workers.dev,zerynx-gateway-04.47-agent.workers.dev",
       WORKER_BASE_URL: "https://zerynx-coordinator-01.47-agent.workers.dev",
       EDGE_WORKER_HOSTS: "zerynx-gateway-01.47-agent.workers.dev,zerynx-gateway-02.47-agent.workers.dev,zerynx-gateway-03.47-agent.workers.dev,zerynx-gateway-04.47-agent.workers.dev",
+      SUBSCRIPTION_HOSTS_JSON: JSON.stringify(["zerynx-subscription-01.47-agent.workers.dev","zerynx-subscription-02.47-agent.workers.dev"]),
       MAX_REQUEST_BODY_BYTES: "16384",
       RADAR_MAX_NODES: "4",
       RADAR_TIMEOUT_MS: "1200",
@@ -170,6 +171,7 @@ test("Core 01 configuration diagnostics identify incorrect shared allowlist and 
   assert.equal(response.status, 503);
   const payload = await response.json();
   assert.equal(payload.vars.node_host_allowlist, false);
+  assert.equal(payload.vars.subscription_hosts, false);
   assert.equal(payload.bindings.TESTER_02, false);
 });
 
