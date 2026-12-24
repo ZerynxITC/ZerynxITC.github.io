@@ -90,12 +90,17 @@ test("generated Core CORS and Radar scan targets match the live site and gateway
   assert.match(coordinator, /hosts=parseRadarHosts\(env\.RADAR_HOSTS_JSON\)/);
 });
 
-test("Core health route independently probes all three D1 stores and both KV namespaces", () => {
-  assert.match(coreEntry, /probeD1\(env\.DB\)/);
-  assert.match(coreEntry, /probeD1Table\(env\.RADAR_DB, "radar_results"\)/);
-  assert.match(coreEntry, /probeD1Table\(env\.TELEMETRY_DB, "recovery_attempts"\)/);
-  assert.match(coreEntry, /probeKVBindings\(env\.RATE_LIMIT, env\.BOT_STATE\)/);
-  assert.match(coreEntry, /if \(isHealthRequest\) return await directCoreHealth\(env\)/);
+test("Core entrypoint is import-free and isolates runtime readiness from dependency probes", () => {
+  assert.doesNotMatch(coreEntry, /^import\s/m);
+  assert.match(coreEntry, /if \(isGet && pathname === "\/__runtime"\) return runtimeHealth\(env\)/);
+  assert.match(coreEntry, /runHealthProbe\("main_d1", \(\) => checkMainD1\(env\.DB\), coreId\)/);
+  assert.match(coreEntry, /runHealthProbe\("radar_d1", \(\) => checkD1Table\(env\.RADAR_DB, "radar_results"\), coreId\)/);
+  assert.match(coreEntry, /runHealthProbe\("telemetry_d1", \(\) => checkD1Table\(env\.TELEMETRY_DB, "recovery_attempts"\), coreId\)/);
+  assert.match(coreEntry, /runHealthProbe\("rate_limit_kv", \(\) => checkKV\(env\.RATE_LIMIT\), coreId\)/);
+  assert.match(coreEntry, /runHealthProbe\("bot_state_kv", \(\) => checkKV\(env\.BOT_STATE\), coreId\)/);
+  assert.match(coreEntry, /diagnostics:/);
+  assert.match(workflow, /Core 01 runtime entrypoint and all seven Core health endpoints/);
+  assert.match(workflow, /\/__runtime/);
 });
 
 test("Coordinator standalone health is independent from Core and dependency bindings", () => {
