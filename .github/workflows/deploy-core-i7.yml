@@ -471,6 +471,7 @@ jobs:
         run: |
           set -euo pipefail
           export CF_API_TOKEN="$CLOUDFLARE_API_TOKEN"
+          export WORKER_ADMIN_API_TOKEN="$(printf '%s' "$INTERNAL_TOKENS_JSON" | jq -r .admin)"
           export WORKER_BASE_URL="https://zerynx-coordinator-01.$CF_WORKERS_SUBDOMAIN.workers.dev"
           echo "===== Public Config Center issuance, CORS, 16-profile feed and quotas ====="
           node scripts/smoke-api.mjs
