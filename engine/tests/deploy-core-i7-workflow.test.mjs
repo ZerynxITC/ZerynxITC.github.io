@@ -93,6 +93,8 @@ test("generated Core CORS and Radar scan targets match the live site and gateway
 test("Core entrypoint is import-free and isolates runtime readiness from dependency probes", () => {
   assert.doesNotMatch(coreEntry, /^import\s/m);
   assert.match(coreEntry, /if \(isGet && pathname === "\/__runtime"\) return runtimeHealth\(env\)/);
+  assert.match(coreEntry, /pathname\.startsWith\("\/__probe\/"\)/);
+  assert.match(workflow, /Core 01 isolated probe \$probe/);
   assert.match(coreEntry, /runHealthProbe\("main_d1", \(\) => checkMainD1\(env\.DB\), coreId\)/);
   assert.match(coreEntry, /runHealthProbe\("radar_d1", \(\) => checkD1Table\(env\.RADAR_DB, "radar_results"\), coreId\)/);
   assert.match(coreEntry, /runHealthProbe\("telemetry_d1", \(\) => checkD1Table\(env\.TELEMETRY_DB, "recovery_attempts"\), coreId\)/);
