@@ -8,7 +8,6 @@ const accountId = process.env.CF_ACCOUNT_ID;
 const apiToken = process.env.CF_API_TOKEN;
 const workerHost = base ? new URL(base).hostname : "";
 const workerSuffix = workerHost.includes(".") ? workerHost.slice(workerHost.indexOf(".") + 1) : "";
-const subscriptionHosts = [1, 2].map(index => "zerynx-subscription-" + String(index).padStart(2, "0") + "." + workerSuffix);
 const workerFetch = (url, init = {}) => fetch(url, { ...init, headers: { "user-agent": "ZERYNX-Smoke/1.0 (+https://github.com/ZerynxITC/ZerynxITC.github.io)", ...(init.headers || {}) } });
 if (!base || !accountId || !apiToken) throw new Error("Missing API smoke-test environment");
 
@@ -93,7 +92,7 @@ try {
   assert.equal(created.ok, true);
   assert.equal(created.subscription.quota_bytes, expectedQuota);
   assert.equal(created.subscription.validity_days, 7);
-  assert.ok(subscriptionHosts.includes(new URL(created.subscription_url).hostname), "canonical subscription URL must use one of the two delivery Workers");
+  assert.equal(new URL(created.subscription_url).hostname, workerHost, "canonical subscription URL must use the public Coordinator host");
   assert.ok(new URL(created.subscription_url).pathname.startsWith("/api/v1/subscriptions/"));
   assert.equal(created.subscription_feed_url, created.subscription_url, "dashboard and client must share one canonical URL");
   assert.ok(created.dashboard_url.startsWith("https://zerynxitc.github.io/subscription.html?token="));
@@ -196,7 +195,7 @@ try {
     assert.equal(routeCreated.subscription.quota_bytes, plan.quota_gb * 1024 ** 3);
     assert.equal(routeCreated.subscription.validity_days, 7);
     assert.equal(routeCreated.config_count, 16);
-    assert.ok(subscriptionHosts.includes(new URL(routeCreated.subscription_url).hostname));
+    assert.equal(new URL(routeCreated.subscription_url).hostname, workerHost);
     const routeFeed = await workerFetch(routeCreated.subscription_url, { cache: "no-store" });
     assert.equal(routeFeed.status, 200);
     assert.equal(Buffer.from(await routeFeed.text(), "base64").toString("utf8").trim().split(/\r?\n/).length, 16);
@@ -259,7 +258,7 @@ try {
   assert.equal(publicFeed.status, 200);
   assert.equal(Buffer.from(await publicFeed.text(), "base64").toString("utf8").trim().split(/\r?\n/).length, 16);
   assert.equal(publicCreated.subscription.validity_days, 7);
-  assert.ok(subscriptionHosts.includes(new URL(publicCreated.subscription_url).hostname), "public subscription URL must use one of the two delivery Workers");
+  assert.equal(new URL(publicCreated.subscription_url).hostname, workerHost, "public subscription URL must use the public Coordinator host");
   assert.ok(new URL(publicCreated.subscription_url).pathname.startsWith("/api/v1/subscriptions/"));
   assert.equal(publicCreated.subscription_feed_url, publicCreated.subscription_url);
   assert.ok(publicCreated.dashboard_url.startsWith("https://zerynxitc.github.io/subscription.html?token="));
