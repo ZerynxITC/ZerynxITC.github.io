@@ -763,7 +763,7 @@ export async function validateGeneratedConfigs(
   shadowsocksPassword?: string
 ): Promise<{ configs: GeneratedTransportConfig[]; summary: Record<string, number | boolean> }> {
   if (env.CONFIG_TESTING_REQUIRED !== "true") {
-    return { configs, summary: { required: false, tested: 0, verified: 0, replaced: 0, kept_after_two_timeouts: 0 } };
+    return { configs, summary: { required: false, tested: 0, verified: 0, replaced: 0, kept_after_three_timeouts: 0 } };
   }
   const testers = [env.TESTER_01, env.TESTER_02, env.TESTER_03];
   const token = String(env.TESTER_TOKEN || "");
@@ -877,7 +877,7 @@ export async function validateGeneratedConfigs(
       tested: testAttempts,
       verified: outcomes.filter(item=>item.verified).length,
       replaced: outcomes.filter(item=>item.replaced).length,
-      kept_after_two_timeouts: outcomes.filter(item=>item.timeoutKept).length
+      kept_after_three_timeouts: outcomes.filter(item=>item.timeoutKept).length
     }
   };
 }
@@ -935,7 +935,7 @@ async function createSubscription(request: Request, env: Env, publicRequest = fa
   const { sha224Hex } = await import("./sha224");
   const trojanHash=sha224Hex(clientUuid);
   let generatedConfigs = baseConfigs;
-  let validationSummary: Record<string, number | boolean> = { required: false, tested: 0, verified: 0, replaced: 0, kept_after_two_timeouts: 0 };
+  let validationSummary: Record<string, number | boolean> = { required: false, tested: 0, verified: 0, replaced: 0, kept_after_three_timeouts: 0 };
   try {
     const validation = await validateGeneratedConfigs(baseConfigs, clientUuid, hosts, serverCode.toLowerCase(), env, id, undefined, shadowsocksPassword);
     generatedConfigs = validation.configs;
