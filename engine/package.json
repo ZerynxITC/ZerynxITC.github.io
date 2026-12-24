@@ -9,7 +9,7 @@
     "typecheck": "tsc --noEmit",
     "db:local": "wrangler d1 migrations apply DB --local",
     "db:remote": "wrangler d1 migrations apply DB --remote",
-    "test": "node --check scripts/replace-worker-on-1101.mjs && node --experimental-strip-types --test",
+    "test": "node --check scripts/replace-worker-on-1101.mjs && node --check scripts/smoke-api.mjs && node --check scripts/smoke-vless.mjs && node --check scripts/smoke-trojan.mjs && node --experimental-strip-types --test",
     "validate:fleet": "node --experimental-strip-types scripts/validate-generated-fleet.mjs"
   },
   "devDependencies": {
