@@ -44,7 +44,7 @@ interface ProbeResult {
 
 interface AppModule {
   default?: {
-    fetch?: (request: Request, env: unknown, ctx: ExecutionContext) => Promise<Response>;
+    fetch?: (request: Request, env: any, ctx: ExecutionContext) => Promise<Response>;
   };
 }
 type AppLoader = () => Promise<AppModule>;
