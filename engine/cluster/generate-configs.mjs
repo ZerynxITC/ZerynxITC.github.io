@@ -61,7 +61,7 @@ const d1 = `[[d1_databases]]\nbinding = "DB"\ndatabase_name = "zerynx-config-eng
 const radarD1 = `[[d1_databases]]\nbinding = "RADAR_DB"\ndatabase_name = "zerynx-config-radar"\ndatabase_id = ${toml(realRadarD1)}\nmigrations_dir = "../../radar/migrations"\n`;
 const telemetryD1 = `[[d1_databases]]\nbinding = "TELEMETRY_DB"\ndatabase_name = "zerynx-config-telemetry"\ndatabase_id = ${toml(realTelemetryD1)}\nmigrations_dir = "../../recovery/migrations"\n`;
 const common = (name, main, vars, extra = "", publicWorker = true) =>
-  `name = ${toml(name)}\nmain = ${toml(main)}\ncompatibility_date = "2026-12-01"\nworkers_dev = ${publicWorker}\n\n[observability]\nenabled = true\nhead_sampling_rate = 1.0\n\n[vars]\n${vars}\n\n${extra}`;
+  `name = ${toml(name)}\nmain = ${toml(main)}\ncompatibility_date = "2026-12-01"\nupload_source_maps = true\nworkers_dev = ${publicWorker}\n\n[observability]\nenabled = true\nhead_sampling_rate = 1.0\n\n[vars]\n${vars}\n\n${extra}`;
 
 const generatedCluster = resolve(here, "generated");
 const generatedRecovery = resolve(engine, "recovery", "generated");
@@ -78,7 +78,7 @@ for (const worker of MAIN_WORKERS) {
     const vars = [
       'APP_ENV = "production"',
       'ALLOWED_ORIGINS = "https://zerynxitc.github.io"',
-      `NODE_HOST_ALLOWLIST = ${toml(gatewayHosts.join(","))}`,
+      `NODE_HOST_ALLOWLIST = ${toml([coordinatorHost, ...gatewayHosts].join(","))}`,
       `WORKER_BASE_URL = ${toml("https://" + coordinatorHost)}`,
       `EDGE_WORKER_HOSTS = ${toml(gatewayHosts.join(","))}`,
       'MAX_REQUEST_BODY_BYTES = "16384"',
