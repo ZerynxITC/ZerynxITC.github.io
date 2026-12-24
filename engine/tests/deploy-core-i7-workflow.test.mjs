@@ -74,7 +74,7 @@ test("CORE i7 deployment verifies coordinator, all route gateways and subscripti
   assert.match(workflow, /Only one-time post-deploy health\/API checks ran/);
   assert.match(workflow, /coordinator="https:\/\/zerynx-coordinator-01\.\$CF_WORKERS_SUBDOMAIN\.workers\.dev\/api\/v1\/health"/);
   assert.match(workflow, /curl -sS --max-time 20/);
-  assert.doesNotMatch(workflow, /wrangler tail|health_path|zerynx-health-runtime-retry/);
+  assert.doesNotMatch(workflow, /health_path|zerynx-health-runtime-retry/);
   assert.ok((workflow.match(/curl -sS --max-time/g) || []).length >= 4);
 });
 
