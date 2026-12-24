@@ -145,7 +145,8 @@ test("Core v2 statically links the app and keeps guarded dispatch in the import-
   assert.match(generator, /\.\.\/\.\.\/src\/core-entry\.ts/);
   assert.match(coreEntry, /^import app from "\.\/app";/m);
   assert.doesNotMatch(coreEntry, /import\("\.\/app/);
-  assert.match(coreRuntime, /await loadApp\(\)/);
+  assert.match(coreRuntime, /typeof appSource === "function" \? await appSource\(\) : appSource/);
+  assert.ok(coreEntry.includes("dispatchCoreRequest(request, env, ctx, { default: app })"));
   assert.match(coreRuntime, /ZERYNX_CORE_RUNTIME_CAUGHT/);
   assert.match(coreRuntime, /CORE_RUNTIME_UNAVAILABLE/);
   assert.match(coreRuntime, /return json\(/);
