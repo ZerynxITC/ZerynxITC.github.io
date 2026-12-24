@@ -315,7 +315,7 @@ jobs:
             base="https://zerynx-core-$index-v2.$CF_WORKERS_SUBDOMAIN.workers.dev"
             diagnostic_header="x-zerynx-diagnostic: core-$index"
 
-            if ! probe_endpoint "$base/__runtime" "$diagnostic_header" "Core $index runtime entrypoint" 8 4 '.ok == true and .role == "core" and .core_id == $id and .readiness_scope == "core_entrypoint_runtime"' --arg id "$index"; then
+            if ! probe_endpoint "$base/__runtime" "$diagnostic_header" "Core $index runtime entrypoint" 24 5 '.ok == true and .role == "core" and .core_id == $id and .readiness_scope == "core_entrypoint_runtime"' --arg id "$index"; then
               failures=1
               continue
             fi
