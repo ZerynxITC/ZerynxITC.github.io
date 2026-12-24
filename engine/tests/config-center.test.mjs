@@ -104,14 +104,14 @@ test("subscription response uses one canonical URL for browser dashboard and cli
 test("each server plan advertises sixteen standard VLESS and Trojan profiles", async () => {
   const source = await readFile(new URL("../src/app.ts", import.meta.url), "utf8");
   assert.equal((source.match(/profile_count: 16/g) || []).length, 4);
-  assert.match(source, /protocol: "VLESS \\+ Trojan"/);
+  assert.ok(source.includes('protocol: "VLESS + Trojan"'));
   assert.match(source, /buildTransportConfigs/);
   assert.match(source, /buildTrojanConfigs/);
   const start = source.indexOf("async function createSubscription");
   const end = source.indexOf("export function extractClientUuidFromStoredProfiles", start);
   const issuance = source.slice(start, end);
   assert.doesNotMatch(issuance, /shadowsocksPassword|buildShadowsocksConfigs/);
-  assert.match(issuance, /protocols:\\["VLESS","Trojan"\\]/);
+  assert.ok(issuance.includes('protocols:["VLESS","Trojan"]'));
 });
 
 
@@ -120,7 +120,7 @@ test("Config Center exposes four routes and the 16-profile two-protocol pool", a
   const source = await readFile(new URL("../src/app.ts", import.meta.url), "utf8");
   assert.match(html, /مسیر اتصال ۰۱/);
   assert.match(html, /16 PROFILES/);
-  assert.match(source, /protocol: "VLESS \\+ Trojan"/);
+  assert.ok(source.includes('protocol: "VLESS + Trojan"'));
   assert.equal((source.match(/profile_count: 16/g) || []).length, 4);
 });
 
