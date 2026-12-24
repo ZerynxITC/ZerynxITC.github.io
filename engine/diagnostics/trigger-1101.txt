@@ -48,3 +48,5 @@ retry-exact-core-v2-entrypoint-with-workers-dev-propagation-backoff-2026-12-24
 repeat-static-app-module-import-after-simplifying-subscription-host-selection-2026-12-24
 
 repeat-fast-bounded-core-import-isolation-after-simplified-subscription-binding-2026-12-24
+
+validate-static-module-object-dispatch-without-closure-in-exact-core-entrypoint-2026-12-24
