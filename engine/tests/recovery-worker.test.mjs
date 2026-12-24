@@ -42,6 +42,7 @@ test("each recovery Worker exposes role-aware readiness only when its required b
     assert.equal(response.status, 200);
     const body = await response.json();
     assert.equal(body.role, role);
+    assert.equal(body.build_id, "recovery-readiness-v2");
     assert.equal(body.ok, true);
     assert.equal(body.auto_repair_enabled, false);
     assert.equal(Object.values(body.checks).every(Boolean), true);
