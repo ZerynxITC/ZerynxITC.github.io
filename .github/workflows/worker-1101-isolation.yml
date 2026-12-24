@@ -184,6 +184,51 @@ jobs:
             fi
           done
           echo "Production Core Worker was never modified; the exact entrypoint/config was tested only on a disposable Worker."
+
+          # Control A: retain every production binding but replace only the entrypoint
+          # with the tiny static probe. This determines whether bindings alone cause 1101.
+          CORE_MIN_NAME="zerynx-1101-core-bindings-control-$GITHUB_RUN_ID"
+          CORE_MIN_CONFIG="cluster/generated/wrangler.core-bindings-control.toml"
+          sed -e "s/name = \"zerynx-core-01-v2\"/name = \"$CORE_MIN_NAME\"/" \
+              -e 's#^main = ".*"#main = "../../src/minimal-probe.ts"#' \
+              "$CORE_CONFIG" > "$CORE_MIN_CONFIG"
+          WORKERS+=("$CORE_MIN_NAME")
+          npx wrangler deploy --config "$CORE_MIN_CONFIG"
+          BASE="https://$CORE_MIN_NAME.$CF_WORKERS_SUBDOMAIN.workers.dev"
+          sleep 15
+          body_file=$(mktemp)
+          status=$(curl -sS --max-time 12 -o "$body_file" -w '%{http_code}' "$BASE/" || true)
+          body=$(cat "$body_file" 2>/dev/null || true); rm -f "$body_file"
+          echo "minimal entrypoint with production D1/KV/Service bindings => HTTP $status; ${body:0:500}"
+          if [ "$status" != "200" ] || ! printf '%s' "$body" | grep -Fq "$CORE_MIN_NAME"; then
+            echo "::error::Minimal entrypoint with production bindings failed."
+            FAILED=1
+          fi
+
+          # Control B: exact Core entrypoint without D1/KV/Service bindings.
+          # If this still returns 1101, the issue is in the Core module graph/entrypoint,
+          # not in the account's existing storage or service bindings.
+          CORE_NOBIND_NAME="zerynx-1101-core-no-bindings-$GITHUB_RUN_ID"
+          WORKERS+=("$CORE_NOBIND_NAME")
+          cat > wrangler.core-no-bindings.toml <<EOF
+          name = "$CORE_NOBIND_NAME"
+          main = "src/core-entry.ts"
+          compatibility_date = "2026-12-01"
+          workers_dev = true
+          [vars]
+          CORE_ID = "01"
+          EOF
+          npx wrangler deploy --config wrangler.core-no-bindings.toml
+          BASE="https://$CORE_NOBIND_NAME.$CF_WORKERS_SUBDOMAIN.workers.dev"
+          sleep 15
+          body_file=$(mktemp)
+          status=$(curl -sS --max-time 12 -o "$body_file" -w '%{http_code}' "$BASE/__runtime" || true)
+          body=$(cat "$body_file" 2>/dev/null || true); rm -f "$body_file"
+          echo "Core entrypoint without external bindings /__runtime => HTTP $status; ${body:0:500}"
+          if [ "$status" != "200" ] || ! printf '%s' "$body" | grep -Fq 'core_entrypoint_runtime'; then
+            echo "::error::Core entrypoint without external bindings failed."
+            FAILED=1
+          fi
           [ "$FAILED" -eq 0 ] || exit 1
 
       - name: Upload no-secret diagnostic summary
