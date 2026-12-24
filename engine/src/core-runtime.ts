@@ -8,6 +8,7 @@ export interface CoreEnv {
   NODE_HOST_ALLOWLIST?: string;
   WORKER_BASE_URL?: string;
   EDGE_WORKER_HOSTS?: string;
+  SUBSCRIPTION_HOSTS_JSON?: string;
   MAX_REQUEST_BODY_BYTES?: string;
   RADAR_MAX_NODES?: string;
   RADAR_TIMEOUT_MS?: string;
@@ -181,6 +182,16 @@ function configurationHealth(env: CoreEnv): Response {
     : [];
   const nodeHosts = splitHosts(env.NODE_HOST_ALLOWLIST);
   const edgeHosts = splitHosts(env.EDGE_WORKER_HOSTS);
+  let subscriptionHosts: string[] = [];
+  try {
+    const parsed: unknown = JSON.parse(env.SUBSCRIPTION_HOSTS_JSON || "[]");
+    if (Array.isArray(parsed)) subscriptionHosts = parsed.filter((host): host is string =>
+      typeof host === "string" && /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)*\\.workers\\.dev$/.test(host)
+    ).sort();
+  } catch { subscriptionHosts = []; }
+  const expectedSubscriptions = subdomain
+    ? [1, 2].map(index => "zerynx-subscription-" + String(index).padStart(2, "0") + "." + subdomain + ".workers.dev").sort()
+    : [];
   const internalExpectedHosts = coordinatorHost ? [coordinatorHost, ...expectedGateways].sort() : [];
   const vars = {
     core_id: /^0[1-7]$/.test(String(coreId || "")),
@@ -189,6 +200,7 @@ function configurationHealth(env: CoreEnv): Response {
     worker_base_url: !!coordinatorHost,
     node_host_allowlist: JSON.stringify([...nodeHosts].sort()) === JSON.stringify(internalExpectedHosts),
     edge_worker_hosts: JSON.stringify([...edgeHosts].sort()) === JSON.stringify([...expectedGateways].sort()),
+    subscription_hosts: JSON.stringify(subscriptionHosts) === JSON.stringify(expectedSubscriptions),
     max_request_body_bytes: Number.isInteger(Number(env.MAX_REQUEST_BODY_BYTES)) &&
       Number(env.MAX_REQUEST_BODY_BYTES) >= 1024 && Number(env.MAX_REQUEST_BODY_BYTES) <= 65536,
     radar_max_nodes: Number.isInteger(Number(env.RADAR_MAX_NODES)) &&
