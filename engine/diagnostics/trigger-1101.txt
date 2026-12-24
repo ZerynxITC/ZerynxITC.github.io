@@ -36,3 +36,5 @@ run-core-entry-no-bindings-and-production-binding-controls-2026-12-24
 retry-core-binding-controls-without-premature-minimal-gate-2026-12-24
 
 validate-static-core-entrypoint-after-dynamic-import-1101-fix-2026-12-24
+
+confirm-static-core-entrypoint-after-diagnostic-gating-fix-2026-12-24
