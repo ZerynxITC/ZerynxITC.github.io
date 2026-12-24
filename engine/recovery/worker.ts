@@ -1,4 +1,4 @@
-import { WORKER_LAYOUT, classifyWorkerFailure } from "../src/core-i7.ts";
+import { WORKER_LAYOUT, TOTAL_WORKER_COUNT, classifyWorkerFailure } from "../src/core-i7.ts";
 
 interface RecoveryKV {
   get(key: string): Promise<string | null>;
@@ -136,7 +136,7 @@ export function parseTargets(raw: string | undefined): Target[] {
   let value: unknown;
   try { value = JSON.parse(raw || "[]"); } catch { return []; }
   if (!Array.isArray(value)) return [];
-  return value.slice(0, 25).flatMap((item) => {
+  return value.slice(0, TOTAL_WORKER_COUNT).flatMap((item) => {
     if (!item || typeof item !== "object") return [];
     const name = String((item as Record<string, unknown>).name || "");
     const rawUrl = String((item as Record<string, unknown>).url || "");
