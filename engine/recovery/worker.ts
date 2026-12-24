@@ -66,6 +66,45 @@ function equalSecret(a: string, b: string): boolean {
   return diff === 0;
 }
 
+function hasFetcher(value: unknown): boolean {
+  return !!value && typeof value === "object" && typeof (value as Fetcher).fetch === "function";
+}
+
+function recoveryReadiness(env: Env): Record<string, unknown> {
+  const role = String(env.RECOVERY_ROLE || "");
+  const knownRole = ["watchdog", "diagnostician", "repair", "deployment", "validator"].includes(role);
+  const checks: Record<string, boolean> = {
+    role: knownRole,
+    recovery_token: String(env.RECOVERY_TOKEN || "").length >= 32,
+    recovery_state: !!env.RECOVERY_STATE &&
+      typeof env.RECOVERY_STATE.get === "function" &&
+      typeof env.RECOVERY_STATE.put === "function"
+  };
+  if (role === "watchdog") {
+    checks.targets = parseTargets(env.TARGET_WORKERS_JSON).length > 0;
+    checks.diagnostic_binding = hasFetcher(env.DIAGNOSTIC);
+    checks.repair_binding = hasFetcher(env.REPAIR);
+  } else if (role === "diagnostician" || role === "validator") {
+    checks.targets = parseTargets(env.TARGET_WORKERS_JSON).length > 0;
+  } else if (role === "repair") {
+    checks.telemetry_d1 = !!env.DB && typeof env.DB.prepare === "function";
+    checks.deployment_binding = hasFetcher(env.DEPLOYMENT);
+  } else if (role === "deployment") {
+    checks.cloudflare_account_id = /^[a-f0-9]{32}$/i.test(String(env.CLOUDFLARE_ACCOUNT_ID || ""));
+    checks.cloudflare_api_token = String(env.CLOUDFLARE_API_TOKEN || "").length >= 32;
+    checks.validator_binding = hasFetcher(env.VALIDATOR);
+  }
+  const ok = Object.values(checks).every(Boolean);
+  return {
+    ok,
+    worker: env.WORKER_NAME || "zerynx-recovery",
+    role,
+    status: ok ? "ready" : "configuration_missing",
+    checks,
+    auto_repair_enabled: env.AUTO_REPAIR_ENABLED === "true"
+  };
+}
+
 function authorized(request: Request, env: Env): boolean {
   const expected = String(env.RECOVERY_TOKEN || "");
   const header = request.headers.get("Authorization") || "";
@@ -367,7 +406,8 @@ export default {
     const url = new URL(request.url);
     const role = String(env.RECOVERY_ROLE || "");
     if (request.method === "GET" && (url.pathname === "/health" || url.pathname === "/")){
-      return json({ ok: true, worker: env.WORKER_NAME || "zerynx-recovery", role, status: "ready" });
+      const readiness = recoveryReadiness(env);
+      return json(readiness, readiness.ok ? 200 : 503);
     }
     if (request.method !== "POST") return json({ ok: false, error: "METHOD_NOT_ALLOWED" }, 405);
     if (role === "watchdog" && url.pathname === "/internal/scan") return watchdog(request, env);
