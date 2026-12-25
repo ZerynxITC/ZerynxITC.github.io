@@ -1,0 +1,66 @@
+name: ZERYNX — Capture quarantined Core 1101 diagnostics (read-only)
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/new-account-core-1101-diagnostics.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: zerynx-core-1101-diagnostics
+  cancel-in-progress: false
+
+jobs:
+  diagnose:
+    runs-on: ubuntu-latest
+    environment: cloudflare-production
+    timeout-minutes: 10
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install Wrangler
+        run: npm install --global wrangler@4.171.0
+      - name: Verify target account and collect live error tails without changing Workers
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "${#CLOUDFLARE_API_TOKEN}" -ge 32 || { echo "::error::Cloudflare token missing"; exit 1; }
+          accounts="$(curl -sS --fail-with-body -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "https://api.cloudflare.com/client/v4/accounts?per_page=100")"
+          [[ "$(jq '.result|length' <<<"$accounts")" == "1" ]] || { echo "::error::Ambiguous Cloudflare account"; exit 1; }
+          account_id="$(jq -r '.result[0].id' <<<"$accounts")"
+          echo "::add-mask::$account_id"
+          meta="$(curl -sS --fail-with-body -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "https://api.cloudflare.com/client/v4/accounts/$account_id/workers/subdomain")"
+          [[ "$(jq -r '.result.subdomain' <<<"$meta")" == "m-mamad2030" ]] || { echo "::error::Wrong Cloudflare subdomain"; exit 1; }
+          tmp="$(mktemp -d)"
+          trap 'rm -rf "$tmp"' EXIT
+          for worker in zerynx-core-01-candidate-01 zerynx-core-01-candidate-02; do
+            echo "TAIL_START $worker"
+            timeout 30s wrangler tail "$worker" --format json --status error > "$tmp/$worker.log" 2>&1 &
+            tail_pid=$!
+            sleep 3
+            for attempt in 1 2 3; do
+              curl -sS --max-time 15 -H "User-Agent: ZERYNX-Diagnostic/1.0" -o "$tmp/$worker-response-$attempt.txt"                 "https://$worker.m-mamad2030.workers.dev/__runtime?tail_probe=$GITHUB_RUN_ID-$attempt" || true
+              sleep 2
+            done
+            wait "$tail_pid" || true
+            echo "TAIL_SUMMARY $worker"
+            if grep -Eqi 'exception|error|stack|message|1101|failed' "$tmp/$worker.log"; then
+              grep -Ei 'exception|error|stack|message|1101|failed' "$tmp/$worker.log" | tail -n 40 || true
+            else
+              echo "No runtime exception event captured; check tail permission and route status."
+              tail -n 15 "$tmp/$worker.log" || true
+            fi
+            for attempt in 1 2 3; do
+              if grep -Eqi 'error code:? 1101|worker threw exception|exception while executing' "$tmp/$worker-response-$attempt.txt"; then
+                echo "CONFIRMED_1101 $worker probe=$attempt"
+              fi
+            done
+          done
+          echo "DIAGNOSTICS_COMPLETE; no Worker was deployed, modified, deleted, or routed."
