@@ -1,0 +1,81 @@
+name: ZERYNX — Isolate Core runtime from its application code
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/smoke-core-candidate.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: zerynx-core01-smoke
+  cancel-in-progress: false
+
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    environment: cloudflare-production
+    timeout-minutes: 20
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CF_ALLOW_RESOURCE_CREATE: "false"
+      ZERYNX_DEPENDENCY_SUFFIX: "-r51764757869a1"
+      ZERYNX_COORDINATOR_DEPENDENCY_SUFFIX: ""
+      ZERYNX_OPTIMIZER_SUFFIX: ""
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install tooling and resolve Cloudflare account
+        working-directory: engine
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm install --no-audit --no-fund
+          accounts="$(curl --fail-with-body --silent --show-error -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "https://api.cloudflare.com/client/v4/accounts?per_page=100")"
+          count="$(echo "$accounts" | jq '.result|length')"
+          if [[ "$count" == "1" ]]; then account_id="$(echo "$accounts" | jq -r '.result[0].id')"; else account_id="$(echo "$accounts" | jq -r '[.result[]|select((.name//""|ascii_downcase|contains("zerynx")))]|if length==1 then .[0].id else empty end')"; fi
+          [[ "$account_id" =~ ^[a-fA-F0-9]{32}$ ]] || { echo "::error::Cloudflare account not found"; exit 1; }
+          meta="$(curl --fail-with-body --silent --show-error -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "https://api.cloudflare.com/client/v4/accounts/$account_id/workers/subdomain")"
+          subdomain="$(echo "$meta" | jq -r '.result.subdomain // empty')"
+          [[ "$subdomain" == "47-agent" ]] || { echo "::error::Unexpected Workers subdomain"; exit 1; }
+          echo "::add-mask::$account_id"
+          { echo "CF_ACCOUNT_ID=$account_id"; echo "CF_WORKERS_SUBDOMAIN=$subdomain"; echo "CLOUDFLARE_ACCOUNT_ID=$account_id"; } >> "$GITHUB_ENV"
+      - name: Verify existing D1/KV and generate the current Core config
+        working-directory: engine
+        run: |
+          node scripts/provision-cloudflare.mjs
+          node --experimental-strip-types cluster/generate-configs.mjs
+      - name: Deploy minimal smoke code to the isolated Core candidate and always restore its known version
+        working-directory: engine
+        shell: bash
+        run: |
+          set -euo pipefail
+          worker="zerynx-core-01-v2-r51764757869a1"
+          known_good="4443d52f-86ec-40f7-9b61-b2214faf1c5f"
+          restore() {
+            payload="$(jq -cn --arg version "$known_good" '{strategy:"percentage",versions:[{percentage:100,version_id:$version}]}')"
+            status="$(curl -sS --max-time 30 -X POST -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" -H "Content-Type: application/json" --data "$payload" -o "$RUNNER_TEMP/restore.json" -w '%{http_code}' "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/scripts/$worker/deployments?force=true" || true)"
+            if [[ "$status" == "200" ]] && jq -e '.success == true' "$RUNNER_TEMP/restore.json" >/dev/null; then echo "RESTORED_KNOWN_GOOD_VERSION $known_good"; else echo "::error::Failed to restore Core candidate version; manual intervention required"; jq -c '.errors' "$RUNNER_TEMP/restore.json" || true; return 1; fi
+          }
+          trap restore EXIT
+          base="cluster/generated/wrangler.zerynx-core-01-v2.toml"
+          smoke="$RUNNER_TEMP/zerynx-core01-smoke.toml"
+          sed -e 's/^name = "zerynx-core-01-v2"$/name = "zerynx-core-01-v2-r51764757869a1"/' -e 's#^main = "../../src/core-entry.ts"$#main = "../../src/core-smoke.ts"#' "$base" > "$smoke"
+          subvar='SUBSCRIPTION_HOSTS_JSON = "[\"zerynx-subscription-01.47-agent.workers.dev\",\"zerynx-subscription-02.47-agent.workers.dev\"]"'
+          awk -v line="$subvar" '/^\[vars\]$/ { print; print line; next } { print }' "$smoke" > "$smoke.tmp"
+          mv "$smoke.tmp" "$smoke"
+          npx wrangler deploy --config "$smoke"
+          for path in /__runtime /__config; do
+            headers="$RUNNER_TEMP/smoke-headers.txt"
+            body="$RUNNER_TEMP/smoke-body.json"
+            status="$(curl -sS --max-time 20 -D "$headers" -o "$body" -w '%{http_code}' -H "Cache-Control: no-store" "https://$worker.$CF_WORKERS_SUBDOMAIN.workers.dev$path?smoke=$GITHUB_RUN_ID" || true)"
+            ray="$(grep -i '^cf-ray:' "$headers" | tail -1 | tr -d '\r' || true)"
+            echo "SMOKE path=$path http=$status $ray body=$(head -c 250 "$body")"
+            [[ "$status" == "200" ]] && jq -e '.ok == true and .role == "core-smoke"' "$body" >/dev/null || { echo "::error::Minimal Core smoke worker failed; runtime/configuration is the issue, not app business logic alone"; exit 1; }
+          done
+          echo "MINIMAL_CORE_SMOKE_PASSED_WITH_EXISTING_BINDINGS"
