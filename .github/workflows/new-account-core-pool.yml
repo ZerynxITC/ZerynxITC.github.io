@@ -73,7 +73,7 @@ jobs:
               exit 1
             fi
             rm -f "$response"
-            echo "TESTER_$index_HEALTHY"
+            echo "TESTER_${index}_HEALTHY"
             echo "TESTER_${index}_NAME=$worker" >> "$GITHUB_ENV"
           done
       - name: Deploy Core 02 through 07 as unique candidates; quarantine only confirmed 1101
