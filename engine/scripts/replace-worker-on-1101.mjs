@@ -21,8 +21,34 @@ const token = process.env.CF_API_TOKEN || process.env.CLOUDFLARE_API_TOKEN || ""
 const account = process.env.CF_ACCOUNT_ID || process.env.CLOUDFLARE_ACCOUNT_ID || "";
 const api = "https://api.cloudflare.com/client/v4/accounts/" + account;
 
-function bindingSignature(bindings) {
+function preserveMissingPlainTextBindings(config, bindings) {
+  const varsMatch = /^\[vars\]\s*$/m.exec(config);
+  if (!varsMatch) throw new Error("Candidate config has no [vars] section; cannot preserve original Worker variables safely.");
+  const varsStart = varsMatch.index + varsMatch[0].length;
+  const nextSection = config.slice(varsStart).search(/^\s*\[[^\]]+\]/m);
+  const varsEnd = nextSection < 0 ? config.length : varsStart + nextSection;
+  const varsBlock = config.slice(varsStart, varsEnd);
+  const additions = [];
+  for (const binding of bindings) {
+    const name = String(binding?.name || "");
+    if (!name) continue;
+    const escapedName = name.replace(/[.*+?^$()|[\]\\]/g, "\\function bindingSignature(bindings) {
   return bindings.map(x => String(x?.name || "") + ":" + String(x?.type || "")).sort();
+}
+");
+    if (new RegExp("^" + escapedName + "\\s*=", "m").test(varsBlock)) continue;
+    if (binding.type === "plain_text") {
+      if (typeof binding.text !== "string") throw new Error("Original plain-text binding " + name + " has no readable value; refusing to guess it.");
+      additions.push(name + " = " + JSON.stringify(binding.text));
+    } else if (binding.type === "secret_text") {
+      throw new Error("Candidate config is missing secret binding " + name + "; refusing to invent or replace its value.");
+    } else {
+      throw new Error("Candidate config is missing non-variable binding " + name + " (" + binding.type + ").");
+    }
+  }
+  if (!additions.length) return config;
+  console.log("PRESERVED_ORIGINAL_PLAIN_TEXT_BINDINGS " + additions.map(line => line.split(" = ")[0]).join(","));
+  return config.slice(0, varsEnd) + "\n" + additions.join("\n") + config.slice(varsEnd);
 }
 function is1101(status, body) {
   return status === 1101 || /error code:\s*1101|error\s+1101|worker threw exception/i.test(body || "");
@@ -112,7 +138,8 @@ async function main() {
 
   const candidateConfig = configPath + ".candidate-" + run + "-" + attempt + ".toml";
   try {
-    const renamed = original.replace(/^name\s*=\s*"[^"]+"/im, 'name = "' + candidate + '"');
+    const renamedBase = original.replace(/^name\s*=\s*"[^"]+"/im, 'name = "' + candidate + '"');
+    const renamed = preserveMissingPlainTextBindings(renamedBase, expected.payload.result.bindings);
     await writeFile(candidateConfig, renamed, { mode: 0o600 });
     if (!deploy(candidateConfig, secretFile, true)) throw new Error("Candidate Wrangler dry-run failed.");
     if (!deploy(candidateConfig, secretFile, false)) throw new Error("Candidate deployment failed.");
