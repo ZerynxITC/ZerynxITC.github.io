@@ -9,6 +9,7 @@ on:
       - ".github/workflows/deploy-1101-candidates.yml"
       - "engine/scripts/replace-worker-on-1101.mjs"
       - "engine/cluster/generate-configs.mjs"
+      - "engine/src/core-entry.ts"
 
 permissions:
   contents: read
