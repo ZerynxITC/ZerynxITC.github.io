@@ -204,7 +204,7 @@ jobs:
           trap cleanup_test_subscription EXIT
           issue_status="$(curl -sS --max-time 120 -X POST -H "Content-Type: application/json" -d '{"server_code":"DE"}' -o "$RUNNER_TEMP/zerynx-public-issue.json" -w '%{http_code}' "https://zerynx-coordinator-01.$CF_WORKERS_SUBDOMAIN.workers.dev/api/v1/configs/create" || true)"
           [[ "$issue_status" == "201" ]] || { cat "$RUNNER_TEMP/zerynx-public-issue.json"; echo "::error::Public config issuance failed (HTTP $issue_status)"; exit 1; }
-          jq -e '.ok == true and .config_count == 16 and .config_validation.automated_test.required == true and .config_validation.automated_test.verified == 16 and .config_validation.protocols == [\"VLESS\",\"Trojan\"]' "$RUNNER_TEMP/zerynx-public-issue.json" >/dev/null || { echo "::error::Public issuance did not produce 16 independently verified profiles"; exit 1; }
+          jq -e '.ok == true and .config_count == 16 and .config_validation.automated_test.required == true and .config_validation.automated_test.verified == 16 and .config_validation.protocols == ["VLESS","Trojan"]' "$RUNNER_TEMP/zerynx-public-issue.json" >/dev/null || { echo "::error::Public issuance did not produce 16 independently verified profiles"; exit 1; }
           subscription_id="$(jq -r '.subscription.id' "$RUNNER_TEMP/zerynx-public-issue.json")"
           subscription_token="$(jq -r '.token' "$RUNNER_TEMP/zerynx-public-issue.json")"
           [[ "$subscription_id" =~ ^[A-Za-z0-9_-]{16,80}$ && "$subscription_token" =~ ^[A-Za-z0-9]{48,100}$ ]] || { echo "::error::Public issuance response did not contain valid subscription identifiers"; exit 1; }
