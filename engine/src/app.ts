@@ -830,8 +830,8 @@ export async function validateGeneratedConfigs(
         if (third.kind === "pass") return { config: original, verified: true, replaced: false, timeoutKept: false };
         if (third.kind === "infra") throw new Error("CONFIG_TESTER_INFRASTRUCTURE_FAILURE:" + (third.error || "unknown"));
         if (third.kind === "timeout") {
-          // After three consecutive timeouts, retain the original URI as unverified per policy.
-          return { config: original, verified: false, replaced: false, timeoutKept: true };
+          // Never issue an unverified profile: repeated timeouts are an inconclusive test, not a pass.
+          throw new Error("CONFIG_TEST_TIMEOUT_UNVERIFIED:" + original.profile_id);
         }
       }
     }
@@ -851,7 +851,7 @@ export async function validateGeneratedConfigs(
       if (retry.kind === "timeout") {
         const third = await runTest(replacement, assignedTesterIndex);
         if (third.kind === "pass") return { config: replacement, verified: true, replaced: true, timeoutKept: false };
-        if (third.kind === "timeout") return { config: replacement, verified: false, replaced: true, timeoutKept: true };
+        if (third.kind === "timeout") throw new Error("CONFIG_REPLACEMENT_TIMEOUT_UNVERIFIED:" + original.profile_id);
         if (third.kind === "infra") throw new Error("CONFIG_TESTER_INFRASTRUCTURE_FAILURE:" + (third.error || "unknown"));
       }
       if (retry.kind === "infra") throw new Error("CONFIG_TESTER_INFRASTRUCTURE_FAILURE:" + (retry.error || "unknown"));
@@ -867,6 +867,7 @@ export async function validateGeneratedConfigs(
   const trojanCount = selected.filter(item => item.protocol.startsWith("trojan")).length;
   const shadowsocksCount = selected.filter(item => item.protocol.startsWith("shadowsocks")).length;
   const expectedCount = configs.length;
+  if (outcomes.some(item => !item || item.verified !== true)) throw new Error("CONFIG_SET_CONTAINS_UNVERIFIED_PROFILE");
   if (![16,24].includes(expectedCount) || selected.length !== expectedCount || vlessCount !== 8 || trojanCount !== 8 || shadowsocksCount !== (expectedCount === 24 ? 8 : 0) || new Set(selected.map(item=>item.uri)).size !== expectedCount) {
     throw new Error("CONFIG_VALIDATION_DISTRIBUTION_FAILED");
   }
@@ -877,7 +878,7 @@ export async function validateGeneratedConfigs(
       tested: testAttempts,
       verified: outcomes.filter(item=>item.verified).length,
       replaced: outcomes.filter(item=>item.replaced).length,
-      kept_after_three_timeouts: outcomes.filter(item=>item.timeoutKept).length
+      kept_after_three_timeouts: 0
     }
   };
 }
