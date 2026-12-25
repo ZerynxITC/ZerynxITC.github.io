@@ -193,6 +193,7 @@ jobs:
               "UPDATE subscriptions SET status='revoked', updated_at=datetime('now') WHERE id = ?"
             do
               payload="$(jq -cn --arg sql "$sql" --arg id "$subscription_id" '{sql:$sql,params:[$id]}')"
+              response="$(curl -sS --max-time 20 -X POST -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" -H "Content-Type: application/json" --data "$payload" "https://api.cloudflare.com/client/v4/accounts/$account_id/d1/database/$database_id/query" || true)"
               echo "$response" | jq -e '.success == true' >/dev/null || { echo "::error::Targeted cleanup query failed for test subscription"; echo "$response" | jq -c '.errors'; return 1; }
             done
             # Subscription status and associated credentials are revoked below; no audit payload contains user secrets.
