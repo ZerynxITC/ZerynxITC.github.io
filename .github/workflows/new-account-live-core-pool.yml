@@ -71,14 +71,21 @@ jobs:
         run: |
           set -euo pipefail
           tester_token="$(openssl rand -hex 32)"
+          radar_token="$(openssl rand -hex 32)"
+          cluster_token="$(openssl rand -hex 32)"
           admin_token="$(openssl rand -hex 32)"
           usage_token="$(openssl rand -hex 32)"
           internal_json="$(jq -cn --arg admin "$admin_token" --arg usage "$usage_token" '{admin:$admin,usage:$usage}')"
-          for secret in "$tester_token" "$admin_token" "$usage_token" "$internal_json"; do echo "::add-mask::$secret"; done
+          for secret in "$tester_token" "$radar_token" "$cluster_token" "$admin_token" "$usage_token" "$internal_json"; do echo "::add-mask::$secret"; done
           echo "TESTER_TOKEN=$tester_token" >> "$GITHUB_ENV"
+          echo "RADAR_TOKEN=$radar_token" >> "$GITHUB_ENV"
+          echo "CLUSTER_INTERNAL_TOKEN=$cluster_token" >> "$GITHUB_ENV"
           mkdir -p "$RUNNER_TEMP/zerynx-live-secrets"
           jq -n --arg token "$tester_token" '{PROBE_TOKEN:$token}' > "$RUNNER_TEMP/zerynx-live-secrets/tester.json"
           jq -n --arg tester "$tester_token" --arg internal "$internal_json" '{TESTER_TOKEN:$tester,INTERNAL_TOKENS_JSON:$internal}' > "$RUNNER_TEMP/zerynx-live-secrets/core.json"
+          jq -n --arg token "$radar_token" '{INTERNAL_TOKEN:$token}' > "$RUNNER_TEMP/zerynx-live-secrets/radar.json"
+          jq -n --arg token "$cluster_token" '{INTERNAL_TOKEN:$token}' > "$RUNNER_TEMP/zerynx-live-secrets/optimizer.json"
+          jq -n --arg cluster "$cluster_token" --arg radar "$radar_token" --arg tester "$tester_token" '{CLUSTER_INTERNAL_TOKEN:$cluster,RADAR_TOKEN:$radar,TESTER_TOKEN:$tester}' > "$RUNNER_TEMP/zerynx-live-secrets/coordinator.json"
           chmod 600 "$RUNNER_TEMP/zerynx-live-secrets/"*.json
       - name: Deploy and verify three synchronized Testers
         working-directory: engine
