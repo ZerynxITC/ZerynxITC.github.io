@@ -1,4 +1,4 @@
-name: ZERYNX — New account storage bootstrap and bundle validation
+name: ZERYNX — New account storage bootstrap and bundle validation (retry after CI fixes)
 
 on:
   push:
