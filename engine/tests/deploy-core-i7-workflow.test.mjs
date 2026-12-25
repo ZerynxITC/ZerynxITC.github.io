@@ -112,7 +112,7 @@ test("generated Core CORS and Radar scan targets match the live site and gateway
   assert.match(generator, /RADAR_HOST_ALLOWLIST = \$\{toml\(JSON\.stringify\(gatewayHosts\)\)\}/);
   assert.match(generator, /const gatewayHosts = Array\.from\(\{ length: 4 \}/);
   assert.match(generator, /const coreHosts = coreWorkers\.map/);
-  assert.match(coordinator, /const hosts = parseCoreHosts\(env\.CORE_HOSTS_JSON\)/);
+  assert.match(coordinator, /const hosts = parseCoreHostSlots\(env\.CORE_HOSTS_JSON\)/);
   assert.match(coordinator, /hosts=parseRadarHosts\(env\.RADAR_HOSTS_JSON\)/);
 });
 
