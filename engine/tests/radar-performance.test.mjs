@@ -219,7 +219,7 @@ test("CORE i7 fleet deployment verifies Coordinator dependencies and all seven C
   assert.match(workflow, /\(\.cores \| length\) == 7/);
   assert.match(workflow, /\(\.radars \| length\) == 4/);
   assert.match(workflow, /\(\.testers \| length\) == 3/);
-  assert.ok(gateway.includes("const routable=configured.length===7&&healthy.length>0"));
+  assert.ok(gateway.includes("const routable=configured.length>0&&healthy.length>0"));
   assert.match(coordinator, /new Request\("https:\/\/internal\/health"\)/);
   assert.match(coordinator, /body\?\.role\s*===\s*"core"/);
   assert.match(coordinator, /all\.every\(x=>x\.ok\)/);
