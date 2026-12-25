@@ -1,0 +1,63 @@
+name: ZERYNX — Fresh unbound Core runtime isolation
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/smoke-fresh-core-worker.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: zerynx-fresh-core-isolation-v1
+  cancel-in-progress: false
+
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    environment: cloudflare-production
+    timeout-minutes: 15
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install Wrangler and resolve account
+        working-directory: engine
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm install --no-audit --no-fund
+          accounts="$(curl --fail-with-body --silent --show-error -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "https://api.cloudflare.com/client/v4/accounts?per_page=100")"
+          count="$(echo "$accounts" | jq '.result|length')"
+          if [[ "$count" == "1" ]]; then account_id="$(echo "$accounts" | jq -r '.result[0].id')"; else account_id="$(echo "$accounts" | jq -r '[.result[]|select((.name//""|ascii_downcase|contains("zerynx")))]|if length==1 then .[0].id else empty end')"; fi
+          [[ "$account_id" =~ ^[a-fA-F0-9]{32}$ ]] || { echo "::error::Cloudflare account resolution failed"; exit 1; }
+          meta="$(curl --fail-with-body --silent --show-error -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "https://api.cloudflare.com/client/v4/accounts/$account_id/workers/subdomain")"
+          subdomain="$(echo "$meta" | jq -r '.result.subdomain // empty')"
+          [[ "$subdomain" == "47-agent" ]] || { echo "::error::Unexpected Workers subdomain"; exit 1; }
+          echo "::add-mask::$account_id"
+          { echo "CF_ACCOUNT_ID=$account_id"; echo "CF_WORKERS_SUBDOMAIN=$subdomain"; } >> "$GITHUB_ENV"
+      - name: Deploy a brand-new Worker with no bindings or existing state
+        working-directory: engine
+        shell: bash
+        run: |
+          set -euo pipefail
+          worker="zerynx-core-isolated-r${GITHUB_RUN_ID}"
+          config="cluster/generated/${worker}.toml"
+          trap 'rm -f "$config"' EXIT
+          printf '%s\n' "name = \"$worker\"" 'main = "../../src/core-smoke.ts"' 'compatibility_date = "2026-12-01"' 'workers_dev = true' '[observability]' 'enabled = true' 'head_sampling_rate = 1.0' > "$config"
+          npx wrangler deploy --config "$config"
+          passed=0
+          for attempt in 1 2 3 4 5 6 7 8 9 10 11 12; do
+            body="$RUNNER_TEMP/fresh-smoke.json"
+            status="$(curl -sS --max-time 20 -o "$body" -w '%{http_code}' -H "Cache-Control: no-store" "https://$worker.$CF_WORKERS_SUBDOMAIN.workers.dev/__runtime?probe=$GITHUB_RUN_ID-$attempt" || true)"
+            echo "FRESH_UNBOUND_CORE worker=$worker attempt=$attempt http=$status body=$(head -c 250 "$body")"
+            if [[ "$status" == "200" ]] && jq -e '.ok == true and .role == "core-smoke"' "$body" >/dev/null 2>&1; then passed=1; break; fi
+            sleep 5
+          done
+          [[ "$passed" == "1" ]] || { echo "::error::Fresh unbound Worker still fails; issue is not inherited Core bindings"; exit 1; }
+          echo "FRESH_UNBOUND_CORE_RUNTIME_PASSED worker=$worker"
