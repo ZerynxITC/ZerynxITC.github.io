@@ -61,15 +61,17 @@ jobs:
         run: |
           set -euo pipefail
           log="$RUNNER_TEMP/zerynx-core-tail.jsonl"
-          timeout 25s npx wrangler tail "$CF_WORKER" --format json > "$log" 2>&1 &
-          tail_pid=$!
-          sleep 3
           base="https://$CF_WORKER.47-agent.workers.dev"
-          for path in /__runtime /__config /api/v1/health; do
-            curl -sS --max-time 10 -H "Cache-Control: no-store" -o /dev/null "$base$path?diagnostic=$GITHUB_RUN_ID" || true
-            sleep 1
-          done
-          wait "$tail_pid" || true
+          (
+            sleep 3
+            for path in /__runtime /__config /api/v1/health; do
+              curl -sS --max-time 10 -H "Cache-Control: no-store" -o /dev/null "$base$path?diagnostic=$GITHUB_RUN_ID" || true
+              sleep 1
+            done
+          ) &
+          probe_pid=$!
+          timeout --signal=INT --kill-after=3s 20s npx wrangler tail "$CF_WORKER" --format json > "$log" 2>&1 || true
+          wait "$probe_pid" || true
           echo "=== Sanitized runtime exceptions ==="
           if jq -e . "$log" >/dev/null 2>&1; then
             jq -r 'select(.outcome == "exception") | .exceptions[]? | ((.name // "Exception") + ": " + (.message // "no message")) + (if (.stack // .stack_trace // "") == "" then "" else "\n" + (.stack // .stack_trace) end)' "$log" | head -c 12000
