@@ -1,112 +1,17 @@
-name: ZERYNX — Remove confirmed 1101 Worker
+name: ZERYNX — 1101 deletion blocked
 
 on:
   workflow_dispatch:
-    inputs:
-      confirm_delete:
-        description: "Confirm deletion of the Worker only if its health endpoint reports Cloudflare 1101"
-        required: true
-        default: false
-        type: boolean
-      worker_name:
-        description: "Exact Worker name previously confirmed as 1101"
-        required: true
-        default: "zerynx-core-01"
-        type: string
 
 permissions:
   contents: read
 
-concurrency:
-  group: zerynx-cloudflare-worker-repair
-  cancel-in-progress: false
-
 jobs:
-  delete-confirmed-1101:
-    if: ${{ inputs.confirm_delete == true }}
+  blocked:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
-    env:
-      CF_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-      WORKER_NAME: ${{ inputs.worker_name }}
     steps:
-      - name: Validate inputs and Cloudflare token
+      - name: Refuse destructive same-name Worker deletion
         shell: bash
         run: |
-          set -euo pipefail
-          test -n "${CF_API_TOKEN:-}" || { echo "::error::CLOUDFLARE_API_TOKEN is missing"; exit 1; }
-          [[ "$WORKER_NAME" =~ ^[a-z0-9][a-z0-9-]{1,56}[a-z0-9]$ ]] || { echo "::error::Invalid Worker name"; exit 1; }
-          echo "Target Worker: $WORKER_NAME"
-
-      - name: Resolve Cloudflare account and workers.dev subdomain
-        id: account
-        shell: bash
-        run: |
-          set -euo pipefail
-          response="$(curl -fsS --retry 2 --retry-delay 2 \
-            -H "Authorization: Bearer $CF_API_TOKEN" \
-            "https://api.cloudflare.com/client/v4/accounts?per_page=100")"
-          account_id="$(jq -r '
-            if (.result|length)==1 then .result[0].id
-            else ([.result[] | select((.name // "" | ascii_downcase) | contains("zerynx"))][0].id // empty)
-            end' <<<"$response")"
-          test -n "$account_id" || { echo "::error::Could not uniquely resolve the ZERYNX Cloudflare account"; exit 1; }
-          sub_response="$(curl -fsS --retry 2 --retry-delay 2 \
-            -H "Authorization: Bearer $CF_API_TOKEN" \
-            "https://api.cloudflare.com/client/v4/accounts/$account_id/workers/subdomain")"
-          subdomain="$(jq -r '.result.subdomain // empty' <<<"$sub_response")"
-          test -n "$subdomain" || { echo "::error::Cloudflare workers.dev subdomain is unavailable"; exit 1; }
-          echo "::add-mask::$account_id"
-          echo "account_id=$account_id" >> "$GITHUB_OUTPUT"
-          echo "subdomain=$subdomain" >> "$GITHUB_OUTPUT"
-          echo "Resolved workers.dev subdomain: $subdomain"
-
-      - name: Confirm exact Worker currently returns Cloudflare 1101
-        id: probe
-        shell: bash
-        env:
-          SUBDOMAIN: ${{ steps.account.outputs.subdomain }}
-        run: |
-          set -euo pipefail
-          url="https://$WORKER_NAME.$SUBDOMAIN.workers.dev/api/v1/health"
-          code="$(curl -sS --connect-timeout 10 --max-time 25 -o /tmp/worker-body.txt -w '%{http_code}' "$url" || true)"
-          echo "Health HTTP status: $code"
-          if ! grep -Eiq '1101|Worker threw exception|script threw an exception' /tmp/worker-body.txt; then
-            echo "::error::The endpoint response does not positively identify Cloudflare 1101. Worker will NOT be deleted."
-            head -c 1200 /tmp/worker-body.txt || true
-            exit 1
-          fi
-          echo "Confirmed Cloudflare 1101 signature for $WORKER_NAME"
-
-      - name: Delete only the confirmed Worker
-        shell: bash
-        env:
-          ACCOUNT_ID: ${{ steps.account.outputs.account_id }}
-        run: |
-          set -euo pipefail
-          url="https://api.cloudflare.com/client/v4/accounts/$ACCOUNT_ID/workers/scripts/$WORKER_NAME"
-          response="$(curl -sS --retry 2 --retry-delay 2 -X DELETE \
-            -H "Authorization: Bearer $CF_API_TOKEN" \
-            -H "Content-Type: application/json" "$url")"
-          if ! jq -e '.success == true' >/dev/null <<<"$response"; then
-            echo "::error::Cloudflare rejected Worker deletion"
-            jq -c '{success,errors}' <<<"$response" || true
-            exit 1
-          fi
-          echo "Cloudflare accepted deletion of $WORKER_NAME"
-
-      - name: Verify Worker no longer exists
-        shell: bash
-        env:
-          ACCOUNT_ID: ${{ steps.account.outputs.account_id }}
-        run: |
-          set -euo pipefail
-          code="$(curl -sS -o /tmp/worker-check.json -w '%{http_code}' \
-            -H "Authorization: Bearer $CF_API_TOKEN" \
-            "https://api.cloudflare.com/client/v4/accounts/$ACCOUNT_ID/workers/scripts/$WORKER_NAME")"
-          if [[ "$code" != "404" ]]; then
-            echo "::error::Worker deletion was not verified (HTTP $code)"
-            jq -c '{success,errors}' /tmp/worker-check.json 2>/dev/null || true
-            exit 1
-          fi
-          echo "Verified: $WORKER_NAME no longer exists. Ready for the deployment workflow to recreate it."
+          echo "::error::This workflow is intentionally disabled. 1101 recovery must deploy and test a uniquely named replacement Worker. Existing Workers are preserved."
+          exit 1
