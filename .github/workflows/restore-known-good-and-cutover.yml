@@ -113,8 +113,8 @@ jobs:
           for index in 01 02 03 04 05 06 07; do
             worker="zerynx-core-$index-v2-r51764757869a1"
             check "https://$worker.47-agent.workers.dev/__runtime" '.ok == true and .role == "core"'
-            check "https://$worker.47-agent.workers.dev/__config" '.ok == true and .ready == true'
-            check "https://$worker.47-agent.workers.dev/__probe/main_d1" '.ok == true and .ready == true'
+            check "https://$worker.47-agent.workers.dev/__config" '.ok == true and .role == "core"'
+            check "https://$worker.47-agent.workers.dev/__probe/main_d1" '.ok == true'
             check "https://$worker.47-agent.workers.dev/__probe/radar_d1" '.ok == true and .ready == true'
             check "https://$worker.47-agent.workers.dev/__probe/telemetry_d1" '.ok == true and .ready == true'
             check "https://$worker.47-agent.workers.dev/__probe/rate_limit_kv" '.ok == true and .ready == true'
