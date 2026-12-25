@@ -116,7 +116,7 @@ jobs:
           set -euo pipefail
           secrets_file="$(mktemp)"
           response="$(mktemp)"
-          config="$(mktemp --suffix=.toml)"
+          config="cluster/generated/wrangler.zerynx-core-01-candidate.toml"
           trap 'rm -f "$secrets_file" "$response" "$config"' EXIT
           tester_token="$(openssl rand -hex 32)"
           admin_token="$(openssl rand -hex 32)"
