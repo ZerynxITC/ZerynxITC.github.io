@@ -25,7 +25,7 @@ function bindingSignature(bindings) {
   return bindings.map(x => String(x?.name || "") + ":" + String(x?.type || "")).sort();
 }
 
-function preserveMissingPlainTextBindings(config, bindings) {
+function preserveMissingPlainTextBindings(config, bindings, secretNames = []) {
   const varsMatch = /^\[vars\]\s*$/m.exec(config);
   if (!varsMatch) throw new Error("Candidate config has no [vars] section; cannot preserve original Worker variables safely.");
   const varsStart = varsMatch.index + varsMatch[0].length;
@@ -33,6 +33,7 @@ function preserveMissingPlainTextBindings(config, bindings) {
   const varsEnd = nextSection < 0 ? config.length : varsStart + nextSection;
   const varsBlock = config.slice(varsStart, varsEnd);
   const additions = [];
+  const providedSecrets = new Set(secretNames);
   for (const binding of bindings) {
     const name = String(binding?.name || "");
     if (!name) continue;
@@ -42,7 +43,8 @@ function preserveMissingPlainTextBindings(config, bindings) {
       if (typeof binding.text !== "string") throw new Error("Original plain-text binding " + name + " has no readable value; refusing to guess it.");
       additions.push(name + " = " + JSON.stringify(binding.text));
     } else if (binding.type === "secret_text") {
-      throw new Error("Candidate config is missing secret binding " + name + "; refusing to invent or replace its value.");
+      if (!providedSecrets.has(name)) throw new Error("Candidate config is missing secret binding " + name + "; refusing to invent or replace its value.");
+      continue;
     } else {
       throw new Error("Candidate config is missing non-variable binding " + name + " (" + binding.type + ").");
     }
@@ -140,7 +142,12 @@ async function main() {
   const candidateConfig = configPath + ".candidate-" + run + "-" + attempt + ".toml";
   try {
     const renamedBase = original.replace(/^name\s*=\s*"[^"]+"/im, 'name = "' + candidate + '"');
-    const renamed = preserveMissingPlainTextBindings(renamedBase, expected.payload.result.bindings);
+    let providedSecretNames = [];
+    if (secretFile) {
+      const secretPayload = JSON.parse(await readFile(secretFile, "utf8"));
+      providedSecretNames = Object.keys(secretPayload || {});
+    }
+    const renamed = preserveMissingPlainTextBindings(renamedBase, expected.payload.result.bindings, providedSecretNames);
     await writeFile(candidateConfig, renamed, { mode: 0o600 });
     if (!deploy(candidateConfig, secretFile, true)) throw new Error("Candidate Wrangler dry-run failed.");
     if (!deploy(candidateConfig, secretFile, false)) throw new Error("Candidate deployment failed.");
