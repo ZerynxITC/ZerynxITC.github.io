@@ -173,6 +173,23 @@ jobs:
           grep -q "zerynx-coordinator-01.$subdomain.workers.dev" "$RUNNER_TEMP/zerynx-site.html" || { echo "::error::Official site API endpoint does not match deployed Workers subdomain"; exit 1; }
           for index in 01 02 03 04; do grep -q "zerynx-gateway-$index.$subdomain.workers.dev" "$RUNNER_TEMP/zerynx-site.html" || { echo "::error::Official site is missing Gateway $index"; exit 1; }; done
           echo "SITE_AND_ALL_FOUR_GATEWAYS_LIVE"
+          check_json "https://zerynx-coordinator-01.$subdomain.workers.dev/api/v1/capacity" '.ok == true and (.plans | length) == 4 and ([.plans[]] | all(.availability == "available" and .issuance_enabled == true))'
+          admin_token="$(jq -r '.INTERNAL_TOKENS_JSON' "$ZERYNX_CORE_SECRETS_FILE" | jq -r '.admin')"
+          echo "::add-mask::$admin_token"
+          issue_status="$(curl -sS --max-time 90 -X POST -H "Authorization: Bearer $admin_token" -H "Content-Type: application/json" -d '{"server_code":"DE"}' -o "$RUNNER_TEMP/zerynx-issue.json" -w '%{http_code}' "https://zerynx-coordinator-01.$subdomain.workers.dev/api/v1/admin/subscriptions" || true)"
+          [[ "$issue_status" == "201" ]] || { cat "$RUNNER_TEMP/zerynx-issue.json"; echo "::error::End-to-end config issuance failed (HTTP $issue_status)"; exit 1; }
+          jq -e '.ok == true and .config_count == 16 and .config_validation.automated_test.required == true and .config_validation.automated_test.verified == 16 and .config_validation.protocols == ["VLESS","Trojan"]' "$RUNNER_TEMP/zerynx-issue.json" >/dev/null || { echo "::error::Generated profile set did not pass all 16 independent tester checks"; exit 1; }
+          subscription_id="$(jq -r '.subscription.id' "$RUNNER_TEMP/zerynx-issue.json")"
+          subscription_token="$(jq -r '.token' "$RUNNER_TEMP/zerynx-issue.json")"
+          echo "::add-mask::$subscription_token"
+          feed_status="$(curl -sS --max-time 30 -H "Accept: text/plain" -o "$RUNNER_TEMP/zerynx-feed.txt" -w '%{http_code}' "https://zerynx-coordinator-01.$subdomain.workers.dev/api/v1/subscriptions/$subscription_token" || true)"
+          [[ "$feed_status" == "200" ]] || { echo "::error::Subscription feed delivery failed (HTTP $feed_status)"; exit 1; }
+          base64 -d "$RUNNER_TEMP/zerynx-feed.txt" > "$RUNNER_TEMP/zerynx-feed-decoded.txt"
+          [[ "$(grep -c '^vless://' "$RUNNER_TEMP/zerynx-feed-decoded.txt")" == "8" ]] || { echo "::error::Subscription feed does not contain eight VLESS profiles"; exit 1; }
+          [[ "$(grep -c '^trojan://' "$RUNNER_TEMP/zerynx-feed-decoded.txt")" == "8" ]] || { echo "::error::Subscription feed does not contain eight Trojan profiles"; exit 1; }
+          revoke_status="$(curl -sS --max-time 30 -X POST -H "Authorization: Bearer $admin_token" -o "$RUNNER_TEMP/zerynx-revoke.json" -w '%{http_code}' "https://zerynx-coordinator-01.$subdomain.workers.dev/api/v1/admin/subscriptions/$subscription_id/revoke" || true)"
+          [[ "$revoke_status" == "200" ]] && jq -e '.ok == true and .status == "revoked" and .credentials_removed == true' "$RUNNER_TEMP/zerynx-revoke.json" >/dev/null || { echo "::error::Temporary E2E test subscription could not be revoked"; exit 1; }
+          echo "E2E_CONFIG_ISSUANCE_AND_16_PROFILE_FEED_PASSED; temporary test subscription revoked."
 
       - name: Remove ephemeral secrets file
         if: always()
