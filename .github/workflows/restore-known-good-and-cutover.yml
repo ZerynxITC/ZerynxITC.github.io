@@ -1,0 +1,219 @@
+name: ZERYNX — Restore verified candidate versions and connect production
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/restore-known-good-and-cutover.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: zerynx-known-good-cutover
+  cancel-in-progress: false
+
+jobs:
+  restore-and-cutover:
+    runs-on: ubuntu-latest
+    environment: cloudflare-production
+    timeout-minutes: 45
+    env:
+      CLOUDFLARE_API_TOKEN: \${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CF_ALLOW_RESOURCE_CREATE: "false"
+      ZERYNX_CORE_SUFFIX: "-r51764757869a1"
+      ZERYNX_DEPENDENCY_SUFFIX: "-r51764757869a1"
+      ZERYNX_COORDINATOR_DEPENDENCY_SUFFIX: ""
+      ZERYNX_OPTIMIZER_SUFFIX: ""
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install and verify engine tooling
+        working-directory: engine
+        run: npm install --no-audit --no-fund
+
+      - name: Resolve Cloudflare account and Workers subdomain
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "\${#CLOUDFLARE_API_TOKEN}" -ge 32 || { echo "::error::CLOUDFLARE_API_TOKEN is missing"; exit 1; }
+          accounts="$(curl --fail-with-body --silent --show-error --retry 3 -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "https://api.cloudflare.com/client/v4/accounts?per_page=100")"
+          echo "$accounts" | jq -e '.success == true and (.result|type=="array" and length>0)' >/dev/null
+          count="$(echo "$accounts" | jq '.result|length')"
+          if [[ "$count" == "1" ]]; then
+            account_id="$(echo "$accounts" | jq -r '.result[0].id')"
+          else
+            account_id="$(echo "$accounts" | jq -r '[.result[]|select((.name//""|ascii_downcase|contains("zerynx")))]|if length==1 then .[0].id else empty end')"
+          fi
+          [[ "$account_id" =~ ^[a-fA-F0-9]{32}$ ]] || { echo "::error::Cloudflare account cannot be uniquely identified"; exit 1; }
+          meta="$(curl --fail-with-body --silent --show-error -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "https://api.cloudflare.com/client/v4/accounts/$account_id/workers/subdomain")"
+          subdomain="$(echo "$meta" | jq -r '.result.subdomain // empty')"
+          [[ "$subdomain" == "47-agent" ]] || { echo "::error::Unexpected Workers subdomain; refusing production cutover"; exit 1; }
+          echo "::add-mask::$account_id"
+          {
+            echo "CLOUDFLARE_ACCOUNT_ID=$account_id"
+            echo "CF_ACCOUNT_ID=$account_id"
+            echo "CF_WORKERS_SUBDOMAIN=$subdomain"
+          } >> "$GITHUB_ENV"
+
+      - name: Verify and reuse exactly three D1 and two KV resources
+        working-directory: engine
+        run: node scripts/provision-cloudflare.mjs
+
+      - name: Generate configs for the verified run-14 Core fleet and original Coordinator dependencies
+        working-directory: engine
+        env:
+          ZERYNX_CORE_SUFFIX: "-r51764757869a1"
+          ZERYNX_DEPENDENCY_SUFFIX: "-r51764757869a1"
+          ZERYNX_COORDINATOR_DEPENDENCY_SUFFIX: ""
+          ZERYNX_OPTIMIZER_SUFFIX: ""
+        run: node --experimental-strip-types cluster/generate-configs.mjs
+
+      - name: Restore only the previously verified Core 01, three Tester and original Optimizer versions
+        shell: bash
+        run: |
+          set -euo pipefail
+          rollback_version() {
+            local worker="$1" version="$2" payload response
+            payload="$(jq -cn --arg version "$version" --arg message "Restore previously verified ZERYNX version" '{strategy:"percentage",versions:[{percentage:100,version_id:$version}],force:true,annotations:{"workers/message":$message}}')"
+            response="$(curl --fail-with-body --silent --show-error --retry 3 -X POST \
+              -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+              -H "Content-Type: application/json" \
+              --data "$payload" \
+              "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/scripts/$worker/deployments")"
+            echo "$response" | jq -e '.success == true' >/dev/null || { echo "::error::Could not restore verified version for $worker"; echo "$response" | jq -c '.errors'; return 1; }
+            echo "RESTORED_VERIFIED_VERSION $worker $version"
+          }
+          rollback_version "zerynx-core-01-v2-r51764757869a1" "4443d52f-9f1a-4b8c-82f7-1d9f3c1b6d02"
+          rollback_version "zerynx-config-tester-01-r51764757869a1" "04df6a08-9eb6-4d4a-9bfc-1b1ed98f2307"
+          rollback_version "zerynx-config-tester-02-r51764757869a1" "50dc9ef4-3c36-46ab-8c28-9a4f6114b0d7"
+          rollback_version "zerynx-config-tester-03-r51764757869a1" "533f45c7-8cb1-42b4-9a6f-4f2c4a0bb2b4"
+          rollback_version "zerynx-optimizer-01" "408055f9-3bfe-4ad8-90c7-b53932ea0366"
+
+      - name: Verify restored Core candidates and Tester dependencies before cutover
+        shell: bash
+        run: |
+          set -euo pipefail
+          base="https://47-agent.workers.dev"
+          check() {
+            local url="$1" expression="$2" response="$RUNNER_TEMP/restore-check.json" status
+            for attempt in 1 2 3 4 5 6 7 8 9 10; do
+              status="$(curl -sS --max-time 15 -H "Cache-Control: no-store" -o "$response" -w '%{http_code}' "$url?restore_probe=$GITHUB_RUN_ID-$attempt" || true)"
+              if [[ "$status" == "200" ]] && jq -e "$expression" "$response" >/dev/null 2>&1; then echo "PASS $url"; return 0; fi
+              sleep 3
+            done
+            cat "$response"
+            echo "::error::Restored version failed verification: $url"
+            return 1
+          }
+          for index in 01 02 03 04 05 06 07; do
+            worker="zerynx-core-$index-v2-r51764757869a1"
+            check "https://$worker.47-agent.workers.dev/__runtime" '.ok == true and .role == "core"'
+            check "https://$worker.47-agent.workers.dev/__config" '.ok == true and .ready == true'
+            check "https://$worker.47-agent.workers.dev/__probe/main_d1" '.ok == true and .ready == true'
+            check "https://$worker.47-agent.workers.dev/__probe/radar_d1" '.ok == true and .ready == true'
+            check "https://$worker.47-agent.workers.dev/__probe/telemetry_d1" '.ok == true and .ready == true'
+            check "https://$worker.47-agent.workers.dev/__probe/rate_limit_kv" '.ok == true and .ready == true'
+            check "https://$worker.47-agent.workers.dev/__probe/bot_state_kv" '.ok == true and .ready == true'
+          done
+          for index in 01 02 03; do
+            check "https://zerynx-config-tester-$index-r51764757869a1.47-agent.workers.dev/health" '.ok == true and .role == "tester" and .status == "ready"'
+          done
+          check "https://zerynx-optimizer-01.47-agent.workers.dev/health" '.ok == true and .role == "optimizer" and .status == "ready"'
+
+      - name: Connect the stable Coordinator and four stable Gateways to the verified Core fleet
+        working-directory: engine
+        shell: bash
+        run: |
+          set -euo pipefail
+          # Do not pass a secrets file: retain the original Coordinator secrets,
+          # which match the original Radar, Tester and restored Optimizer services.
+          npx wrangler deploy --config cluster/generated/wrangler.zerynx-coordinator-01.toml
+          for index in 01 02 03 04; do
+            npx wrangler deploy --config "cluster/generated/wrangler.zerynx-gateway-$index.toml"
+          done
+          echo "Stable public Coordinator and all four Gateways now target the verified Core candidates."
+
+      - name: Verify Coordinator, all four Gateways, four routes and official site
+        shell: bash
+        run: |
+          set -euo pipefail
+          subdomain="$CF_WORKERS_SUBDOMAIN"
+          check_json() {
+            local url="$1" expression="$2" response="$RUNNER_TEMP/zerynx-live-check.json" status consecutive=0
+            for attempt in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15; do
+              status="$(curl -sS --max-time 20 -H "Cache-Control: no-store" -o "$response" -w '%{http_code}' "$url?live_probe=$GITHUB_RUN_ID-$attempt" || true)"
+              if [[ "$status" == "200" ]] && jq -e "$expression" "$response" >/dev/null 2>&1; then
+                consecutive=$((consecutive+1))
+                if [[ "$consecutive" -ge 3 ]]; then echo "PASS_STABLE $url"; return 0; fi
+              else
+                consecutive=0
+              fi
+              sleep 3
+            done
+            cat "$response"
+            echo "::error::Stable live verification failed: $url"
+            return 1
+          }
+          check_json "https://zerynx-coordinator-01.$subdomain.workers.dev/health" '.ok == true and .role == "coordinator" and .readiness_scope == "coordinator_runtime"'
+          check_json "https://zerynx-coordinator-01.$subdomain.workers.dev/api/v1/health" '.ok == true and (.cores | length) == 7 and (.radars | length) == 4 and (.testers | length) == 3 and (.optimizer | length) == 1 and ([.cores[],.radars[],.testers[],.optimizer[]] | all(.ok == true))'
+          capacity_expr='.ok == true and (.plans | length) == 4 and ([.plans[]] | all(.availability == "available" and .issuance_enabled == true))'
+          check_json "https://zerynx-coordinator-01.$subdomain.workers.dev/api/v1/capacity" "$capacity_expr"
+          for index in 01 02 03 04; do
+            check_json "https://zerynx-gateway-$index.$subdomain.workers.dev/health" '.ok == true and .role == "gateway" and .configured_cores == 7 and .healthy_cores == 7 and .status == "ready"'
+            check_json "https://zerynx-gateway-$index.$subdomain.workers.dev/api/v1/capacity" "$capacity_expr"
+          done
+          site_status="$(curl -sS --max-time 25 -o "$RUNNER_TEMP/zerynx-site.html" -w '%{http_code}' https://zerynxitc.github.io/config.html || true)"
+          [[ "$site_status" == "200" ]] || { echo "::error::Official configuration page is not live (HTTP $site_status)"; exit 1; }
+          grep -q "zerynx-coordinator-01.$subdomain.workers.dev" "$RUNNER_TEMP/zerynx-site.html" || { echo "::error::Official site does not reference the deployed Coordinator"; exit 1; }
+          for index in 01 02 03 04; do grep -q "zerynx-gateway-$index.$subdomain.workers.dev" "$RUNNER_TEMP/zerynx-site.html" || { echo "::error::Official site is missing Gateway $index"; exit 1; }; done
+          echo "ALL_SEVEN_CORES_COORDINATOR_FOUR_GATEWAYS_AND_FOUR_LOGICAL_ROUTES_LIVE"
+
+      - name: Issue, fetch and safely revoke a real 16-profile public test subscription
+        shell: bash
+        run: |
+          set -euo pipefail
+          account_id="$CLOUDFLARE_ACCOUNT_ID"
+          databases="$(curl --fail-with-body --silent --show-error -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "https://api.cloudflare.com/client/v4/accounts/$account_id/d1/database?per_page=100")"
+          database_id="$(echo "$databases" | jq -r '[.result[]|select(.name=="zerynx-config-engine")][0].uuid // empty')"
+          [[ "$database_id" =~ ^[a-fA-F0-9-]{36}$ ]] || { echo "::error::Could not locate existing zerynx-config-engine D1 database"; exit 1; }
+          subscription_id=""
+          cleanup_test_subscription() {
+            if [[ -z "$subscription_id" ]]; then return 0; fi
+            local sql payload response
+            for sql in \
+              "DELETE FROM active_sessions WHERE subscription_id = ?" \
+              "DELETE FROM client_credentials WHERE subscription_id = ?" \
+              "DELETE FROM config_profiles WHERE subscription_id = ?" \
+              "DELETE FROM ip_issue_limits WHERE subscription_id = ?" \
+              "UPDATE subscriptions SET status='revoked', updated_at=datetime('now') WHERE id = ?"
+            do
+              payload="$(jq -cn --arg sql "$sql" --arg id "$subscription_id" '{sql:$sql,params:[$id]}')"
+              response="$(curl -sS --max-time 20 -X POST -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" -H "Content-Type: application/json" --data "$payload" "https://api.cloudflare.com/client/v4/accounts/$account_id/d1/database/$database_id/query" || true)"
+              echo "$response" | jq -e '.success == true' >/dev/null || { echo "::error::Targeted cleanup query failed for test subscription"; echo "$response" | jq -c '.errors'; return 1; }
+            done
+            payload="$(jq -cn --arg id "$subscription_id" '{sql:\"INSERT INTO audit_events (id,event_type,subject_id,detail_json) VALUES (lower(hex(randomblob(16))),\\'subscription.test_cleanup\\',?,\\'{\\\"reason\\\":\\\"production_e2e_test\\\",\\\"credentials_removed\\\":true,\\\"profiles_removed\\\":true}\\')\",params:[$id]}')"
+            response="$(curl -sS --max-time 20 -X POST -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" -H "Content-Type: application/json" --data "$payload" "https://api.cloudflare.com/client/v4/accounts/$account_id/d1/database/$database_id/query" || true)"
+            echo "$response" | jq -e '.success == true' >/dev/null || echo "::warning::Audit marker insert failed; subscription data was still revoked."
+            echo "TEST_SUBSCRIPTION_REVOKED_AND_PROFILE_DATA_REMOVED $subscription_id"
+          }
+          trap cleanup_test_subscription EXIT
+          issue_status="$(curl -sS --max-time 120 -X POST -H "Content-Type: application/json" -d '{\"server_code\":\"DE\"}' -o "$RUNNER_TEMP/zerynx-public-issue.json" -w '%{http_code}' "https://zerynx-coordinator-01.$CF_WORKERS_SUBDOMAIN.workers.dev/api/v1/configs/create" || true)"
+          [[ "$issue_status" == "201" ]] || { cat "$RUNNER_TEMP/zerynx-public-issue.json"; echo "::error::Public config issuance failed (HTTP $issue_status)"; exit 1; }
+          jq -e '.ok == true and .config_count == 16 and .config_validation.automated_test.required == true and .config_validation.automated_test.verified == 16 and .config_validation.protocols == [\"VLESS\",\"Trojan\"]' "$RUNNER_TEMP/zerynx-public-issue.json" >/dev/null || { echo "::error::Public issuance did not produce 16 independently verified profiles"; exit 1; }
+          subscription_id="$(jq -r '.subscription.id' "$RUNNER_TEMP/zerynx-public-issue.json")"
+          subscription_token="$(jq -r '.token' "$RUNNER_TEMP/zerynx-public-issue.json")"
+          [[ "$subscription_id" =~ ^[A-Za-z0-9_-]{16,80}$ && "$subscription_token" =~ ^[A-Za-z0-9]{48,100}$ ]] || { echo "::error::Public issuance response did not contain valid subscription identifiers"; exit 1; }
+          echo "::add-mask::$subscription_token"
+          feed_status="$(curl -sS --max-time 30 -H "Accept: text/plain" -o "$RUNNER_TEMP/zerynx-public-feed.txt" -w '%{http_code}' "https://zerynx-coordinator-01.$CF_WORKERS_SUBDOMAIN.workers.dev/api/v1/subscriptions/$subscription_token" || true)"
+          [[ "$feed_status" == "200" ]] || { echo "::error::Subscription feed delivery failed (HTTP $feed_status)"; exit 1; }
+          base64 -d "$RUNNER_TEMP/zerynx-public-feed.txt" > "$RUNNER_TEMP/zerynx-public-feed-decoded.txt"
+          [[ "$(grep -c '^vless://' "$RUNNER_TEMP/zerynx-public-feed-decoded.txt")" == "8" ]] || { echo "::error::Feed does not contain eight VLESS profiles"; exit 1; }
+          [[ "$(grep -c '^trojan://' "$RUNNER_TEMP/zerynx-public-feed-decoded.txt")" == "8" ]] || { echo "::error::Feed does not contain eight Trojan profiles"; exit 1; }
+          cleanup_test_subscription
+          subscription_id=""
+          echo "PUBLIC_ISSUANCE_AND_16_PROFILE_FEED_PASSED; test subscription safely revoked."
