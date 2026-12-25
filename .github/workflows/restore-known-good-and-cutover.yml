@@ -89,10 +89,10 @@ jobs:
             jq -e '.success == true' "$RUNNER_TEMP/rollback-response.json" >/dev/null || { echo "::error::Rollback API rejected $worker"; jq -c '.errors' "$RUNNER_TEMP/rollback-response.json"; return 1; }
             echo "RESTORED_VERIFIED_VERSION $worker $version"
           }
-          rollback_version "zerynx-core-01-v2-r51764757869a1" "4443d52f-9f1a-4b8c-82f7-1d9f3c1b6d02"
-          rollback_version "zerynx-config-tester-01-r51764757869a1" "04df6a08-9eb6-4d4a-9bfc-1b1ed98f2307"
-          rollback_version "zerynx-config-tester-02-r51764757869a1" "50dc9ef4-3c36-46ab-8c28-9a4f6114b0d7"
-          rollback_version "zerynx-config-tester-03-r51764757869a1" "533f45c7-8cb1-42b4-9a6f-4f2c4a0bb2b4"
+          rollback_version "zerynx-core-01-v2-r51764757869a1" "4443d52f-86ec-40f7-9b61-b2214faf1c5f"
+          rollback_version "zerynx-config-tester-01-r51764757869a1" "04df3e99-135b-4c06-9206-dd896ed478fe"
+          rollback_version "zerynx-config-tester-02-r51764757869a1" "50dc78cc-4a8a-4557-8438-7b27aa76a853"
+          rollback_version "zerynx-config-tester-03-r51764757869a1" "533f6ddc-c76e-4467-bf81-c44ed1c8511c"
           rollback_version "zerynx-optimizer-01" "408055f9-3bfe-4ad8-90c7-b53932ea0366"
 
       - name: Verify restored Core candidates and Tester dependencies before cutover
