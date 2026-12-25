@@ -72,7 +72,7 @@ for index in 01 02 03; do
   done
   [[ "$passed" == "1" ]] || { cat "$response"; rm -f "$response"; echo "::error::Tester $index readiness failed."; exit 1; }
   rm -f "$response"
-  echo "TESTER_$index_HEALTHY=$worker"
+  echo "TESTER_${index}_HEALTHY=$worker"
 done
 
 probe_with_propagation() {
@@ -128,7 +128,7 @@ for index in 01 02 05 06 07; do
     if [[ "$health_status" == "200" ]] && jq -e --arg id "$index" '.ok==true and .role=="core" and .core_id==$id and .databases.main==true and .databases.radar==true and .databases.telemetry==true and .kv.rate_limit==true and .kv.bot_state==true' "$response" >/dev/null 2>&1; then
       core_names["$index"]="$candidate"
       healthy_count=$((healthy_count+1))
-      echo "CORE_$index_HEALTHY=$candidate"
+      echo "CORE_${index}_HEALTHY=$candidate"
       core_ok=1
       rm -f "$response"
       break
