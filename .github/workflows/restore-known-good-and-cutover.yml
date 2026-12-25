@@ -124,6 +124,8 @@ jobs:
             check "https://zerynx-config-tester-$index-r51764757869a1.47-agent.workers.dev/health" '.ok == true and .role == "tester" and .status == "ready"'
           done
           check "https://zerynx-optimizer-01.47-agent.workers.dev/health" '.ok == true and .role == "optimizer" and .status == "ready"'
+          for index in 01 02 03; do check "https://zerynx-config-tester-$index.47-agent.workers.dev/health" '.ok == true and .role == "tester" and .status == "ready"'; done
+          for index in 01 02 03 04; do check "https://zerynx-radar-pool-$index.47-agent.workers.dev/health" '.ok == true and .role == "radar" and .status == "ready"'; done
 
       - name: Connect the stable Coordinator and four stable Gateways to the verified Core fleet
         working-directory: engine
