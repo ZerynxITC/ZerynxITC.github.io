@@ -47,6 +47,7 @@ jobs:
         run: |
           set -euo pipefail
           worker="zerynx-core-isolated-r${GITHUB_RUN_ID}"
+          mkdir -p cluster/generated
           config="cluster/generated/${worker}.toml"
           trap 'rm -f "$config"' EXIT
           printf '%s\n' "name = \"$worker\"" 'main = "../../src/core-smoke.ts"' 'compatibility_date = "2026-12-01"' 'workers_dev = true' '[observability]' 'enabled = true' 'head_sampling_rate = 1.0' > "$config"
