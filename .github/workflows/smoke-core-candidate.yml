@@ -11,7 +11,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: zerynx-core01-smoke-v5
+  group: zerynx-core01-smoke-v6
   cancel-in-progress: false
 
 jobs:
@@ -84,6 +84,9 @@ jobs:
           }
           trap restore EXIT
           npx wrangler deploy --config "$smoke"
+          settings="$(curl --fail-with-body --silent --show-error -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/scripts/$worker/settings")"
+          echo "SMOKE_BINDINGS_AFTER_DEPLOY:"
+          echo "$settings" | jq -c '.result.bindings // [] | map({name,type})'
           for path in /__runtime /__config; do
             headers="$RUNNER_TEMP/smoke-headers.txt"
             body="$RUNNER_TEMP/smoke-body.json"
