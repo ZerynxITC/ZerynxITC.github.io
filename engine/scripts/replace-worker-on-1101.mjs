@@ -38,7 +38,8 @@ function preserveMissingPlainTextBindings(config, bindings, secretNames = []) {
     const name = String(binding?.name || "");
     if (!name) continue;
     const alreadyPresent = varsBlock.split(/\r?\n/).some(line => line.trim().startsWith(name + " ="));
-    if (alreadyPresent) continue;
+    const configuredResource = new RegExp("^\\s*binding\\s*=\\s*\"" + name + "\"", "m").test(config);
+    if (alreadyPresent || configuredResource) continue;
     if (binding.type === "plain_text") {
       if (typeof binding.text !== "string") throw new Error("Original plain-text binding " + name + " has no readable value; refusing to guess it.");
       additions.push(name + " = " + JSON.stringify(binding.text));
