@@ -1,4 +1,4 @@
-name: ZERYNX — Cloudflare account preflight (safe metadata)
+name: ZERYNX — Cloudflare account preflight (safe metadata; subdomain recheck)
 
 on:
   workflow_dispatch:
