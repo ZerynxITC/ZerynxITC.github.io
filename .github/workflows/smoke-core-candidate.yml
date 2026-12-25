@@ -11,7 +11,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: zerynx-core01-smoke-v2
+  group: zerynx-core01-smoke-v3
   cancel-in-progress: false
 
 jobs:
@@ -57,26 +57,40 @@ jobs:
           set -euo pipefail
           worker="zerynx-core-01-v2-r51764757869a1"
           known_good="4443d52f-86ec-40f7-9b61-b2214faf1c5f"
+          base="cluster/generated/wrangler.zerynx-core-01-v2.toml"
+          full="cluster/generated/wrangler.zerynx-core-01-v2.full.toml"
+          smoke="cluster/generated/wrangler.zerynx-core-01-v2.smoke.toml"
+          sed -e 's/^name = "zerynx-core-01-v2"$/name = "zerynx-core-01-v2-r51764757869a1"/' "$base" > "$full"
+          subvar="SUBSCRIPTION_HOSTS_JSON = '[\"zerynx-subscription-01.47-agent.workers.dev\",\"zerynx-subscription-02.47-agent.workers.dev\"]'"
+          awk -v line="$subvar" '/^\[vars\]$/ { print; print line; next } { print }' "$full" > "$full.tmp"
+          mv "$full.tmp" "$full"
+          cat > "$smoke" <<'TOML'
+name = "zerynx-core-01-v2-r51764757869a1"
+main = "../../src/core-smoke.ts"
+compatibility_date = "2026-12-01"
+workers_dev = true
+
+[observability]
+enabled = true
+head_sampling_rate = 1.0
+TOML
           restore() {
-            rm -f "cluster/generated/wrangler.zerynx-core-01-v2.smoke.toml" "cluster/generated/wrangler.zerynx-core-01-v2.smoke.toml.tmp"
-            payload="$(jq -cn --arg version "$known_good" '{strategy:"percentage",versions:[{percentage:100,version_id:$version}]}')"
+            local failed=0 payload status
+            rm -f "$smoke" "$full" "$full.tmp"
+            npx wrangler deploy --config "$full" >/dev/null 2>&1 || failed=1
+            payload="$(jq -cn --arg version "$known_good" '{strategy:"percentage",versions:[{percentage:100,version_id:$version}]} ')"
             status="$(curl -sS --max-time 30 -X POST -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" -H "Content-Type: application/json" --data "$payload" -o "$RUNNER_TEMP/restore.json" -w '%{http_code}' "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/scripts/$worker/deployments?force=true" || true)"
-            if [[ "$status" == "200" ]] && jq -e '.success == true' "$RUNNER_TEMP/restore.json" >/dev/null; then echo "RESTORED_KNOWN_GOOD_VERSION $known_good"; else echo "::error::Failed to restore Core candidate version; manual intervention required"; jq -c '.errors' "$RUNNER_TEMP/restore.json" || true; return 1; fi
+            if [[ "$status" == "200" ]] && jq -e '.success == true' "$RUNNER_TEMP/restore.json" >/dev/null; then echo "RESTORED_KNOWN_GOOD_CODE_VERSION $known_good"; else echo "::error::Failed to restore known-good Core code"; jq -c '.errors' "$RUNNER_TEMP/restore.json" || true; failed=1; fi
+            [[ "$failed" == "0" ]] || return 1
           }
           trap restore EXIT
-          base="cluster/generated/wrangler.zerynx-core-01-v2.toml"
-          smoke="cluster/generated/wrangler.zerynx-core-01-v2.smoke.toml"
-          sed -e 's/^name = "zerynx-core-01-v2"$/name = "zerynx-core-01-v2-r51764757869a1"/' -e 's#^main = "../../src/core-entry.ts"$#main = "../../src/core-smoke.ts"#' "$base" > "$smoke"
-          subvar="SUBSCRIPTION_HOSTS_JSON = '[\"zerynx-subscription-01.47-agent.workers.dev\",\"zerynx-subscription-02.47-agent.workers.dev\"]'"
-          awk -v line="$subvar" '/^\[vars\]$/ { print; print line; next } { print }' "$smoke" > "$smoke.tmp"
-          mv "$smoke.tmp" "$smoke"
           npx wrangler deploy --config "$smoke"
           for path in /__runtime /__config; do
             headers="$RUNNER_TEMP/smoke-headers.txt"
             body="$RUNNER_TEMP/smoke-body.json"
             status="$(curl -sS --max-time 20 -D "$headers" -o "$body" -w '%{http_code}' -H "Cache-Control: no-store" "https://$worker.$CF_WORKERS_SUBDOMAIN.workers.dev$path?smoke=$GITHUB_RUN_ID" || true)"
             ray="$(grep -i '^cf-ray:' "$headers" | tail -1 | tr -d '\r' || true)"
-            echo "SMOKE path=$path http=$status $ray body=$(head -c 250 "$body")"
-            [[ "$status" == "200" ]] && jq -e '.ok == true and .role == "core-smoke"' "$body" >/dev/null || { echo "::error::Minimal Core smoke worker failed; runtime/configuration is the issue, not app business logic alone"; exit 1; }
+            echo "NO_BINDINGS_SMOKE path=$path http=$status $ray body=$(head -c 250 "$body")"
+            [[ "$status" == "200" ]] && jq -e '.ok == true and .role == "core-smoke"' "$body" >/dev/null || { echo "::error::Minimal Core without bindings still failed; the issue is below application and resource-binding layers"; exit 1; }
           done
-          echo "MINIMAL_CORE_SMOKE_PASSED_WITH_EXISTING_BINDINGS"
+          echo "MINIMAL_CORE_SMOKE_WITHOUT_BINDINGS_PASSED"
