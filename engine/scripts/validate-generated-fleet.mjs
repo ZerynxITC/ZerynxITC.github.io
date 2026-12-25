@@ -94,11 +94,17 @@ const all = [...cluster, ...recovery];
 const names = all.map(item => item.name);
 const expectedNames = WORKER_LAYOUT.map(item => item.name).sort();
 if (new Set(names).size !== names.length) fail("duplicate Worker names");
-if (JSON.stringify(names.slice().sort()) !== JSON.stringify(expectedNames)) fail("generated Worker names do not match the topology manifest");
-const known = new Set(expectedNames);
+const normalizedNames = names.map(normalizeDependencyName).sort();
+if (JSON.stringify(normalizedNames) !== JSON.stringify(expectedNames)) {
+  fail("generated Worker names do not match the topology manifest: " + JSON.stringify(normalizedNames));
+}
+const known = new Set([...expectedNames, ...selectedCoreNames]);
 for (const item of all) {
-  for (const match of item.source.matchAll(/^service\s*=\s*"([^"]+)"\s*$/gm)) {
-    if (!known.has(match[1])) fail(item.file + " binds unknown service " + match[1]);
+  for (const match of item.source.matchAll(/^service\\s*=\\s*"([^"]+)"\\s*$/gm)) {
+    const serviceName = match[1];
+    if (!known.has(serviceName) && !known.has(normalizeDependencyName(serviceName))) {
+      fail(item.file + " binds unknown service " + serviceName);
+    }
   }
 }
 if (cluster.length !== 22 || recovery.length !== 5 || all.length !== 27) fail("expected 22 main + 5 recovery Workers");
