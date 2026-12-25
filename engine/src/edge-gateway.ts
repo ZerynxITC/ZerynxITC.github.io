@@ -48,7 +48,7 @@ export default {
       const healthy=await getHealthyCoreBindings(env);
       // A Gateway remains routable when at least one Core is healthy. Report
       // degraded capacity explicitly instead of taking the whole edge offline.
-      const routable=configured.length===7&&healthy.length>0;
+      const routable=configured.length>0&&healthy.length>0;
       const fullyReady=routable&&healthy.length===7;
       return json({ok:routable,role:"gateway",configured_cores:configured.length,healthy_cores:healthy.length,total_cores:7,status:fullyReady?"ready":routable?"degraded":"upstream_unavailable"},routable?200:503);
     }
