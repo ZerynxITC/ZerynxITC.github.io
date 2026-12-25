@@ -9,6 +9,8 @@ const engine = resolve(here, "..");
 const ci = process.argv.includes("--ci");
 const coreSuffix = process.env.ZERYNX_CORE_SUFFIX || "";
 const dependencySuffix = process.env.ZERYNX_DEPENDENCY_SUFFIX || "";
+const optimizerSuffix = process.env.ZERYNX_OPTIMIZER_SUFFIX ?? dependencySuffix;
+const optimizerServiceName = name => name + optimizerSuffix;
 const coreServiceName = name => name + coreSuffix;
 const dependencyServiceName = name => name + dependencySuffix;
 const templatePath = resolve(engine, "wrangler.template.toml");
@@ -107,7 +109,7 @@ for (const worker of MAIN_WORKERS) {
   } else if (worker.role === "subscription") {
     config = common(worker.name, "../subscription-worker.ts", "", service("CORE", "zerynx-coordinator-01"), true);
   } else if (worker.role === "optimizer") {
-    config = common(dependencyServiceName(worker.name), "../optimizer-worker.ts", "", "", true);
+    config = common(optimizerServiceName(worker.name), "../optimizer-worker.ts", "", "", true);
   } else if (worker.role === "coordinator") {
     const vars = [
       `RADAR_HOSTS_JSON = ${toml(JSON.stringify(gatewayHosts))}`,
@@ -117,7 +119,7 @@ for (const worker of MAIN_WORKERS) {
       ...Array.from({length:7},(_,i)=>service("CORE_0"+(i+1),coreServiceName("zerynx-core-0"+(i+1)+"-v2"))),
       ...Array.from({length:4},(_,i)=>service("RADAR_0"+(i+1),dependencyServiceName("zerynx-radar-pool-0"+(i+1)))),
       ...Array.from({length:3},(_,i)=>service("TESTER_0"+(i+1),dependencyServiceName("zerynx-config-tester-0"+(i+1)))),
-      service("OPTIMIZER",dependencyServiceName("zerynx-optimizer-01"))
+      service("OPTIMIZER",optimizerServiceName("zerynx-optimizer-01"))
     ].join("");
     config = common(worker.name, "../coordinator-worker.ts", vars, bindings + '[triggers]\ncrons = ["* * * * *"]\n', true);
   }
