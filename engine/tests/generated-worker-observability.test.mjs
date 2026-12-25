@@ -18,6 +18,8 @@ test("generated Core Workers use the guarded Core entrypoint and retain required
   assert.match(generator, /dependencyServiceName\("zerynx-config-tester-0" \+ i\)/);
   assert.match(generator, /config = common\(optimizerServiceName\(worker\.name\), "\.\.\/optimizer-worker\.ts"/);
   assert.match(generator, /service\("OPTIMIZER",optimizerServiceName\("zerynx-optimizer-01"\)\)/);
+  assert.match(generator, /coordinatorDependencyServiceName\("zerynx-config-tester-0" \+ i\)/);
+  assert.match(generator, /coordinatorDependencyServiceName\("zerynx-radar-pool-0" \+ i\)/);
   assert.match(generator, /'APP_ENV = "production"'/);
   assert.match(generator, /'CONFIG_TESTING_REQUIRED = "true"'/);
 });
