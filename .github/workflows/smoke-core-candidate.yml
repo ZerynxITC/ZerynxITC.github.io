@@ -11,7 +11,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: zerynx-core01-smoke-v3
+  group: zerynx-core01-smoke-v4
   cancel-in-progress: false
 
 jobs:
@@ -64,16 +64,15 @@ jobs:
           subvar="SUBSCRIPTION_HOSTS_JSON = '[\"zerynx-subscription-01.47-agent.workers.dev\",\"zerynx-subscription-02.47-agent.workers.dev\"]'"
           awk -v line="$subvar" '/^\[vars\]$/ { print; print line; next } { print }' "$full" > "$full.tmp"
           mv "$full.tmp" "$full"
-          cat > "$smoke" <<'TOML'
-name = "zerynx-core-01-v2-r51764757869a1"
-main = "../../src/core-smoke.ts"
-compatibility_date = "2026-12-01"
-workers_dev = true
-
-[observability]
-enabled = true
-head_sampling_rate = 1.0
-TOML
+          printf '%s\\n' \
+            'name = "zerynx-core-01-v2-r51764757869a1"' \
+            'main = "../../src/core-smoke.ts"' \
+            'compatibility_date = "2026-12-01"' \
+            'workers_dev = true' \
+            '' \
+            '[observability]' \
+            'enabled = true' \
+            'head_sampling_rate = 1.0' > "$smoke"
           restore() {
             local failed=0 payload status
             npx wrangler deploy --config "$full" >/dev/null 2>&1 || failed=1
