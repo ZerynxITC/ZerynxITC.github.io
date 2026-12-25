@@ -23,13 +23,9 @@ export function parseCoreHosts(raw: string | undefined): string[] {
       try {
         const rawUrl = value.trim();
         const authority = /^https:\/\/([^/?#]+)\/?$/i.exec(rawUrl)?.[1] || "";
-        // URL normalizes an explicit default :443 port to an empty .port value,
-        // so reject ports in the raw authority before parsing.
         if (!authority || authority.includes("@") || authority.includes(":")) continue;
         const url = new URL(rawUrl);
         const host = url.hostname.toLowerCase();
-        // Exactly two labels precede workers.dev: Worker name + account subdomain.
-        // Match the generator's 3–63 character Workers subdomain constraint.
         const validWorkerHost =
           /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.[a-z0-9](?:[a-z0-9-]{1,61}[a-z0-9])\.workers\.dev$/i.test(host);
         if (url.protocol !== "https:" || url.username || url.password || url.port ||
@@ -45,9 +41,18 @@ export function parseCoreHosts(raw: string | undefined): string[] {
     return [];
   }
 }
+function parseCoreHostSlots(raw: string | undefined): string[] {
+  try {
+    const parsed: unknown = JSON.parse(raw || "[]");
+    if (!Array.isArray(parsed)) return [];
+    return parsed.map(value => typeof value === "string" ? (parseCoreHosts(JSON.stringify([value]))[0] || "") : "");
+  } catch {
+    return [];
+  }
+}
 function coreBindings(env: Env): Fetcher[] {
   const services = [env.CORE_01, env.CORE_02, env.CORE_03, env.CORE_04, env.CORE_05, env.CORE_06, env.CORE_07];
-  const hosts = parseCoreHosts(env.CORE_HOSTS_JSON);
+  const hosts = parseCoreHostSlots(env.CORE_HOSTS_JSON);
   return services.map((service, index) => ({
     async fetch(request: Request): Promise<Response> {
       let serviceResponse: Response | undefined;
@@ -91,6 +96,16 @@ function coreBindings(env: Env): Fetcher[] {
       }
     }
   }));
+}
+function activeCoreBindings(env: Env): Array<{ binding: Fetcher; coreId: string }> {
+  const services = [env.CORE_01, env.CORE_02, env.CORE_03, env.CORE_04, env.CORE_05, env.CORE_06, env.CORE_07];
+  const hosts = parseCoreHostSlots(env.CORE_HOSTS_JSON);
+  return coreBindings(env).map((binding, index) => ({
+    binding,
+    coreId: String(index + 1).padStart(2, "0"),
+    active: !!services[index] || !!hosts[index]
+  })).filter((slot): slot is { binding: Fetcher; coreId: string; active: true } => slot.active)
+    .map(({ binding, coreId }) => ({ binding, coreId }));
 }
 function radarBindings(env:Env):Array<Fetcher|undefined>{return [env.RADAR_01,env.RADAR_02,env.RADAR_03,env.RADAR_04];}
 let coreHealthCacheUntil = 0;
@@ -172,18 +187,20 @@ export default {
    return json({ok:true,role:"coordinator",cluster:"ZERYNX CORE i7",status:"ready",readiness_scope:"coordinator_runtime",main_worker_count:22,total_worker_count:27});
   }
   if(request.method==="GET"&&url.pathname==="/api/v1/health"){
-   const cores = coreBindings(env);
+   const coreSlots = activeCoreBindings(env);
+   const cores = coreSlots.map(slot => slot.binding);
+   const coreIds = coreSlots.map(slot => slot.coreId);
    const radars = radarBindings(env).filter((x): x is Fetcher => !!x);
    const testers = [env.TESTER_01, env.TESTER_02, env.TESTER_03].filter((x): x is Fetcher => !!x);
    const optimizer = env.OPTIMIZER ? [env.OPTIMIZER] : [];
-   const checkGroup = async (items: Fetcher[], path: string, role: string) => Promise.all(items.map(async (binding, index) => {
+   const checkGroup = async (items: Fetcher[], path: string, role: string, expectedIds?: string[]) => Promise.all(items.map(async (binding, index) => {
      try {
        const response = await binding.fetch(new Request("https://internal" + path));
        const body = await response.json().catch(() => null) as Record<string, unknown> | null;
-       const expectedCoreId = String(index + 1).padStart(2, "0");
+       const expectedCoreId = expectedIds?.[index] || String(index + 1).padStart(2, "0");
        const identityMatch = role !== "core" || body?.core_id === expectedCoreId;
        const base = {
-         index: index + 1,
+         index: role === "core" ? Number(expectedCoreId) : index + 1,
          ok: response.ok && body?.ok === true && body?.role === role && identityMatch,
          status: response.status,
          role: body?.role || null
@@ -226,11 +243,11 @@ export default {
      }
    }));
    const [coreChecks,radarChecks,testerChecks,optimizerChecks]=await Promise.all([
-    checkGroup(cores,"/api/v1/health","core"),checkGroup(radars,"/health","radar"),checkGroup(testers,"/health","tester"),checkGroup(optimizer,"/health","optimizer")
+    checkGroup(cores,"/api/v1/health","core",coreIds),checkGroup(radars,"/health","radar"),checkGroup(testers,"/health","tester"),checkGroup(optimizer,"/health","optimizer")
    ]);
    const all=[...coreChecks,...radarChecks,...testerChecks,...optimizerChecks];
-   const ok=cores.length===CORE_COUNT&&radars.length===4&&testers.length===3&&optimizer.length===1&&all.every(x=>x.ok);
-   return json({ok,role:"coordinator",cluster:"ZERYNX CORE i7",readiness_scope:"all_dependencies",main_worker_count:22,total_worker_count:27,cores:coreChecks,radars:radarChecks,testers:testerChecks,optimizer:optimizerChecks,endpoints:{health:"GET /health",full_health:"GET /api/v1/health",radar_refresh:"POST /internal/radar/refresh",config_test:"POST /internal/config/test"}},ok?200:503);
+   const ok=cores.length>=1&&radars.length===4&&testers.length===3&&optimizer.length===1&&all.every(x=>x.ok);
+   return json({ok,role:"coordinator",cluster:"ZERYNX CORE i7",readiness_scope:"all_dependencies",configured_core_count:cores.length,expected_core_count:CORE_COUNT,main_worker_count:22,total_worker_count:27,cores:coreChecks,radars:radarChecks,testers:testerChecks,optimizer:optimizerChecks,endpoints:{health:"GET /health",full_health:"GET /api/v1/health",radar_refresh:"POST /internal/radar/refresh",config_test:"POST /internal/config/test"}},ok?200:503);
   }
   if(request.method==="POST"&&url.pathname==="/internal/radar/refresh"){
    if(!tokenOk(request,env.CLUSTER_INTERNAL_TOKEN))return json({ok:false,error:"UNAUTHORIZED"},401);
