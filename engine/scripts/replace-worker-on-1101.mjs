@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { readFile, writeFile, rm } from "node:fs/promises";
+import { readFile, writeFile, rm, appendFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -93,6 +93,11 @@ async function waitSettings(worker) {
   }
   throw new Error("Candidate Worker settings/bindings did not become visible.");
 }
+async function writeCoreOutput(originalWorker, value) {
+  const match = /^zerynx-core-(\d{2})-v2$/.exec(originalWorker);
+  if (!match || !process.env.GITHUB_OUTPUT) return;
+  await appendFile(process.env.GITHUB_OUTPUT, "core_" + match[1] + "=" + value + "\n");
+}
 async function main() {
   if (!configPath || !paths.length) throw new Error("Missing --config or --probe-path.");
   if (!/^[a-f0-9]{32}$/i.test(account) || token.length < 32) throw new Error("Cloudflare account ID/API token missing or invalid.");
@@ -105,6 +110,7 @@ async function main() {
   const run = String(process.env.GITHUB_RUN_ID || Date.now()).replace(/[^0-9]/g, "").slice(-12);
   const attempt = String(process.env.GITHUB_RUN_ATTEMPT || "1").replace(/[^0-9]/g, "").slice(-2) || "1";
   const candidate = (originalWorker + "-r" + run + "a" + attempt).slice(0, 63).replace(/-+$/g, "");
+  const testerSuffix = "-r" + run + "a" + attempt;
   const base = "https://" + candidate + "." + subdomain + ".workers.dev";
 
   let confirmed1101 = false;
@@ -119,6 +125,7 @@ async function main() {
   }
   if (!confirmed1101) {
     console.log("NO_CONFIRMED_1101: original Worker left untouched; no candidate deployed.");
+    await writeCoreOutput(originalWorker, originalWorker);
     return;
   }
   if (args.includes("--check-only")) {
@@ -142,7 +149,12 @@ async function main() {
 
   const candidateConfig = configPath + ".candidate-" + run + "-" + attempt + ".toml";
   try {
-    const renamedBase = original.replace(/^name\s*=\s*"[^"]+"/im, 'name = "' + candidate + '"');
+    let renamedBase = original.replace(/^name\s*=\s*"[^"]+"/im, 'name = "' + candidate + '"');
+    if (process.env.ZERYNX_TESTER_CANDIDATES === "true") {
+      for (const index of ["01", "02", "03"]) {
+        renamedBase = renamedBase.replaceAll('service = "zerynx-config-tester-' + index + '"', 'service = "zerynx-config-tester-' + index + testerSuffix + '"' );
+      }
+    }
     let providedSecretNames = [];
     if (secretFile) {
       const secretPayload = JSON.parse(await readFile(secretFile, "utf8"));
@@ -180,6 +192,7 @@ async function main() {
     }
     if (!healthy) throw new Error("Candidate " + candidate + " failed readiness probes. Original Worker remains untouched; diagnose and deploy another uniquely named candidate.");
     console.log("CANDIDATE_HEALTHY " + candidate);
+    await writeCoreOutput(originalWorker, candidate);
     console.log("CUTOVER_NOT_PERFORMED: update dependent Service Bindings only after explicit health and integration validation.");
   } finally {
     await rm(candidateConfig, { force: true });
