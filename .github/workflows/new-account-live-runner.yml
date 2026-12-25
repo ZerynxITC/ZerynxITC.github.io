@@ -1,0 +1,31 @@
+name: ZERYNX — New account live deployment
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "engine/scripts/deploy-new-account-live.sh"
+      - ".github/workflows/new-account-live-runner.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: zerynx-new-account-live-runner
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment: cloudflare-production
+    timeout-minutes: 120
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Deploy synchronized live service plane
+        working-directory: engine
+        run: bash scripts/deploy-new-account-live.sh
