@@ -107,7 +107,7 @@ for (const worker of MAIN_WORKERS) {
   } else if (worker.role === "subscription") {
     config = common(worker.name, "../subscription-worker.ts", "", service("CORE", "zerynx-coordinator-01"), true);
   } else if (worker.role === "optimizer") {
-    config = common(worker.name, "../optimizer-worker.ts", "", "", true);
+    config = common(dependencyServiceName(worker.name), "../optimizer-worker.ts", "", "", true);
   } else if (worker.role === "coordinator") {
     const vars = [
       `RADAR_HOSTS_JSON = ${toml(JSON.stringify(gatewayHosts))}`,
