@@ -1,0 +1,184 @@
+name: ZERYNX — Expand healthy Core pool (candidate-first, 1101 quarantine)
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/new-account-core-pool.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: zerynx-new-account-core-pool
+  cancel-in-progress: false
+
+jobs:
+  deploy-pool:
+    runs-on: ubuntu-latest
+    environment: cloudflare-production
+    timeout-minutes: 90
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CF_ALLOW_RESOURCE_CREATE: "false"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Resolve and guard the new account
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "${#CLOUDFLARE_API_TOKEN}" -ge 32 || { echo "::error::Cloudflare token missing"; exit 1; }
+          api() { curl --fail-with-body --silent --show-error --retry 4 --retry-all-errors --retry-delay 2 -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" -H "Content-Type: application/json" "$1"; }
+          accounts="$(api "https://api.cloudflare.com/client/v4/accounts?per_page=100")"
+          count="$(jq '.result|length' <<<"$accounts")"
+          if [[ "$count" == "1" ]]; then account_id="$(jq -r '.result[0].id' <<<"$accounts")"; else
+            matches="$(jq '[.result[]|select((.name//""|ascii_downcase|contains("zerynx")))]|length' <<<"$accounts")"
+            [[ "$matches" == "1" ]] || { echo "::error::Account selection is ambiguous"; exit 1; }
+            account_id="$(jq -r '[.result[]|select((.name//""|ascii_downcase|contains("zerynx")))][0].id' <<<"$accounts")"
+          fi
+          [[ "$account_id" =~ ^[a-fA-F0-9]{32}$ ]] || { echo "::error::Invalid account ID"; exit 1; }
+          echo "::add-mask::$account_id"
+          meta="$(api "https://api.cloudflare.com/client/v4/accounts/$account_id/workers/subdomain")"
+          subdomain="$(jq -r '.result.subdomain//empty' <<<"$meta")"
+          [[ "$subdomain" == "m-mamad2030" ]] || { echo "::error::Expected m-mamad2030; refusing deployment"; exit 1; }
+          {
+            echo "CF_ACCOUNT_ID=$account_id"
+            echo "CLOUDFLARE_ACCOUNT_ID=$account_id"
+            echo "CF_WORKERS_SUBDOMAIN=$subdomain"
+          } >> "$GITHUB_ENV"
+      - name: Install, verify tests, reuse storage and generate per-Core configs
+        working-directory: engine
+        run: |
+          npm install --no-audit --no-fund
+          npm run typecheck
+          npm test
+          node scripts/provision-cloudflare.mjs
+          node --experimental-strip-types cluster/generate-configs.mjs
+          npm run validate:fleet
+      - name: Reuse the three already healthy Tester workers
+        shell: bash
+        run: |
+          set -euo pipefail
+          for index in 01 02 03; do
+            worker="zerynx-config-tester-$index"
+            response="$(mktemp)"
+            status="$(curl -sS --max-time 15 -o "$response" -w '%{http_code}' "https://$worker.$CF_WORKERS_SUBDOMAIN.workers.dev/health?pool_probe=$GITHUB_RUN_ID" || true)"
+            if [[ "$status" != "200" ]] || ! jq -e '.ok==true' "$response" >/dev/null 2>&1; then
+              cat "$response"
+              rm -f "$response"
+              echo "::error::Tester $index is no longer healthy; stopping before Core pool expansion."
+              exit 1
+            fi
+            rm -f "$response"
+            echo "TESTER_$index_HEALTHY"
+            echo "TESTER_${index}_NAME=$worker" >> "$GITHUB_ENV"
+          done
+      - name: Deploy Core 02 through 07 as unique candidates; quarantine only confirmed 1101
+        working-directory: engine
+        shell: bash
+        run: |
+          set -euo pipefail
+          secrets_file="$(mktemp)"
+          response="$(mktemp)"
+          config="cluster/generated/core-pool-candidate.toml"
+          trap 'rm -f "$secrets_file" "$response" "$config"' EXIT
+          tester_token="$(openssl rand -hex 32)"
+          admin_token="$(openssl rand -hex 32)"
+          usage_token="$(openssl rand -hex 32)"
+          internal_json="$(jq -cn --arg admin "$admin_token" --arg usage "$usage_token" '{admin:$admin,usage:$usage}')"
+          for secret in "$tester_token" "$admin_token" "$usage_token" "$internal_json"; do echo "::add-mask::$secret"; done
+          jq -n --arg tester "$tester_token" --arg internal "$internal_json" '{TESTER_TOKEN:$tester,INTERNAL_TOKENS_JSON:$internal}' > "$secrets_file"
+          chmod 600 "$secrets_file"
+          healthy_count=1
+          summary="Core 01: zerynx-core-01-candidate-03 (healthy, independently verified)\n"
+          probe_with_propagation() {
+            local base="$1" path="$2" attempt_no status
+            for attempt_no in $(seq 1 12); do
+              status="$(curl -sS --max-time 20 -o "$response" -w '%{http_code}' "$base$path?probe=$GITHUB_RUN_ID-$attempt_no" || true)"
+              if grep -Eqi 'error code:? 1042' "$response"; then
+                echo "Worker route propagation 1042; retry $attempt_no/12." >&2
+                sleep 10
+                continue
+              fi
+              printf '%s' "$status"
+              return 0
+            done
+            printf '1042'
+          }
+          for index in 02 03 04 05 06 07; do
+            source_config="cluster/generated/wrangler.zerynx-core-$index-v2.toml"
+            core_ok=0
+            for attempt in 01 02 03; do
+              candidate="zerynx-core-$index-candidate-$attempt"
+              sed -e "s/name = \"zerynx-core-$index-v2\"/name = \"$candidate\"/" \
+                -e "s/service = \"zerynx-config-tester-01\"/service = \"$TESTER_01_NAME\"/" \
+                -e "s/service = \"zerynx-config-tester-02\"/service = \"$TESTER_02_NAME\"/" \
+                -e "s/service = \"zerynx-config-tester-03\"/service = \"$TESTER_03_NAME\"/" \
+                "$source_config" > "$config"
+              grep -q "name = \"$candidate\"" "$config" || { echo "::error::Candidate identity mismatch for Core $index"; exit 1; }
+              scripts="$(curl -sS --max-time 20 -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "https://api.cloudflare.com/client/v4/accounts/$CF_ACCOUNT_ID/workers/scripts")"
+              exists="$(jq -r --arg name "$candidate" '[.result[]? | select(.id==$name)] | length' <<<"$scripts")"
+              if [[ "$exists" == "1" ]]; then
+                echo "$candidate exists; reusing without overwrite."
+              else
+                echo "Deploying isolated $candidate."
+                npx wrangler deploy --config "$config" --secrets-file "$secrets_file"
+              fi
+              base="https://$candidate.$CF_WORKERS_SUBDOMAIN.workers.dev"
+              runtime_status="$(probe_with_propagation "$base" "/__runtime")"
+              if grep -Eqi 'error code:? 1101|worker threw exception|exception while executing' "$response"; then
+                echo "::error::RUNTIME_1101 $candidate; quarantined, preserved, and excluded from the pool."
+                summary+="Core $index candidate $attempt: QUARANTINED_1101\n"
+                continue
+              fi
+              if [[ "$runtime_status" != "200" ]] || ! jq -e --arg id "$index" '.ok==true and .role=="core" and .core_id==$id' "$response" >/dev/null 2>&1; then
+                cat "$response"
+                echo "::error::Core $index runtime probe failed without confirmed 1101; stopping for diagnosis."
+                exit 1
+              fi
+              config_status="$(probe_with_propagation "$base" "/__config")"
+              if grep -Eqi 'error code:? 1101|worker threw exception|exception while executing' "$response"; then
+                echo "::error::RUNTIME_1101 $candidate configuration probe; quarantined."
+                summary+="Core $index candidate $attempt: QUARANTINED_1101_CONFIG\n"
+                continue
+              fi
+              if [[ "$config_status" != "200" ]] || ! jq -e '.ok==true' "$response" >/dev/null 2>&1; then
+                cat "$response"
+                echo "::error::Core $index config probe failed without confirmed 1101; stopping for diagnosis."
+                exit 1
+              fi
+              health_status="$(probe_with_propagation "$base" "/health")"
+              if grep -Eqi 'error code:? 1101|worker threw exception|exception while executing' "$response"; then
+                echo "::error::RUNTIME_1101 $candidate dependency health; quarantined."
+                summary+="Core $index candidate $attempt: QUARANTINED_1101_HEALTH\n"
+                continue
+              fi
+              if [[ "$health_status" == "200" ]] && jq -e --arg id "$index" '.ok==true and .role=="core" and .core_id==$id and .databases.main==true and .databases.radar==true and .databases.telemetry==true and .kv.rate_limit==true and .kv.bot_state==true' "$response" >/dev/null 2>&1; then
+                echo "CORE_${index}_HEALTHY=$candidate"
+                echo "CORE_${index}_WORKER_NAME=$candidate" >> "$GITHUB_ENV"
+                summary+="Core $index: $candidate (healthy)\n"
+                healthy_count=$((healthy_count+1))
+                core_ok=1
+                break
+              fi
+              cat "$response"
+              echo "::error::Core $index dependency health failed without confirmed 1101; stopping for diagnosis."
+              exit 1
+            done
+            if [[ "$core_ok" != "1" ]]; then
+              summary+="Core $index: no healthy candidate after three confirmed 1101 failures\n"
+              echo "::warning::Core $index has no healthy candidate; it remains out of service."
+            fi
+          done
+          {
+            echo "## Verified Core pool"
+            echo
+            echo -e "$summary"
+            echo "Healthy Core count: $healthy_count / 7"
+            echo "No failed candidate was deleted or overwritten. No Gateway/Coordinator cutover performed."
+          } >> "$GITHUB_STEP_SUMMARY"
+          echo "HEALTHY_CORE_COUNT=$healthy_count"
+          [[ "$healthy_count" -ge 1 ]] || { echo "::error::No healthy Core remains"; exit 1; }
