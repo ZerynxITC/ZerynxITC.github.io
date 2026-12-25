@@ -136,8 +136,9 @@ jobs:
               fi
               if [[ "$runtime_status" != "200" ]] || ! jq -e --arg id "$index" '.ok==true and .role=="core" and .core_id==$id' "$response" >/dev/null 2>&1; then
                 cat "$response"
-                echo "::error::Core $index runtime probe failed without confirmed 1101; stopping for diagnosis."
-                exit 1
+                echo "::warning::Core $index candidate $attempt runtime probe failed without confirmed 1101; preserve it and try a fresh candidate."
+                summary+="Core $index candidate $attempt: UNRESOLVED_RUNTIME_NON_1101\n"
+                continue
               fi
               config_status="$(probe_with_propagation "$base" "/__config")"
               if grep -Eqi 'error code:? 1101|worker threw exception|exception while executing' "$response"; then
@@ -147,8 +148,9 @@ jobs:
               fi
               if [[ "$config_status" != "200" ]] || ! jq -e '.ok==true' "$response" >/dev/null 2>&1; then
                 cat "$response"
-                echo "::error::Core $index config probe failed without confirmed 1101; stopping for diagnosis."
-                exit 1
+                echo "::warning::Core $index candidate $attempt config probe failed without confirmed 1101; preserve it and try a fresh candidate."
+                summary+="Core $index candidate $attempt: UNRESOLVED_CONFIG_NON_1101\n"
+                continue
               fi
               health_status="$(probe_with_propagation "$base" "/health")"
               if grep -Eqi 'error code:? 1101|worker threw exception|exception while executing' "$response"; then
@@ -165,12 +167,13 @@ jobs:
                 break
               fi
               cat "$response"
-              echo "::error::Core $index dependency health failed without confirmed 1101; stopping for diagnosis."
-              exit 1
+              echo "::warning::Core $index candidate $attempt dependency health failed without confirmed 1101; preserve it and try a fresh candidate."
+              summary+="Core $index candidate $attempt: UNRESOLVED_HEALTH_NON_1101\n"
+              continue
             done
             if [[ "$core_ok" != "1" ]]; then
-              summary+="Core $index: no healthy candidate after three confirmed 1101 failures\n"
-              echo "::warning::Core $index has no healthy candidate; it remains out of service."
+              summary+="Core $index: no healthy candidate after three isolated attempts; failures retained for diagnosis\n"
+              echo "::warning::Core $index has no healthy candidate; all failed candidates remain preserved and out of service."
             fi
           done
           {
