@@ -21,7 +21,9 @@ test("an unconfirmed or check-only incident never deploys a candidate", () => {
 });
 
 test("candidate uses a distinct name and preserves relative Wrangler entrypoint paths", () => {
-  assert.match(helper, /const candidate = \(originalWorker \+ "-r" \+ run \+ "a" \+ attempt\)/);
+  assert.match(helper, /const candidate = \(originalWorker \+ \(candidateSuffix \|\| \("-r" \+ run \+ "a" \+ attempt\)\)\)/);
+  assert.match(helper, /candidateAlreadyExists && !reuseCandidate/);
+  assert.match(helper, /REUSING_EXISTING_CANDIDATE/);
   assert.match(helper, /const candidateConfig = configPath \+ "\.candidate-/);
   assert.match(helper, /original\.replace\(\/\^name/);
   assert.match(helper, /Refusing to overwrite existing candidate/);
