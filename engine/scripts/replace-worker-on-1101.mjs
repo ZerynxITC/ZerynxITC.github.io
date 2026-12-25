@@ -32,11 +32,8 @@ function preserveMissingPlainTextBindings(config, bindings) {
   for (const binding of bindings) {
     const name = String(binding?.name || "");
     if (!name) continue;
-    const escapedName = name.replace(/[.*+?^$()|[\]\\]/g, "\\function bindingSignature(bindings) {
-  return bindings.map(x => String(x?.name || "") + ":" + String(x?.type || "")).sort();
-}
-");
-    if (new RegExp("^" + escapedName + "\\s*=", "m").test(varsBlock)) continue;
+    const alreadyPresent = varsBlock.split(/\r?\n/).some(line => line.trim().startsWith(name + " ="));
+    if (alreadyPresent) continue;
     if (binding.type === "plain_text") {
       if (typeof binding.text !== "string") throw new Error("Original plain-text binding " + name + " has no readable value; refusing to guess it.");
       additions.push(name + " = " + JSON.stringify(binding.text));
