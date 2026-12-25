@@ -76,11 +76,11 @@ head_sampling_rate = 1.0
 TOML
           restore() {
             local failed=0 payload status
-            rm -f "$smoke" "$full" "$full.tmp"
             npx wrangler deploy --config "$full" >/dev/null 2>&1 || failed=1
             payload="$(jq -cn --arg version "$known_good" '{strategy:"percentage",versions:[{percentage:100,version_id:$version}]} ')"
             status="$(curl -sS --max-time 30 -X POST -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" -H "Content-Type: application/json" --data "$payload" -o "$RUNNER_TEMP/restore.json" -w '%{http_code}' "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/scripts/$worker/deployments?force=true" || true)"
             if [[ "$status" == "200" ]] && jq -e '.success == true' "$RUNNER_TEMP/restore.json" >/dev/null; then echo "RESTORED_KNOWN_GOOD_CODE_VERSION $known_good"; else echo "::error::Failed to restore known-good Core code"; jq -c '.errors' "$RUNNER_TEMP/restore.json" || true; failed=1; fi
+            rm -f "$smoke" "$full" "$full.tmp"
             [[ "$failed" == "0" ]] || return 1
           }
           trap restore EXIT
