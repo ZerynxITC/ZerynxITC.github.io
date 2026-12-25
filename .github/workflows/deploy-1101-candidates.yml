@@ -1,5 +1,5 @@
 name: ZERYNX — Non-destructive 1101 candidate recovery
-# Triggered again after candidate-script safety fixes.
+# Triggered again after latest candidate-script validation fix.
 
 on:
   workflow_dispatch:
