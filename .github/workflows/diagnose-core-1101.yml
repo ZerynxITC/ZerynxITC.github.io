@@ -1,0 +1,75 @@
+name: ZERYNX — Diagnose Core 1101 without deployment
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/diagnose-core-1101.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: zerynx-core-1101-diagnostics
+  cancel-in-progress: false
+
+jobs:
+  diagnose:
+    runs-on: ubuntu-latest
+    environment: cloudflare-production
+    timeout-minutes: 10
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CF_WORKER: zerynx-core-01-v2-r51764757869a1
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install Wrangler
+        working-directory: engine
+        run: npm install --no-audit --no-fund
+
+      - name: Resolve Cloudflare account
+        shell: bash
+        run: |
+          set -euo pipefail
+          accounts="$(curl --fail-with-body --silent --show-error -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "https://api.cloudflare.com/client/v4/accounts?per_page=100")"
+          account_id="$(echo "$accounts" | jq -r '[.result[]|select((.name//""|ascii_downcase|contains("zerynx")))]|if length==1 then .[0].id else empty end')"
+          [[ "$account_id" =~ ^[a-fA-F0-9]{32}$ ]] || { echo "::error::Cloudflare account could not be uniquely identified"; exit 1; }
+          echo "::add-mask::$account_id"
+          echo "CLOUDFLARE_ACCOUNT_ID=$account_id" >> "$GITHUB_ENV"
+
+      - name: Inspect Worker binding names only
+        shell: bash
+        run: |
+          set -euo pipefail
+          settings="$(curl --fail-with-body --silent --show-error -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/scripts/$CF_WORKER/settings")"
+          echo "$settings" | jq -e '.success == true and (.result.bindings|type=="array")' >/dev/null
+          echo "$settings" | jq -r '.result.bindings[] | [.name,.type] | @tsv' | sort
+          echo "Binding values and secret contents were not requested or printed."
+
+      - name: Capture runtime exception while probing the failing Worker
+        working-directory: engine
+        shell: bash
+        run: |
+          set -euo pipefail
+          log="$RUNNER_TEMP/zerynx-core-tail.jsonl"
+          timeout 25s npx wrangler tail "$CF_WORKER" --format json > "$log" 2>&1 &
+          tail_pid=$!
+          sleep 3
+          base="https://$CF_WORKER.47-agent.workers.dev"
+          for path in /__runtime /__config /api/v1/health; do
+            curl -sS --max-time 10 -H "Cache-Control: no-store" -o /dev/null "$base$path?diagnostic=$GITHUB_RUN_ID" || true
+            sleep 1
+          done
+          wait "$tail_pid" || true
+          echo "=== Sanitized runtime exceptions ==="
+          if jq -e . "$log" >/dev/null 2>&1; then
+            jq -r 'select(.outcome == "exception") | .exceptions[]? | ((.name // "Exception") + ": " + (.message // "no message")) + (if (.stack // .stack_trace // "") == "" then "" else "\n" + (.stack // .stack_trace) end)' "$log" | head -c 12000
+          else
+            grep -Ei 'exception|uncaught|TypeError|ReferenceError|SyntaxError|Error:' "$log" | sed -E 's/(Bearer )[A-Za-z0-9._~-]+/\1[REDACTED]/g' | head -c 12000 || true
+          fi
+          echo
+          echo "=== Diagnostic complete; no Worker was deployed, deleted or modified. ==="
