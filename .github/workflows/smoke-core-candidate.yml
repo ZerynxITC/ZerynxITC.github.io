@@ -11,7 +11,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: zerynx-core01-smoke
+  group: zerynx-core01-smoke-v2
   cancel-in-progress: false
 
 jobs:
@@ -67,7 +67,7 @@ jobs:
           base="cluster/generated/wrangler.zerynx-core-01-v2.toml"
           smoke="cluster/generated/wrangler.zerynx-core-01-v2.smoke.toml"
           sed -e 's/^name = "zerynx-core-01-v2"$/name = "zerynx-core-01-v2-r51764757869a1"/' -e 's#^main = "../../src/core-entry.ts"$#main = "../../src/core-smoke.ts"#' "$base" > "$smoke"
-          subvar='SUBSCRIPTION_HOSTS_JSON = "[\"zerynx-subscription-01.47-agent.workers.dev\",\"zerynx-subscription-02.47-agent.workers.dev\"]"'
+          subvar="SUBSCRIPTION_HOSTS_JSON = '[\"zerynx-subscription-01.47-agent.workers.dev\",\"zerynx-subscription-02.47-agent.workers.dev\"]'"
           awk -v line="$subvar" '/^\[vars\]$/ { print; print line; next } { print }' "$smoke" > "$smoke.tmp"
           mv "$smoke.tmp" "$smoke"
           npx wrangler deploy --config "$smoke"
