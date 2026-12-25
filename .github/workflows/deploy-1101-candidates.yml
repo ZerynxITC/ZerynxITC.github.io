@@ -8,6 +8,7 @@ on:
     paths:
       - ".github/workflows/deploy-1101-candidates.yml"
       - "engine/scripts/replace-worker-on-1101.mjs"
+      - "engine/cluster/generate-configs.mjs"
 
 permissions:
   contents: read
