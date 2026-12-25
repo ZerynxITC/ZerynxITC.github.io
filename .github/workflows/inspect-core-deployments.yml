@@ -36,6 +36,8 @@ jobs:
             echo "$versions" | jq -c '{success,errors,result_type:(.result|type),result_keys:(.result|keys?)}'
             echo "$versions" | jq -c '.result.items[]? | {id,number,metadata,annotations,bindings:(.resources.bindings // [])|map({name,type})}'
           done
-          echo "=== CORE01 SETTINGS (binding names/types only) ==="
-          settings="$(curl --fail-with-body --silent --show-error -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "https://api.cloudflare.com/client/v4/accounts/$account_id/workers/scripts/zerynx-core-01-v2-r51764757869a1/settings")"
-          echo "$settings" | jq -c '{success,errors,compatibility_date:.result.compatibility_date,compatibility_flags:.result.compatibility_flags,workers_dev:.result.workers_dev,bindings:(.result.bindings // [] | map(if .type=="secret_text" then {name,type} elif .type=="d1" then {name,type,id} elif .type=="kv_namespace" then {name,type,namespace_id} elif .type=="service" then {name,type,service,environment} else {name,type,text:(if ((.name|ascii_downcase|contains("token")) or (.name|ascii_downcase|contains("secret"))) then "[redacted]" else .text end)} end))}'
+          for worker in zerynx-core-01-v2-r51764757869a1 zerynx-core-02-v2-r51764757869a1 zerynx-config-tester-01-r51764757869a1 zerynx-config-tester-01 zerynx-core-01-v2; do
+            echo "=== SETTINGS $worker ==="
+            settings="$(curl --fail-with-body --silent --show-error -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "https://api.cloudflare.com/client/v4/accounts/$account_id/workers/scripts/$worker/settings")"
+            echo "$settings" | jq -c '{success,errors,result_keys:(.result|keys),compatibility_date:.result.compatibility_date,compatibility_flags:.result.compatibility_flags,workers_dev:.result.workers_dev,usage_model:.result.usage_model,limits:.result.limits,placement:.result.placement,tail_consumers:.result.tail_consumers,logpush:.result.logpush,observability:.result.observability,bindings:(.result.bindings // [] | map(if .type=="secret_text" then {name,type} elif .type=="d1" then {name,type,id} elif .type=="kv_namespace" then {name,type,namespace_id} elif .type=="service" then {name,type,service,environment} else {name,type,text:(if ((.name|ascii_downcase|contains("token")) or (.name|ascii_downcase|contains("secret"))) then "[redacted]" else .text end)} end))}'
+          done
