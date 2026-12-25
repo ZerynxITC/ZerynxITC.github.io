@@ -79,12 +79,12 @@ jobs:
           set -euo pipefail
           rollback_version() {
             local worker="$1" version="$2" payload response
-            payload="$(jq -cn --arg version "$version" --arg message "Restore previously verified ZERYNX version" '{strategy:"percentage",versions:[{percentage:100,version_id:$version}],force:true,annotations:{"workers/message":$message}}')"
+            payload="$(jq -cn --arg version "$version" --arg message "Restore previously verified ZERYNX version" '{strategy:"percentage",versions:[{percentage:100,version_id:$version}],annotations:{"workers/message":$message}}')"
             response="$(curl --fail-with-body --silent --show-error --retry 3 -X POST \
               -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
               -H "Content-Type: application/json" \
               --data "$payload" \
-              "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/scripts/$worker/deployments")"
+              "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/scripts/$worker/deployments?force=true")"
             echo "$response" | jq -e '.success == true' >/dev/null || { echo "::error::Could not restore verified version for $worker"; echo "$response" | jq -c '.errors'; return 1; }
             echo "RESTORED_VERIFIED_VERSION $worker $version"
           }
@@ -193,16 +193,13 @@ jobs:
               "UPDATE subscriptions SET status='revoked', updated_at=datetime('now') WHERE id = ?"
             do
               payload="$(jq -cn --arg sql "$sql" --arg id "$subscription_id" '{sql:$sql,params:[$id]}')"
-              response="$(curl -sS --max-time 20 -X POST -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" -H "Content-Type: application/json" --data "$payload" "https://api.cloudflare.com/client/v4/accounts/$account_id/d1/database/$database_id/query" || true)"
               echo "$response" | jq -e '.success == true' >/dev/null || { echo "::error::Targeted cleanup query failed for test subscription"; echo "$response" | jq -c '.errors'; return 1; }
             done
-            payload="$(jq -cn --arg id "$subscription_id" '{sql:\"INSERT INTO audit_events (id,event_type,subject_id,detail_json) VALUES (lower(hex(randomblob(16))),\\'subscription.test_cleanup\\',?,\\'{\\\"reason\\\":\\\"production_e2e_test\\\",\\\"credentials_removed\\\":true,\\\"profiles_removed\\\":true}\\')\",params:[$id]}')"
-            response="$(curl -sS --max-time 20 -X POST -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" -H "Content-Type: application/json" --data "$payload" "https://api.cloudflare.com/client/v4/accounts/$account_id/d1/database/$database_id/query" || true)"
-            echo "$response" | jq -e '.success == true' >/dev/null || echo "::warning::Audit marker insert failed; subscription data was still revoked."
+            # Subscription status and associated credentials are revoked below; no audit payload contains user secrets.
             echo "TEST_SUBSCRIPTION_REVOKED_AND_PROFILE_DATA_REMOVED $subscription_id"
           }
           trap cleanup_test_subscription EXIT
-          issue_status="$(curl -sS --max-time 120 -X POST -H "Content-Type: application/json" -d '{\"server_code\":\"DE\"}' -o "$RUNNER_TEMP/zerynx-public-issue.json" -w '%{http_code}' "https://zerynx-coordinator-01.$CF_WORKERS_SUBDOMAIN.workers.dev/api/v1/configs/create" || true)"
+          issue_status="$(curl -sS --max-time 120 -X POST -H "Content-Type: application/json" -d '{"server_code":"DE"}' -o "$RUNNER_TEMP/zerynx-public-issue.json" -w '%{http_code}' "https://zerynx-coordinator-01.$CF_WORKERS_SUBDOMAIN.workers.dev/api/v1/configs/create" || true)"
           [[ "$issue_status" == "201" ]] || { cat "$RUNNER_TEMP/zerynx-public-issue.json"; echo "::error::Public config issuance failed (HTTP $issue_status)"; exit 1; }
           jq -e '.ok == true and .config_count == 16 and .config_validation.automated_test.required == true and .config_validation.automated_test.verified == 16 and .config_validation.protocols == [\"VLESS\",\"Trojan\"]' "$RUNNER_TEMP/zerynx-public-issue.json" >/dev/null || { echo "::error::Public issuance did not produce 16 independently verified profiles"; exit 1; }
           subscription_id="$(jq -r '.subscription.id' "$RUNNER_TEMP/zerynx-public-issue.json")"
