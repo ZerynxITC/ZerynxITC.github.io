@@ -83,9 +83,15 @@ jobs:
           scripts="$(curl -sS --fail-with-body -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "https://api.cloudflare.com/client/v4/accounts/$CF_ACCOUNT_ID/workers/scripts")"
           exists="$(jq -r --arg name "$caller" '[.result[]? | select(.id==$name)]|length' <<<"$scripts")"
           if [[ "$exists" != "1" ]]; then npx wrangler deploy --config cluster/generated/wrangler.zerynx-core-entryfix-binding-caller.toml; fi
-          status="$(curl -sS --max-time 25 -o "$response" -w '%{http_code}' "https://$caller.$CF_WORKERS_SUBDOMAIN.workers.dev/health?probe=$GITHUB_RUN_ID" || true)"
-          if [[ "$status" != "200" ]] || ! jq -e '.ok==true and .status==200 and .body.ok==true and .body.role=="core" and .body.core_id=="01"' "$response" >/dev/null 2>&1; then
-            cat "$response"; rm -f "$response"; echo "::error::Core entrypoint still fails through Service Binding."; exit 1
+          passed=0
+          for attempt in 1 2 3 4 5 6; do
+            status="$(curl -sS --max-time 25 -o "$response" -w '%{http_code}' "https://$caller.$CF_WORKERS_SUBDOMAIN.workers.dev/health?probe=$GITHUB_RUN_ID-$attempt" || true)"
+            if grep -Eqi 'error code:? 1042' "$response"; then sleep 5; continue; fi
+            if [[ "$status" == "200" ]] && jq -e '.ok==true and .status==200 and .body.ok==true and .body.role=="core" and .body.core_id=="01"' "$response" >/dev/null 2>&1; then passed=1; break; fi
+            sleep 5
+          done
+          if [[ "$passed" != "1" ]]; then
+            cat "$response"; rm -f "$response"; echo "::error::Core entrypoint still fails through Service Binding after propagation retries."; exit 1
           fi
           cat "$response"
           rm -f "$response"
