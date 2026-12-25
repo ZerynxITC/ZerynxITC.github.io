@@ -50,6 +50,34 @@ test("Coordinator preserves a Core HTTP 503 and exposes safe dependency diagnost
   assert.deepEqual(body.cores[0].databases, { main: false, radar: true, telemetry: true });
   assert.deepEqual(body.cores[0].kv, { rate_limit: true, bot_state: false });
 });
+test("Coordinator full health accepts a sparse pool of five healthy logical Core IDs", async () => {
+  const env = {
+    CORE_01: { fetch: async () => Response.json({ok:true,role:"core",core_id:"01",databases:{main:true,radar:true,telemetry:true},kv:{rate_limit:true,bot_state:true}}) },
+    CORE_02: { fetch: async () => Response.json({ok:true,role:"core",core_id:"02",databases:{main:true,radar:true,telemetry:true},kv:{rate_limit:true,bot_state:true}}) },
+    CORE_05: { fetch: async () => Response.json({ok:true,role:"core",core_id:"05",databases:{main:true,radar:true,telemetry:true},kv:{rate_limit:true,bot_state:true}}) },
+    CORE_06: { fetch: async () => Response.json({ok:true,role:"core",core_id:"06",databases:{main:true,radar:true,telemetry:true},kv:{rate_limit:true,bot_state:true}}) },
+    CORE_07: { fetch: async () => Response.json({ok:true,role:"core",core_id:"07",databases:{main:true,radar:true,telemetry:true},kv:{rate_limit:true,bot_state:true}}) },
+    CORE_HOSTS_JSON: JSON.stringify(["","","","","","",""]),
+    RADAR_01:{fetch:async()=>Response.json({ok:true,role:"radar"})},
+    RADAR_02:{fetch:async()=>Response.json({ok:true,role:"radar"})},
+    RADAR_03:{fetch:async()=>Response.json({ok:true,role:"radar"})},
+    RADAR_04:{fetch:async()=>Response.json({ok:true,role:"radar"})},
+    TESTER_01:{fetch:async()=>Response.json({ok:true,role:"tester"})},
+    TESTER_02:{fetch:async()=>Response.json({ok:true,role:"tester"})},
+    TESTER_03:{fetch:async()=>Response.json({ok:true,role:"tester"})},
+    OPTIMIZER:{fetch:async()=>Response.json({ok:true,role:"optimizer"})}
+  };
+  const response = await coordinator.fetch(new Request("https://cluster.example/api/v1/health"), env);
+  assert.equal(response.status, 200);
+  const body = await response.json();
+  assert.equal(body.ok, true);
+  assert.equal(body.configured_core_count, 5);
+  assert.equal(body.expected_core_count, 7);
+  assert.deepEqual(body.cores.map(core=>core.core_id), ["01","02","05","06","07"]);
+  assert.ok(body.cores.every(core=>core.ok));
+});
+
+
 test("coordinator exposes health and refuses to route without core bindings",async()=>{
  const health=await coordinator.fetch(new Request("https://cluster.example/health"),{});
  assert.equal(health.status,200);
@@ -137,10 +165,29 @@ test("gateway remains routable with one healthy Core and reports degraded capaci
 });
 
 
-test("generated gateway configs bind directly to all seven cores, not the coordinator", async () => {
+test("gateway remains routable with five configured healthy Core slots and reports degraded capacity", async () => {
+  const env = {};
+  for (const id of ["01","02","05","06","07"]) {
+    env["CORE_"+id] = { fetch: async () => Response.json({ok:true,role:"core",core_id:id}) };
+  }
+  const response = await gateway.fetch(new Request("https://gateway.example/health"), env);
+  assert.equal(response.status, 200);
+  const body = await response.json();
+  assert.equal(body.ok, true);
+  assert.equal(body.configured_cores, 5);
+  assert.equal(body.healthy_cores, 5);
+  assert.equal(body.total_cores, 7);
+  assert.equal(body.status, "degraded");
+});
+
+
+test("generated gateway configs bind only to the selected healthy Core pool, not the coordinator", async () => {
   const generator=await readFile(new URL("../cluster/generate-configs.mjs",import.meta.url),"utf8");
-  assert.match(generator,/Array\.from\(\{length:7\},\(_,i\)=>service\("CORE_0"\+\(i\+1\),coreServiceName\("zerynx-core-0"\+\(i\+1\)\+"-v2"\)\)\)/);
-  assert.match(generator,/worker\.role === "gateway"[\s\S]*?config = common\(worker\.name, "\.\.\/\.\.\/src\/edge-gateway\.ts", "", bindings, true\)/);
+  assert.match(generator,/const coreNameFor = worker =>/);
+  assert.match(generator,/const coreServiceBindings = coreWorkers\\.map/);
+  assert.match(generator,/return name \\? service\\("CORE_" \\+ id, name\\) : ""/);
+  assert.match(generator,/worker\\.role === "gateway"[\\s\\S]*?config = common\\(worker\\.name, "\\.\\.\\/\\.\\.\\/src\\/edge-gateway\\.ts", "", coreServiceBindings, true\\)/);
+  assert.match(generator,/CORE_HOSTS_JSON = \\$\\{toml\\(JSON\\.stringify\\(coreHosts\\)\\)\\}/);
 });
 
 
