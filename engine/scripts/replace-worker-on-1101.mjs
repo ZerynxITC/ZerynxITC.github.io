@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { readFile, writeFile, mkdtemp, rm } from "node:fs/promises";
+import { readFile, writeFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -104,8 +104,7 @@ async function main() {
   console.log("CANDIDATE " + candidate);
   console.log("BINDING_SIGNATURE_CAPTURED " + expectedBindings.length + " bindings");
 
-  const tempDir = await mkdtemp(join(tmpdir(), "zerynx-worker-candidate-"));
-  const candidateConfig = join(tempDir, "wrangler.candidate.toml");
+  const candidateConfig = configPath + ".candidate-" + run + "-" + attempt + ".toml";
   try {
     const renamed = original.replace(/^name\s*=\s*"[^"]+"/im, 'name = "' + candidate + '"');
     await writeFile(candidateConfig, renamed, { mode: 0o600 });
@@ -141,7 +140,7 @@ async function main() {
     console.log("CANDIDATE_HEALTHY " + candidate);
     console.log("CUTOVER_NOT_PERFORMED: update dependent Service Bindings only after explicit health and integration validation.");
   } finally {
-    await rm(tempDir, { recursive: true, force: true });
+    await rm(candidateConfig, { force: true });
   }
 }
 main().catch(error => {
