@@ -1,0 +1,56 @@
+name: ZERYNX — Minimal Tester service-binding control
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/new-account-service-binding-control.yml"
+      - "engine/diagnostics/service-binding-tester-probe.ts"
+
+permissions:
+  contents: read
+
+jobs:
+  diagnose:
+    runs-on: ubuntu-latest
+    environment: cloudflare-production
+    timeout-minutes: 15
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Deploy minimal Tester binding control
+        working-directory: engine
+        shell: bash
+        run: |
+          set -euo pipefail
+          accounts="$(curl -sS --fail-with-body -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "https://api.cloudflare.com/client/v4/accounts?per_page=100")"
+          [[ "$(jq '.result|length' <<<"$accounts")" == "1" ]] || exit 1
+          account_id="$(jq -r '.result[0].id' <<<"$accounts")"
+          echo "::add-mask::$account_id"
+          export CLOUDFLARE_ACCOUNT_ID="$account_id"
+          npm install --no-audit --no-fund
+          mkdir -p cluster/generated
+          cat > cluster/generated/wrangler.zerynx-service-binding-tester-probe.toml <<'TOML'
+          name = "zerynx-service-binding-tester-probe"
+          main = "../../diagnostics/service-binding-tester-probe.ts"
+          compatibility_date = "2024-12-01"
+          workers_dev = true
+          [[services]]
+          binding = "TARGET"
+          service = "zerynx-config-tester-01-live"
+          TOML
+          npx wrangler deploy --config cluster/generated/wrangler.zerynx-service-binding-tester-probe.toml
+          response="$(mktemp)"
+          for attempt in 1 2 3 4 5 6; do
+            status="$(curl -sS --max-time 20 -o "$response" -w '%{http_code}' "https://zerynx-service-binding-tester-probe.m-mamad2030.workers.dev/health?probe=$GITHUB_RUN_ID-$attempt" || true)"
+            if grep -Eqi 'error code:? 1042' "$response"; then sleep 5; continue; fi
+            if [[ "$status" == "200" ]]; then cat "$response"; rm -f "$response"; exit 0; fi
+            sleep 5
+          done
+          cat "$response"
+          rm -f "$response"
+          exit 1
