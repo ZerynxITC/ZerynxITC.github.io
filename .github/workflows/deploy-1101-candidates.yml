@@ -168,6 +168,7 @@ jobs:
           check_json "https://zerynx-coordinator-01.$subdomain.workers.dev/health" '.ok == true and .role == "coordinator" and .readiness_scope == "coordinator_runtime"'
           check_json "https://zerynx-coordinator-01.$subdomain.workers.dev/api/v1/health" '.ok == true and (.cores | length) == 7 and (.radars | length) == 4 and (.testers | length) == 3 and (.optimizer | length) == 1 and ([.cores[],.radars[],.testers[],.optimizer[]] | all(.ok == true))'
           for index in 01 02 03 04; do check_json "https://zerynx-gateway-$index.$subdomain.workers.dev/health" '.ok == true and .role == "gateway" and .configured_cores == 7 and .healthy_cores == 7 and .status == "ready"'; done
+          for index in 01 02 03 04; do check_json "https://zerynx-gateway-$index.$subdomain.workers.dev/api/v1/capacity" '.ok == true and (.plans | length) == 4 and ([.plans[]] | all(.availability == "available" and .issuance_enabled == true))'; done
           site_status="$(curl -sS --max-time 25 -o "$RUNNER_TEMP/zerynx-site.html" -w '%{http_code}' https://zerynxitc.github.io/config.html || true)"
           [[ "$site_status" == "200" ]] || { echo "::error::Official configuration page is not live (HTTP $site_status)"; exit 1; }
           grep -q "zerynx-coordinator-01.$subdomain.workers.dev" "$RUNNER_TEMP/zerynx-site.html" || { echo "::error::Official site API endpoint does not match deployed Workers subdomain"; exit 1; }
