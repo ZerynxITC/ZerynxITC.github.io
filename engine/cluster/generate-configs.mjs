@@ -96,7 +96,7 @@ for (const worker of MAIN_WORKERS) {
       'CONFIG_TESTING_REQUIRED = "true"'
     ].join("\n");
     const extras = d1 + radarD1 + telemetryD1 + kv("RATE_LIMIT", realRate) + kv("BOT_STATE", realState) +
-      [1,2,3].map(i => service("TESTER_0" + i, coordinatorDependencyServiceName("zerynx-config-tester-0" + i))).join("");
+      [1,2,3].map(i => service("TESTER_0" + i, dependencyServiceName("zerynx-config-tester-0" + i))).join("");
     config = common(worker.name, "../../src/core-entry.ts", vars, extras, true);
   } else if (worker.role === "radar") {
     const pool = Number(worker.name.slice(-2));
@@ -119,8 +119,8 @@ for (const worker of MAIN_WORKERS) {
     ].join("\n");
     const bindings = [
       ...Array.from({length:7},(_,i)=>service("CORE_0"+(i+1),coreServiceName("zerynx-core-0"+(i+1)+"-v2"))),
-      ...Array.from({length:4},(_,i)=>service("RADAR_0"+(i+1),dependencyServiceName("zerynx-radar-pool-0"+(i+1)))),
-      ...Array.from({length:3},(_,i)=>service("TESTER_0"+(i+1),dependencyServiceName("zerynx-config-tester-0"+(i+1)))),
+      ...Array.from({length:4},(_,i)=>service("RADAR_0"+(i+1),coordinatorDependencyServiceName("zerynx-radar-pool-0"+(i+1)))),
+      ...Array.from({length:3},(_,i)=>service("TESTER_0"+(i+1),coordinatorDependencyServiceName("zerynx-config-tester-0"+(i+1)))),
       service("OPTIMIZER",coordinatorDependencyServiceName("zerynx-optimizer-01"))
     ].join("");
     config = common(worker.name, "../coordinator-worker.ts", vars, bindings + '[triggers]\ncrons = ["* * * * *"]\n', true);
