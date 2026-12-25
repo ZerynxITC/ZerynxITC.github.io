@@ -141,15 +141,15 @@ test("Coordinator standalone health is independent from Core and dependency bind
   assert.match(coordinator, /url\.pathname==="\/api\/v1\/health"/);
 });
 
-test("Core v2 lazy-loads the app only after independent health routes", () => {
+test("Core v2 keeps health and binding routes independent from heavy runtime imports", () => {
   assert.match(generator, /\.\.\/\.\.\/src\/core-entry\.ts/);
-  assert.doesNotMatch(coreEntry, /^import app from "\.\/app";/m);
-  const healthGate = coreEntry.indexOf("if (isIndependentHealth)");
+  assert.match(coreEntry, /^import type \{ CoreEnv \} from "\.\/core-runtime";/m);
+  assert.doesNotMatch(coreEntry, /^import \{[^}]*dispatchCoreRequest/m);
+  const healthGate = coreEntry.indexOf('if(isGet&&pathname==="/__runtime")');
   const dynamicImport = coreEntry.indexOf('await import("./app")');
   assert.ok(healthGate >= 0 && dynamicImport > healthGate);
-  assert.match(coreRuntime, /const app = appModule;/);
-  assert.match(coreEntry, /if \(isIndependentHealth\) \{\s*return dispatchCoreRequest\(request, env, ctx\);/);
   assert.match(coreEntry, /CORE_APP_LOAD_FAILED/);
+  assert.match(coreRuntime, /const app = appModule;/);
   assert.match(coreRuntime, /ZERYNX_CORE_RUNTIME_CAUGHT/);
   assert.match(coreRuntime, /CORE_RUNTIME_UNAVAILABLE/);
   assert.match(coreRuntime, /return json\(/);
