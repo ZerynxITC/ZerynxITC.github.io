@@ -61,9 +61,38 @@ const coreWorkers = MAIN_WORKERS
 if (coreWorkers.length !== 7 || coreWorkers.some((worker, index) => worker.core !== index + 1)) {
   throw new Error("CORE_WORKER_ORDER_INVALID");
 }
-const coreHosts = coreWorkers.map(worker => "https://" + coreServiceName(worker.name) + "." + subdomain + ".workers.dev");
+let suppliedCorePool = null;
+if (process.env.ZERYNX_CORE_POOL_JSON) {
+  try {
+    suppliedCorePool = JSON.parse(process.env.ZERYNX_CORE_POOL_JSON);
+    if (!suppliedCorePool || typeof suppliedCorePool !== "object" || Array.isArray(suppliedCorePool)) {
+      throw new Error("CORE_POOL_JSON_MUST_BE_OBJECT");
+    }
+  } catch (error) {
+    throw new Error("INVALID_ZERYNX_CORE_POOL_JSON: " + (error instanceof Error ? error.message : "parse failure"));
+  }
+}
+const coreNameFor = worker => {
+  const id = String(worker.core).padStart(2, "0");
+  if (!suppliedCorePool) return coreServiceName(worker.name);
+  const value = suppliedCorePool[id];
+  if (value === null || value === "" || value === undefined) return "";
+  if (typeof value !== "string" || !/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])$/i.test(value)) {
+    throw new Error("INVALID_CORE_POOL_WORKER_NAME_" + id);
+  }
+  return value;
+};
+const coreHosts = coreWorkers.map(worker => {
+  const name = coreNameFor(worker);
+  return name ? "https://" + name + "." + subdomain + ".workers.dev" : "";
+});
 const toml = value => JSON.stringify(String(value));
 const service = (binding, name) => `[[services]]\nbinding = ${toml(binding)}\nservice = ${toml(name)}\n`;
+const coreServiceBindings = coreWorkers.map(worker => {
+  const id = String(worker.core).padStart(2, "0");
+  const name = coreNameFor(worker);
+  return name ? service("CORE_" + id, name) : "";
+}).join("");
 const kv = (binding, id) => `[[kv_namespaces]]\nbinding = ${toml(binding)}\nid = ${toml(id)}\n`;
 const d1 = `[[d1_databases]]\nbinding = "DB"\ndatabase_name = "zerynx-config-engine"\ndatabase_id = ${toml(realD1)}\nmigrations_dir = "../../migrations"\n`;
 const radarD1 = `[[d1_databases]]\nbinding = "RADAR_DB"\ndatabase_name = "zerynx-config-radar"\ndatabase_id = ${toml(realRadarD1)}\nmigrations_dir = "../../radar/migrations"\n`;
@@ -106,8 +135,7 @@ for (const worker of MAIN_WORKERS) {
     const vars = [`ENGINE_BASE_URL = ${toml("https://" + coordinatorHost)}`, `EDGE_HOST_ALLOWLIST = ${toml(JSON.stringify(gatewayHosts))}`].join("\n");
     config = common(dependencyServiceName(worker.name), "../../src/config-probe.ts", vars, "", true);
   } else if (worker.role === "gateway") {
-    const bindings = Array.from({length:7},(_,i)=>service("CORE_0"+(i+1),coreServiceName("zerynx-core-0"+(i+1)+"-v2"))).join("");
-    config = common(worker.name, "../../src/edge-gateway.ts", "", bindings, true);
+    config = common(worker.name, "../../src/edge-gateway.ts", "", coreServiceBindings, true);
   } else if (worker.role === "subscription") {
     config = common(worker.name, "../subscription-worker.ts", "", service("CORE", "zerynx-coordinator-01"), true);
   } else if (worker.role === "optimizer") {
@@ -118,7 +146,7 @@ for (const worker of MAIN_WORKERS) {
       `CORE_HOSTS_JSON = ${toml(JSON.stringify(coreHosts))}`
     ].join("\n");
     const bindings = [
-      ...Array.from({length:7},(_,i)=>service("CORE_0"+(i+1),coreServiceName("zerynx-core-0"+(i+1)+"-v2"))),
+      coreServiceBindings,
       ...Array.from({length:4},(_,i)=>service("RADAR_0"+(i+1),coordinatorDependencyServiceName("zerynx-radar-pool-0"+(i+1)))),
       ...Array.from({length:3},(_,i)=>service("TESTER_0"+(i+1),coordinatorDependencyServiceName("zerynx-config-tester-0"+(i+1)))),
       service("OPTIMIZER",coordinatorDependencyServiceName("zerynx-optimizer-01"))
