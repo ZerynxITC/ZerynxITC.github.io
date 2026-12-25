@@ -66,7 +66,7 @@ jobs:
           [[ "$subdomain" =~ ^[a-zA-Z0-9-]{3,63}$ ]] || {
             echo "::error::Could not read the Workers subdomain. Grant Workers Scripts Read permission and ensure Workers is activated."; exit 1;
           }
-          expected_site_subdomain="47-agent"
+          expected_site_subdomain="m-mamad2030"
           if [[ "$subdomain" != "$expected_site_subdomain" ]]; then
             echo "::error::Cloudflare subdomain ($subdomain) does not match the API hostname hardcoded in config.html ($expected_site_subdomain). Update the site API pool before deploying; refusing to publish an unreachable fleet."
             exit 1
