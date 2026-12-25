@@ -1,4 +1,5 @@
 import { spawnSync } from "node:child_process";
+import { spawnSync } from "node:child_process";
 import { readFile, writeFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -77,13 +78,19 @@ async function main() {
   const candidate = (originalWorker + "-r" + run + "a" + attempt).slice(0, 63).replace(/-+$/g, "");
   const base = "https://" + candidate + "." + subdomain + ".workers.dev";
 
+  let confirmed1101 = false;
   for (const path of paths) {
     const result = await probe("https://" + originalWorker + "." + subdomain + ".workers.dev" + path);
     console.log("PRECHECK " + originalWorker + path + " HTTP " + result.status + " " + result.body.slice(0, 250));
     if (is1101(result.status, result.body)) {
+      confirmed1101 = true;
       console.log("CONFIRMED_1101 " + originalWorker + path);
       break;
     }
+  }
+  if (!confirmed1101) {
+    console.log("NO_CONFIRMED_1101: original Worker left untouched; no candidate deployed.");
+    return;
   }
   if (args.includes("--check-only")) {
     console.log("CHECK_ONLY: original Worker left untouched; no candidate deployed.");
