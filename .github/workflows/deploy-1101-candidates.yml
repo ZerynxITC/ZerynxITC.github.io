@@ -134,10 +134,48 @@ jobs:
               --probe-path /__probe/bot_state_kv \
               --probe-path /api/v1/health
           done
-          echo "Candidate recovery pass complete. No original Worker was deleted or overwritten; no traffic cutover was performed."
+          echo "All seven Core candidates passed independent Runtime, Config, D1 and KV checks."
+
+      - name: Connect Coordinator and all four Gateways to healthy Core candidates
+        working-directory: engine
+        shell: bash
+        run: |
+          set -euo pipefail
+          npx wrangler deploy --config cluster/generated/wrangler.zerynx-coordinator-01.toml --secrets-file "$ZERYNX_COORDINATOR_SECRETS_FILE"
+          for index in 01 02 03 04; do npx wrangler deploy --config "cluster/generated/wrangler.zerynx-gateway-$index.toml"; done
+          echo "Coordinator and four public Gateway entrypoints now target the validated Core candidate fleet."
+
+      - name: Verify connected fleet and official configuration page
+        shell: bash
+        run: |
+          set -euo pipefail
+          subdomain="$CF_WORKERS_SUBDOMAIN"
+          check_json() {
+            local url="$1" expression="$2" response="$RUNNER_TEMP/zerynx-check.json" status
+            for attempt in 1 2 3 4 5 6 7 8 9 10; do
+              status="$(curl -sS --max-time 20 -H "Cache-Control: no-cache" -o "$response" -w '%{http_code}' "$url?candidate_probe=$GITHUB_RUN_ID-$attempt" || true)"
+              if [[ "$status" == "200" ]] && jq -e "$expression" "$response" >/dev/null 2>&1; then echo "PASS $url"; return 0; fi
+              echo "Waiting for propagation: $url (HTTP $status, attempt $attempt/10)"
+              sleep 3
+            done
+            cat "$response"
+            echo "::error::Readiness check failed: $url"
+            return 1
+          }
+          for index in 01 02 03; do check_json "https://zerynx-config-tester-$index-r${{ github.run_id }}a${{ github.run_attempt }}.$subdomain.workers.dev/health" '.ok == true and .role == "tester" and .status == "ready"'; done
+          for index in 01 02 03 04; do check_json "https://zerynx-radar-pool-$index-r${{ github.run_id }}a${{ github.run_attempt }}.$subdomain.workers.dev/health" '.ok == true and .role == "radar" and .status == "ready"'; done
+          check_json "https://zerynx-optimizer-01-r${{ github.run_id }}a${{ github.run_attempt }}.$subdomain.workers.dev/health" '.ok == true and .role == "optimizer" and .status == "ready"'
+          check_json "https://zerynx-coordinator-01.$subdomain.workers.dev/health" '.ok == true and .role == "coordinator" and .readiness_scope == "coordinator_runtime"'
+          check_json "https://zerynx-coordinator-01.$subdomain.workers.dev/api/v1/health" '.ok == true and (.cores | length) == 7 and (.radars | length) == 4 and (.testers | length) == 3 and (.optimizer | length) == 1 and ([.cores[],.radars[],.testers[],.optimizer[]] | all(.ok == true))'
+          for index in 01 02 03 04; do check_json "https://zerynx-gateway-$index.$subdomain.workers.dev/health" '.ok == true and .role == "gateway" and .configured_cores == 7 and .healthy_cores == 7 and .status == "ready"'; done
+          site_status="$(curl -sS --max-time 25 -o "$RUNNER_TEMP/zerynx-site.html" -w '%{http_code}' https://zerynxitc.github.io/config.html || true)"
+          [[ "$site_status" == "200" ]] || { echo "::error::Official configuration page is not live (HTTP $site_status)"; exit 1; }
+          grep -q "zerynx-coordinator-01.$subdomain.workers.dev" "$RUNNER_TEMP/zerynx-site.html" || { echo "::error::Official site API endpoint does not match deployed Workers subdomain"; exit 1; }
+          for index in 01 02 03 04; do grep -q "zerynx-gateway-$index.$subdomain.workers.dev" "$RUNNER_TEMP/zerynx-site.html" || { echo "::error::Official site is missing Gateway $index"; exit 1; }; done
+          echo "SITE_AND_ALL_FOUR_GATEWAYS_LIVE"
 
       - name: Remove ephemeral secrets file
         if: always()
         shell: bash
         run: |
-          rm -f "${ZERYNX_CORE_SECRETS_FILE:-}"
+          rm -f "${ZERYNX_CORE_SECRETS_FILE:-}" "${ZERYNX_TESTER_SECRETS_FILE:-}" "${ZERYNX_RADAR_SECRETS_FILE:-}" "${ZERYNX_OPTIMIZER_SECRETS_FILE:-}" "${ZERYNX_COORDINATOR_SECRETS_FILE:-}"
