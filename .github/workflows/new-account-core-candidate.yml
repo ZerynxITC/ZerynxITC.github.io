@@ -134,10 +134,31 @@ jobs:
               -e "s/service = \"zerynx-config-tester-03\"/service = \"$TESTER_03_NAME\"/" \
               "$source_config" > "$config"
             grep -q "name = \"$candidate\"" "$config" || { echo "::error::Candidate config identity mismatch"; exit 1; }
-            echo "Deploying isolated $candidate (no Gateway/Coordinator cutover)."
-            npx wrangler deploy --config "$config" --secrets-file "$secrets_file"
+            scripts="$(curl -sS --max-time 20 -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "https://api.cloudflare.com/client/v4/accounts/$CF_ACCOUNT_ID/workers/scripts")"
+            exists="$(jq -r --arg name "$candidate" '[.result[]? | select(.id==$name)] | length' <<<"$scripts")"
+            if [[ "$exists" == "1" ]]; then
+              echo "$candidate already exists; reusing it without overwrite."
+            else
+              echo "Deploying isolated $candidate (no Gateway/Coordinator cutover)."
+              npx wrangler deploy --config "$config" --secrets-file "$secrets_file"
+            fi
             base="https://$candidate.$CF_WORKERS_SUBDOMAIN.workers.dev"
-            runtime_status="$(curl -sS --max-time 20 -o "$response" -w '%{http_code}' "$base/__runtime?probe=$GITHUB_RUN_ID-$attempt" || true)"
+            probe_with_propagation() {
+              local path="$1" attempt_no status
+              for attempt_no in $(seq 1 12); do
+                status="$(curl -sS --max-time 20 -o "$response" -w '%{http_code}' "$base$path?probe=$GITHUB_RUN_ID-$attempt-$attempt_no" || true)"
+                if grep -Eqi 'error code:? 1042' "$response"; then
+                  echo "$candidate route still propagating (1042), retry $attempt_no/12."
+                  sleep 10
+                  continue
+                fi
+                printf '%s' "$status"
+                return 0
+              done
+              printf '1042'
+              return 0
+            }
+            runtime_status="$(probe_with_propagation "/__runtime")"
             if grep -Eqi 'error code:? 1101|worker threw exception|exception while executing' "$response"; then
               echo "::error::RUNTIME_1101 confirmed on $candidate; candidate quarantined and left untouched."
               continue
@@ -147,7 +168,7 @@ jobs:
               echo "::error::Core runtime readiness failed without a confirmed 1101; stopping for diagnosis."
               exit 1
             fi
-            config_status="$(curl -sS --max-time 20 -o "$response" -w '%{http_code}' "$base/__config?probe=$GITHUB_RUN_ID-$attempt" || true)"
+            config_status="$(probe_with_propagation "/__config")"
             if grep -Eqi 'error code:? 1101|worker threw exception|exception while executing' "$response"; then
               echo "::error::RUNTIME_1101 on $candidate config probe; candidate quarantined."
               continue
@@ -157,7 +178,7 @@ jobs:
               echo "::error::Core configuration probe failed (not classified as 1101); stopping for diagnosis."
               exit 1
             fi
-            health_status="$(curl -sS --max-time 25 -o "$response" -w '%{http_code}' "$base/health?probe=$GITHUB_RUN_ID-$attempt" || true)"
+            health_status="$(probe_with_propagation "/health")"
             if grep -Eqi 'error code:? 1101|worker threw exception|exception while executing' "$response"; then
               echo "::error::RUNTIME_1101 on $candidate dependency health; candidate quarantined."
               continue
