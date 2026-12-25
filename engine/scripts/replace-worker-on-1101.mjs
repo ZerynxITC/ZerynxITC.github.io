@@ -25,7 +25,7 @@ function bindingSignature(bindings) {
   return bindings.map(x => String(x?.name || "") + ":" + String(x?.type || "")).sort();
 }
 function is1101(status, body) {
-  return status === 1101 || /error code:\\s*1101|error\\s+1101|worker threw exception/i.test(body || "");
+  return status === 1101 || /error code:\s*1101|error\s+1101|worker threw exception/i.test(body || "");
 }
 async function apiCall(url, init = {}) {
   const response = await fetch(url, {
@@ -69,7 +69,7 @@ async function main() {
   if (!/^[a-z0-9-]{3,63}$/i.test(subdomain)) throw new Error("Workers subdomain missing or invalid.");
 
   const original = await readFile(configPath, "utf8");
-  const match = /^name\\s*=\\s*"([a-z0-9-]+)"/im.exec(original);
+  const match = /^name\s*=\s*"([a-z0-9-]+)"/im.exec(original);
   if (!match) throw new Error("Cannot identify original Worker name from Wrangler config.");
   const originalWorker = match[1];
   const run = String(process.env.GITHUB_RUN_ID || Date.now()).replace(/[^0-9]/g, "").slice(-12);
@@ -107,7 +107,7 @@ async function main() {
   const tempDir = await mkdtemp(join(tmpdir(), "zerynx-worker-candidate-"));
   const candidateConfig = join(tempDir, "wrangler.candidate.toml");
   try {
-    const renamed = original.replace(/^name\\s*=\\s*"[^"]+"/im, 'name = "' + candidate + '"');
+    const renamed = original.replace(/^name\s*=\s*"[^"]+"/im, 'name = "' + candidate + '"');
     await writeFile(candidateConfig, renamed, { mode: 0o600 });
     if (!deploy(candidateConfig, secretFile, true)) throw new Error("Candidate Wrangler dry-run failed.");
     if (!deploy(candidateConfig, secretFile, false)) throw new Error("Candidate deployment failed.");
