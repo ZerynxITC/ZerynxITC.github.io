@@ -86,7 +86,7 @@ jobs:
               sleep 4
             done
             [[ "$passed" == "1" ]] || { cat "$response"; echo "::error::Tester $index readiness failed without confirmed 1101."; exit 1; }
-            echo "TESTER_$index_HEALTHY"
+            echo "TESTER_${index}_HEALTHY"
           done
           echo "PROBE_TOKEN=$probe_token" >> "$GITHUB_ENV"
       - name: Deploy Core 01 as unique candidate and quarantine confirmed 1101
