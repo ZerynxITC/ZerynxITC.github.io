@@ -1,0 +1,41 @@
+name: ZERYNX — Inspect active Core deployment versions (read-only)
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/inspect-core-deployments.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    environment: cloudflare-production
+    timeout-minutes: 10
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+    steps:
+      - name: Resolve account and inspect active deployments without exposing secrets
+        shell: bash
+        run: |
+          set -euo pipefail
+          accounts="$(curl --fail-with-body --silent --show-error -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "https://api.cloudflare.com/client/v4/accounts?per_page=100")"
+          count="$(echo "$accounts" | jq '.result|length')"
+          if [[ "$count" == "1" ]]; then account_id="$(echo "$accounts" | jq -r '.result[0].id')"; else account_id="$(echo "$accounts" | jq -r '[.result[]|select((.name//""|ascii_downcase|contains("zerynx")))]|if length==1 then .[0].id else empty end')"; fi
+          [[ "$account_id" =~ ^[a-fA-F0-9]{32}$ ]] || { echo "::error::Account could not be resolved"; exit 1; }
+          echo "::add-mask::$account_id"
+          for worker in zerynx-core-01-v2-r51764757869a1 zerynx-optimizer-01; do
+            echo "=== DEPLOYMENTS $worker ==="
+            deployments="$(curl --fail-with-body --silent --show-error -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "https://api.cloudflare.com/client/v4/accounts/$account_id/workers/scripts/$worker/deployments?per_page=10")"
+            echo "$deployments" | jq -c '{success,errors,result_type:(.result|type),result:(.result.items // .result)}'
+            echo "=== VERSIONS $worker ==="
+            versions="$(curl --fail-with-body --silent --show-error -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "https://api.cloudflare.com/client/v4/accounts/$account_id/workers/scripts/$worker/versions?per_page=20")"
+            echo "$versions" | jq -c '{success,errors,result_type:(.result|type),result_keys:(.result|keys?)}'
+            echo "$versions" | jq -c '.result.items[]? | {id,number,metadata,annotations,bindings:(.resources.bindings // [])|map({name,type})}'
+          done
+          echo "=== CORE01 SETTINGS (binding names/types only) ==="
+          settings="$(curl --fail-with-body --silent --show-error -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "https://api.cloudflare.com/client/v4/accounts/$account_id/workers/scripts/zerynx-core-01-v2-r51764757869a1/settings")"
+          echo "$settings" | jq -c '{success,errors,bindings:(.result.bindings // [] | map({name,type}))}'
