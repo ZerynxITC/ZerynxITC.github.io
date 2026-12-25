@@ -148,7 +148,7 @@ jobs:
               for attempt_no in $(seq 1 12); do
                 status="$(curl -sS --max-time 20 -o "$response" -w '%{http_code}' "$base$path?probe=$GITHUB_RUN_ID-$attempt-$attempt_no" || true)"
                 if grep -Eqi 'error code:? 1042' "$response"; then
-                  echo "$candidate route still propagating (1042), retry $attempt_no/12."
+                  echo "$candidate route still propagating (1042), retry $attempt_no/12." >&2
                   sleep 10
                   continue
                 fi
