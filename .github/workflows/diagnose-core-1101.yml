@@ -36,7 +36,12 @@ jobs:
         run: |
           set -euo pipefail
           accounts="$(curl --fail-with-body --silent --show-error -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "https://api.cloudflare.com/client/v4/accounts?per_page=100")"
-          account_id="$(echo "$accounts" | jq -r '[.result[]|select((.name//""|ascii_downcase|contains("zerynx")))]|if length==1 then .[0].id else empty end')"
+          count="$(echo "$accounts" | jq '.result|length')"
+          if [[ "$count" == "1" ]]; then
+            account_id="$(echo "$accounts" | jq -r '.result[0].id')"
+          else
+            account_id="$(echo "$accounts" | jq -r '[.result[]|select((.name//""|ascii_downcase|contains("zerynx")))]|if length==1 then .[0].id else empty end')"
+          fi
           [[ "$account_id" =~ ^[a-fA-F0-9]{32}$ ]] || { echo "::error::Cloudflare account could not be uniquely identified"; exit 1; }
           echo "::add-mask::$account_id"
           echo "CLOUDFLARE_ACCOUNT_ID=$account_id" >> "$GITHUB_ENV"
