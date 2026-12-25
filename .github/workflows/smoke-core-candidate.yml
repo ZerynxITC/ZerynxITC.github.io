@@ -11,7 +11,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: zerynx-core01-smoke-v4
+  group: zerynx-core01-smoke-v5
   cancel-in-progress: false
 
 jobs:
@@ -87,9 +87,14 @@ jobs:
           for path in /__runtime /__config; do
             headers="$RUNNER_TEMP/smoke-headers.txt"
             body="$RUNNER_TEMP/smoke-body.json"
-            status="$(curl -sS --max-time 20 -D "$headers" -o "$body" -w '%{http_code}' -H "Cache-Control: no-store" "https://$worker.$CF_WORKERS_SUBDOMAIN.workers.dev$path?smoke=$GITHUB_RUN_ID" || true)"
-            ray="$(grep -i '^cf-ray:' "$headers" | tail -1 | tr -d '\r' || true)"
-            echo "NO_BINDINGS_SMOKE path=$path http=$status $ray body=$(head -c 250 "$body")"
-            [[ "$status" == "200" ]] && jq -e '.ok == true and .role == "core-smoke"' "$body" >/dev/null || { echo "::error::Minimal Core without bindings still failed; the issue is below application and resource-binding layers"; exit 1; }
+            passed=0
+            for attempt in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20; do
+              status="$(curl -sS --max-time 20 -D "$headers" -o "$body" -w '%{http_code}' -H "Cache-Control: no-store" "https://$worker.$CF_WORKERS_SUBDOMAIN.workers.dev$path?smoke=$GITHUB_RUN_ID-$attempt" || true)"
+              ray="$(grep -i '^cf-ray:' "$headers" | tail -1 | tr -d '\r' || true)"
+              echo "NO_BINDINGS_SMOKE path=$path attempt=$attempt http=$status $ray body=$(head -c 250 "$body")"
+              if [[ "$status" == "200" ]] && jq -e '.ok == true and .role == "core-smoke"' "$body" >/dev/null 2>&1; then passed=1; break; fi
+              sleep 5
+            done
+            [[ "$passed" == "1" ]] || { echo "::error::Minimal Core without bindings did not become active after 20 probes"; exit 1; }
           done
           echo "MINIMAL_CORE_SMOKE_WITHOUT_BINDINGS_PASSED"
