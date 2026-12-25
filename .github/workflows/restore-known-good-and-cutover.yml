@@ -79,8 +79,8 @@ jobs:
           set -euo pipefail
           rollback_version() {
             local worker="$1" version="$2" payload status
-            versions="$(curl --fail-with-body --silent --show-error --retry 3 -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/scripts/$worker/versions?per_page=100")"
-            echo "$versions" | jq -e --arg version "$version" '.success == true and any(.result.items[]?; .id == $version)' >/dev/null || { echo "::error::Known-good version $version is not available for $worker"; echo "AVAILABLE_VERSION_IDS:"; echo "$versions" | jq -r '.result.items[]?.id // empty'; echo "VERSION_LIST_ERRORS:"; echo "$versions" | jq -c '.errors'; return 1; }
+            versions="$(curl --fail-with-body --silent --show-error --retry 3 -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/workers/$worker/versions?per_page=100")"
+            echo "$versions" | jq -e --arg version "$version" '.success == true and any(.result[]?; .id == $version)' >/dev/null || { echo "::error::Known-good version $version is not available for $worker"; echo "AVAILABLE_VERSION_IDS:"; echo "$versions" | jq -r '.result[]?.id // empty'; echo "VERSION_LIST_ERRORS:"; echo "$versions" | jq -c '.errors'; return 1; }
             payload="$(jq -cn --arg version "$version" '{strategy:"percentage",versions:[{percentage:100,version_id:$version}]} ')"
             status="$(curl -sS --max-time 30 -X POST -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" -H "Content-Type: application/json" --data "$payload" -o "$RUNNER_TEMP/rollback-response.json" -w '%{http_code}' "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/scripts/$worker/deployments?force=true" || true)"
             if [[ "$status" != "200" ]]; then echo "::error::Rollback API returned HTTP $status for $worker"; jq -c '.errors' "$RUNNER_TEMP/rollback-response.json" || true; return 1; fi
