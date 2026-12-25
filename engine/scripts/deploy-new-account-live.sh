@@ -168,8 +168,14 @@ node --experimental-strip-types cluster/generate-configs.mjs
 npm run validate:fleet
 
 for index in 01 02 03 04; do
-  npx wrangler deploy --config "cluster/generated/wrangler.zerynx-radar-pool-$index.toml" --secrets-file "$RUNNER_TEMP/zerynx-live-secrets/radar.json"
   worker="zerynx-radar-pool-$index$ZERYNX_DEPENDENCY_SUFFIX"
+  scripts="$(api "https://api.cloudflare.com/client/v4/accounts/$CF_ACCOUNT_ID/workers/scripts")"
+  exists="$(jq -r --arg name "$worker" '[.result[]? | select(.id==$name)] | length' <<<"$scripts")"
+  if [[ "$exists" != "1" ]]; then
+    npx wrangler deploy --config "cluster/generated/wrangler.zerynx-radar-pool-$index.toml" --secrets-file "$RUNNER_TEMP/zerynx-live-secrets/radar.json"
+  else
+    echo "$worker exists; reusing without overwrite."
+  fi
   response="$(mktemp)"
   status="$(probe_with_propagation "https://$worker.$CF_WORKERS_SUBDOMAIN.workers.dev" "/health" "$response")"
   if [[ "$status" != "200" ]] || ! jq -e '.ok==true and .role=="radar"' "$response" >/dev/null 2>&1; then
