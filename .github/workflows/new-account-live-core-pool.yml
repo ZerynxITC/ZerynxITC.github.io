@@ -1,0 +1,181 @@
+name: ZERYNX — Synchronized live Tester and Core pool
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/new-account-live-core-pool.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: zerynx-new-account-live-core-pool
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment: cloudflare-production
+    timeout-minutes: 90
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CF_ALLOW_RESOURCE_CREATE: "false"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Guard account and set a unique dependency suffix
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "${#CLOUDFLARE_API_TOKEN}" -ge 32
+          accounts="$(curl -sS --fail-with-body -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "https://api.cloudflare.com/client/v4/accounts?per_page=100")"
+          [[ "$(jq '.result|length' <<<"$accounts")" == "1" ]] || { echo "::error::Ambiguous Cloudflare account"; exit 1; }
+          account_id="$(jq -r '.result[0].id' <<<"$accounts")"
+          echo "::add-mask::$account_id"
+          meta="$(curl -sS --fail-with-body -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "https://api.cloudflare.com/client/v4/accounts/$account_id/workers/subdomain")"
+          [[ "$(jq -r '.result.subdomain' <<<"$meta")" == "m-mamad2030" ]] || { echo "::error::Wrong workers.dev subdomain"; exit 1; }
+          suffix="-live-$GITHUB_RUN_ID"
+          {
+            echo "CF_ACCOUNT_ID=$account_id"
+            echo "CLOUDFLARE_ACCOUNT_ID=$account_id"
+            echo "CF_WORKERS_SUBDOMAIN=m-mamad2030"
+            echo "ZERYNX_DEPENDENCY_SUFFIX=$suffix"
+            echo "ZERYNX_OPTIMIZER_SUFFIX=$suffix"
+          } >> "$GITHUB_ENV"
+      - name: Test engine, reuse D1/KV, generate and dry-run all bundles
+        working-directory: engine
+        run: |
+          set -euo pipefail
+          npm install --no-audit --no-fund
+          npm run typecheck
+          npm test
+          node scripts/provision-cloudflare.mjs
+          node --experimental-strip-types cluster/generate-configs.mjs
+          npm run validate:fleet
+          for config in cluster/generated/*.toml recovery/generated/*.toml; do
+            worker="$(basename "$config" .toml)"
+            npx wrangler deploy --dry-run --outdir "/tmp/$worker" --config "$config"
+          done
+      - name: Apply pending D1 migrations
+        working-directory: engine
+        run: |
+          set -euo pipefail
+          npx wrangler d1 migrations apply DB --remote --config cluster/generated/wrangler.zerynx-core-01-v2.toml
+          npx wrangler d1 migrations apply RADAR_DB --remote --config cluster/generated/wrangler.zerynx-radar-pool-01.toml
+          npx wrangler d1 migrations apply DB --remote --config recovery/generated/wrangler.zerynx-recovery-repair.toml
+      - name: Create one shared Tester token and Core secrets
+        shell: bash
+        run: |
+          set -euo pipefail
+          tester_token="$(openssl rand -hex 32)"
+          admin_token="$(openssl rand -hex 32)"
+          usage_token="$(openssl rand -hex 32)"
+          internal_json="$(jq -cn --arg admin "$admin_token" --arg usage "$usage_token" '{admin:$admin,usage:$usage}')"
+          for secret in "$tester_token" "$admin_token" "$usage_token" "$internal_json"; do echo "::add-mask::$secret"; done
+          echo "TESTER_TOKEN=$tester_token" >> "$GITHUB_ENV"
+          mkdir -p "$RUNNER_TEMP/zerynx-live-secrets"
+          jq -n --arg token "$tester_token" '{PROBE_TOKEN:$token}' > "$RUNNER_TEMP/zerynx-live-secrets/tester.json"
+          jq -n --arg tester "$tester_token" --arg internal "$internal_json" '{TESTER_TOKEN:$tester,INTERNAL_TOKENS_JSON:$internal}' > "$RUNNER_TEMP/zerynx-live-secrets/core.json"
+          chmod 600 "$RUNNER_TEMP/zerynx-live-secrets/"*.json
+      - name: Deploy and verify three synchronized Testers
+        working-directory: engine
+        shell: bash
+        run: |
+          set -euo pipefail
+          for index in 01 02 03; do
+            npx wrangler deploy --config "cluster/generated/wrangler.zerynx-config-tester-$index.toml" --secrets-file "$RUNNER_TEMP/zerynx-live-secrets/tester.json"
+            worker="zerynx-config-tester-$index$ZERYNX_DEPENDENCY_SUFFIX"
+            response="$(mktemp)"
+            passed=0
+            for attempt in 1 2 3 4 5 6; do
+              status="$(curl -sS --max-time 15 -o "$response" -w '%{http_code}' "https://$worker.$CF_WORKERS_SUBDOMAIN.workers.dev/health?probe=$GITHUB_RUN_ID-$attempt" || true)"
+              if [[ "$status" == "200" ]] && jq -e '.ok==true and .role=="tester"' "$response" >/dev/null 2>&1; then passed=1; break; fi
+              if grep -Eqi 'error code:? 1101|worker threw exception|exception while executing' "$response"; then
+                echo "::error::RUNTIME_1101 $worker; isolated Tester candidate."
+                cat "$response"; rm -f "$response"; exit 11
+              fi
+              sleep 4
+            done
+            [[ "$passed" == "1" ]] || { cat "$response"; rm -f "$response"; echo "::error::Tester $index readiness failed."; exit 1; }
+            rm -f "$response"
+            echo "TESTER_$index_HEALTHY=$worker"
+          done
+      - name: Deploy five logical Core IDs with unique candidate names
+        working-directory: engine
+        shell: bash
+        run: |
+          set -euo pipefail
+          response="$(mktemp)"
+          config="cluster/generated/core-live-candidate.toml"
+          trap 'rm -f "$response" "$config"' EXIT
+          probe() {
+            local base="$1" path="$2" attempt_no status
+            for attempt_no in $(seq 1 12); do
+              status="$(curl -sS --max-time 20 -o "$response" -w '%{http_code}' "$base$path?probe=$GITHUB_RUN_ID-$attempt_no" || true)"
+              if grep -Eqi 'error code:? 1042' "$response"; then sleep 10; continue; fi
+              printf '%s' "$status"; return 0
+            done
+            printf '1042'
+          }
+          healthy_count=0
+          summary=""
+          for index in 01 02 05 06 07; do
+            source_config="cluster/generated/wrangler.zerynx-core-$index-v2.toml"
+            core_ok=0
+            for attempt in 01 02 03; do
+              candidate="zerynx-core-$index-live-$GITHUB_RUN_ID-$attempt"
+              sed "s/name = \"zerynx-core-$index-v2\"/name = \"$candidate\"/" "$source_config" > "$config"
+              npx wrangler deploy --config "$config" --secrets-file "$RUNNER_TEMP/zerynx-live-secrets/core.json"
+              base="https://$candidate.$CF_WORKERS_SUBDOMAIN.workers.dev"
+              runtime_status="$(probe "$base" "/__runtime")"
+              if grep -Eqi 'error code:? 1101|worker threw exception|exception while executing' "$response"; then
+                echo "::error::RUNTIME_1101 $candidate; quarantined and preserved."
+                summary+="Core $index candidate $attempt: QUARANTINED_1101\n"; continue
+              fi
+              if [[ "$runtime_status" != "200" ]] || ! jq -e --arg id "$index" '.ok==true and .role=="core" and .core_id==$id' "$response" >/dev/null 2>&1; then
+                summary+="Core $index candidate $attempt: RUNTIME_NOT_READY\n"; continue
+              fi
+              config_status="$(probe "$base" "/__config")"
+              if grep -Eqi 'error code:? 1101|worker threw exception|exception while executing' "$response"; then
+                echo "::error::RUNTIME_1101 $candidate config probe; quarantined."
+                summary+="Core $index candidate $attempt: QUARANTINED_1101_CONFIG\n"; continue
+              fi
+              if [[ "$config_status" != "200" ]] || ! jq -e '.ok==true' "$response" >/dev/null 2>&1; then
+                summary+="Core $index candidate $attempt: CONFIG_NOT_READY\n"; continue
+              fi
+              health_status="$(probe "$base" "/health")"
+              if grep -Eqi 'error code:? 1101|worker threw exception|exception while executing' "$response"; then
+                echo "::error::RUNTIME_1101 $candidate dependency probe; quarantined."
+                summary+="Core $index candidate $attempt: QUARANTINED_1101_HEALTH\n"; continue
+              fi
+              if [[ "$health_status" == "200" ]] && jq -e --arg id "$index" '.ok==true and .role=="core" and .core_id==$id and .databases.main==true and .databases.radar==true and .databases.telemetry==true and .kv.rate_limit==true and .kv.bot_state==true' "$response" >/dev/null 2>&1; then
+                echo "CORE_${index}_WORKER_NAME=$candidate" >> "$GITHUB_ENV"
+                echo "Core $index healthy: $candidate"
+                summary+="Core $index: $candidate (runtime/config/D1/KV healthy)\n"
+                healthy_count=$((healthy_count+1)); core_ok=1; break
+              fi
+              summary+="Core $index candidate $attempt: DEPENDENCY_NOT_READY\n"
+            done
+            if [[ "$core_ok" != "1" ]]; then echo "CORE_${index}_WORKER_NAME=" >> "$GITHUB_ENV"; fi
+          done
+          {
+            echo "## Synchronized live Core pool"
+            echo
+            echo -e "$summary"
+            echo "Healthy logical Core count: $healthy_count / 5"
+          } >> "$GITHUB_STEP_SUMMARY"
+          [[ "$healthy_count" -ge 3 ]] || { echo "::error::Fewer than three synchronized healthy Cores; no production cutover."; exit 1; }
+      - name: Build sparse Core pool and regenerate service configs
+        working-directory: engine
+        shell: bash
+        run: |
+          set -euo pipefail
+          pool_json="$(jq -cn --arg c01 "${CORE_01_WORKER_NAME:-}" --arg c02 "${CORE_02_WORKER_NAME:-}" --arg c05 "${CORE_05_WORKER_NAME:-}" --arg c06 "${CORE_06_WORKER_NAME:-}" --arg c07 "${CORE_07_WORKER_NAME:-}" '{ "01":(if $c01=="" then null else $c01 end),"02":(if $c02=="" then null else $c02 end),"03":null,"04":null,"05":(if $c05=="" then null else $c05 end),"06":(if $c06=="" then null else $c06 end),"07":(if $c07=="" then null else $c07 end) }')"
+          active="$(jq '[.[]|select(.!=null)]|length' <<<"$pool_json")"
+          [[ "$active" -ge 3 ]] || { echo "::error::Insufficient Core pool"; exit 1; }
+          echo "ZERYNX_CORE_POOL_JSON=$pool_json" >> "$GITHUB_ENV"
+          ZERYNX_CORE_POOL_JSON="$pool_json" node --experimental-strip-types cluster/generate-configs.mjs
+          echo "Generated sparse Coordinator and Gateway configs for $active active Cores."
