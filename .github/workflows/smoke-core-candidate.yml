@@ -64,7 +64,7 @@ jobs:
           subvar="SUBSCRIPTION_HOSTS_JSON = '[\"zerynx-subscription-01.47-agent.workers.dev\",\"zerynx-subscription-02.47-agent.workers.dev\"]'"
           awk -v line="$subvar" '/^\[vars\]$/ { print; print line; next } { print }' "$full" > "$full.tmp"
           mv "$full.tmp" "$full"
-          printf '%s\\n' \
+          printf '%s\n' \
             'name = "zerynx-core-01-v2-r51764757869a1"' \
             'main = "../../src/core-smoke.ts"' \
             'compatibility_date = "2026-12-01"' \
