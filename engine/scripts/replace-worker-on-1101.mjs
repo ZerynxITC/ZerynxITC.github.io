@@ -71,9 +71,9 @@ async function settings(worker) {
 async function probe(url) {
   try {
     const response = await fetch(url, { headers: { accept: "application/json", "cache-control": "no-store" }, redirect: "error", signal: AbortSignal.timeout(12000) });
-    return { status: response.status, body: (await response.text()).slice(0, 2500) };
+    return { status: response.status, body: (await response.text()).slice(0, 2500), ray: response.headers.get("cf-ray") || "" };
   } catch (error) {
-    return { status: 0, body: String(error).slice(0, 400) };
+    return { status: 0, body: String(error).slice(0, 400), ray: "" };
   }
 }
 function deploy(config, secret, dryRun) {
@@ -116,7 +116,7 @@ async function main() {
   let confirmed1101 = false;
   for (const path of paths) {
     const result = await probe("https://" + originalWorker + "." + subdomain + ".workers.dev" + path);
-    console.log("PRECHECK " + originalWorker + path + " HTTP " + result.status + " " + result.body.slice(0, 250));
+    console.log("PRECHECK " + originalWorker + path + " HTTP " + result.status + " CF-RAY " + result.ray + " " + result.body.slice(0, 250));
     if (is1101(result.status, result.body)) {
       confirmed1101 = true;
       console.log("CONFIRMED_1101 " + originalWorker + path);
@@ -184,7 +184,7 @@ async function main() {
         let body = null;
         try { body = JSON.parse(result.body); } catch {}
         const ready = body?.ok === true || body?.status === "ready" || body?.ready === true;
-        console.log("CANDIDATE_PROBE " + candidate + path + " HTTP " + result.status + " " + result.body.slice(0, 250));
+        console.log("CANDIDATE_PROBE " + candidate + path + " HTTP " + result.status + " CF-RAY " + result.ray + " " + result.body.slice(0, 250));
         if (result.status !== 200 || !ready || is1101(result.status, result.body)) cycleHealthy = false;
       }
       consecutiveHealthy = cycleHealthy ? consecutiveHealthy + 1 : 0;
