@@ -149,7 +149,7 @@ export default {
     try{
       const appModule=await import("./app");
       if(!appModule.default||typeof appModule.default.fetch!=="function")throw new Error("CORE_APP_EXPORT_INVALID");
-      return await appModule.default.fetch(request,env,ctx);
+      return await appModule.default.fetch(request,env as any,ctx);
     }catch(error){
       const name=errorName(error);
       try{console.error("ZERYNX_CORE_APP_LOAD_FAILED",JSON.stringify({
