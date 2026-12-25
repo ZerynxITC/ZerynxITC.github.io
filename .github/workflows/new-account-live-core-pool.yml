@@ -186,3 +186,76 @@ jobs:
           echo "ZERYNX_CORE_POOL_JSON=$pool_json" >> "$GITHUB_ENV"
           ZERYNX_CORE_POOL_JSON="$pool_json" node --experimental-strip-types cluster/generate-configs.mjs
           echo "Generated sparse Coordinator and Gateway configs for $active active Cores."
+          npm run validate:fleet
+      - name: Deploy four Radar pools and the Optimizer
+        working-directory: engine
+        shell: bash
+        run: |
+          set -euo pipefail
+          for index in 01 02 03 04; do
+            npx wrangler deploy --config "cluster/generated/wrangler.zerynx-radar-pool-$index.toml" --secrets-file "$RUNNER_TEMP/zerynx-live-secrets/radar.json"
+            worker="zerynx-radar-pool-$index$ZERYNX_DEPENDENCY_SUFFIX"
+            response="$(mktemp)"
+            status="$(curl -sS --max-time 20 -o "$response" -w '%{http_code}' "https://$worker.$CF_WORKERS_SUBDOMAIN.workers.dev/health?probe=$GITHUB_RUN_ID" || true)"
+            if [[ "$status" != "200" ]] || ! jq -e '.ok==true and .role=="radar"' "$response" >/dev/null 2>&1; then
+              cat "$response"; rm -f "$response"; echo "::error::Radar $index readiness failed."; exit 1
+            fi
+            rm -f "$response"
+          done
+          npx wrangler deploy --config "cluster/generated/wrangler.zerynx-optimizer-01.toml" --secrets-file "$RUNNER_TEMP/zerynx-live-secrets/optimizer.json"
+          worker="zerynx-optimizer-01$ZERYNX_DEPENDENCY_SUFFIX"
+          response="$(mktemp)"
+          status="$(curl -sS --max-time 20 -o "$response" -w '%{http_code}' "https://$worker.$CF_WORKERS_SUBDOMAIN.workers.dev/health?probe=$GITHUB_RUN_ID" || true)"
+          if [[ "$status" != "200" ]] || ! jq -e '.ok==true and .role=="optimizer"' "$response" >/dev/null 2>&1; then
+            cat "$response"; rm -f "$response"; echo "::error::Optimizer readiness failed."; exit 1
+          fi
+          rm -f "$response"
+      - name: Deploy and verify the four public Gateways
+        working-directory: engine
+        shell: bash
+        run: |
+          set -euo pipefail
+          for index in 01 02 03 04; do
+            config="cluster/generated/wrangler.zerynx-gateway-$index.toml"
+            worker="zerynx-gateway-$index"
+            npx wrangler deploy --config "$config"
+            response="$(mktemp)"
+            status="$(curl -sS --max-time 20 -o "$response" -w '%{http_code}' "https://$worker.$CF_WORKERS_SUBDOMAIN.workers.dev/health?probe=$GITHUB_RUN_ID" || true)"
+            if [[ "$status" != "200" ]] || ! jq -e '.ok==true and .role=="gateway" and .configured_cores>=3 and .healthy_cores>=3 and .total_cores==7' "$response" >/dev/null 2>&1; then
+              cat "$response"; rm -f "$response"; echo "::error::Gateway $index readiness failed."; exit 1
+            fi
+            rm -f "$response"
+          done
+      - name: Deploy Coordinator and verify the complete dependency pool
+        working-directory: engine
+        shell: bash
+        run: |
+          set -euo pipefail
+          npx wrangler deploy --config "cluster/generated/wrangler.zerynx-coordinator-01.toml" --secrets-file "$RUNNER_TEMP/zerynx-live-secrets/coordinator.json"
+          base="https://zerynx-coordinator-01.$CF_WORKERS_SUBDOMAIN.workers.dev"
+          response="$(mktemp)"
+          trap 'rm -f "$response"' EXIT
+          runtime_status="$(curl -sS --max-time 20 -o "$response" -w '%{http_code}' "$base/health?probe=$GITHUB_RUN_ID" || true)"
+          if [[ "$runtime_status" != "200" ]] || ! jq -e '.ok==true and .role=="coordinator"' "$response" >/dev/null 2>&1; then
+            cat "$response"; echo "::error::Coordinator runtime readiness failed."; exit 1
+          fi
+          full_status="$(curl -sS --max-time 30 -o "$response" -w '%{http_code}' "$base/api/v1/health?probe=$GITHUB_RUN_ID" || true)"
+          if [[ "$full_status" != "200" ]] || ! jq -e '.ok==true and .role=="coordinator" and .configured_core_count>=3 and (.cores|length)==.configured_core_count and (.radars|length)==4 and (.testers|length)==3 and (.optimizer|length)==1' "$response" >/dev/null 2>&1; then
+            cat "$response"; echo "::error::Coordinator dependency health failed."; exit 1
+          fi
+          echo "COORDINATOR_FULL_HEALTHY"
+      - name: Deploy the two subscription delivery Workers
+        working-directory: engine
+        shell: bash
+        run: |
+          set -euo pipefail
+          for index in 01 02; do
+            npx wrangler deploy --config "cluster/generated/wrangler.zerynx-subscription-$index.toml"
+            worker="zerynx-subscription-$index"
+            response="$(mktemp)"
+            status="$(curl -sS --max-time 25 -o "$response" -w '%{http_code}' "https://$worker.$CF_WORKERS_SUBDOMAIN.workers.dev/health?probe=$GITHUB_RUN_ID" || true)"
+            if [[ "$status" != "200" ]] || ! jq -e '.ok==true and .role=="subscription-delivery" and .status=="ready"' "$response" >/dev/null 2>&1; then
+              cat "$response"; rm -f "$response"; echo "::error::Subscription delivery $index readiness failed."; exit 1
+            fi
+            rm -f "$response"
+          done
