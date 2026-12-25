@@ -1,0 +1,90 @@
+name: ZERYNX — New account storage bootstrap and bundle validation
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/new-account-storage-bootstrap.yml"
+      - "engine/migrations/**"
+      - "engine/radar/migrations/**"
+      - "engine/recovery/migrations/**"
+      - "engine/scripts/provision-cloudflare.mjs"
+      - "engine/cluster/generate-configs.mjs"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: zerynx-new-account-storage-bootstrap
+  cancel-in-progress: false
+
+jobs:
+  bootstrap:
+    runs-on: ubuntu-latest
+    environment: cloudflare-production
+    timeout-minutes: 45
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CF_ALLOW_RESOURCE_CREATE: "true"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: engine/package-lock.json
+      - name: Resolve and guard the new Cloudflare account
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "${#CLOUDFLARE_API_TOKEN}" -ge 32 || { echo "::error::Cloudflare token missing"; exit 1; }
+          api() { curl --fail-with-body --silent --show-error --retry 4 --retry-all-errors --retry-delay 2 -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" -H "Content-Type: application/json" "$1"; }
+          accounts="$(api "https://api.cloudflare.com/client/v4/accounts?per_page=100")"
+          count="$(jq '.result|length' <<<"$accounts")"
+          if [[ "$count" == "1" ]]; then account_id="$(jq -r '.result[0].id' <<<"$accounts")"; else
+            matches="$(jq '[.result[]|select((.name//""|ascii_downcase|contains("zerynx")))]|length' <<<"$accounts")"
+            [[ "$matches" == "1" ]] || { echo "::error::Account selection is ambiguous"; exit 1; }
+            account_id="$(jq -r '[.result[]|select((.name//""|ascii_downcase|contains("zerynx")))][0].id' <<<"$accounts")"
+          fi
+          [[ "$account_id" =~ ^[a-fA-F0-9]{32}$ ]] || { echo "::error::Invalid account ID"; exit 1; }
+          echo "::add-mask::$account_id"
+          meta="$(api "https://api.cloudflare.com/client/v4/accounts/$account_id/workers/subdomain")"
+          subdomain="$(jq -r '.result.subdomain//empty' <<<"$meta")"
+          [[ "$subdomain" == "m-mamad2030" ]] || { echo "::error::Expected m-mamad2030; refusing resource creation"; exit 1; }
+          {
+            echo "CF_ACCOUNT_ID=$account_id"
+            echo "CLOUDFLARE_ACCOUNT_ID=$account_id"
+            echo "CF_WORKERS_SUBDOMAIN=$subdomain"
+          } >> "$GITHUB_ENV"
+          echo "New account target verified; storage provisioning is limited to the five named free-tier resources."
+      - name: Install dependencies and run engine checks
+        working-directory: engine
+        run: |
+          npm install --no-audit --no-fund
+          npm run typecheck
+          npm test
+      - name: Create or reuse exactly three D1 databases and two KV namespaces
+        working-directory: engine
+        run: node scripts/provision-cloudflare.mjs
+      - name: Generate the fleet configs and validate topology
+        working-directory: engine
+        run: |
+          node --experimental-strip-types cluster/generate-configs.mjs
+          npm run validate:fleet
+      - name: Dry-run every generated Worker bundle before deployment
+        working-directory: engine
+        shell: bash
+        run: |
+          set -euo pipefail
+          for config in cluster/generated/*.toml recovery/generated/*.toml; do
+            worker="$(basename "$config" .toml)"
+            npx wrangler deploy --dry-run --outdir "/tmp/$worker" --config "$config"
+          done
+      - name: Apply database migrations to the new account
+        working-directory: engine
+        run: |
+          set -euo pipefail
+          npx wrangler d1 migrations apply DB --remote --config cluster/generated/wrangler.zerynx-core-01-v2.toml
+          npx wrangler d1 migrations apply RADAR_DB --remote --config cluster/generated/wrangler.zerynx-radar-pool-01.toml
+          npx wrangler d1 migrations apply DB --remote --config recovery/generated/wrangler.zerynx-recovery-repair.toml
+          echo "STORAGE_BOOTSTRAP_AND_MIGRATIONS_COMPLETE"
