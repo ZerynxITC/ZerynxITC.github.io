@@ -8,8 +8,10 @@ const clusterDir = resolve(engine, "cluster", "generated");
 const recoveryDir = resolve(engine, "recovery", "generated");
 const fail = (message) => { throw new Error("FLEET_PREFLIGHT_FAILED: " + message); };
 const dependencySuffix = String(process.env.ZERYNX_DEPENDENCY_SUFFIX || "");
-const normalizeDependencyName = name => dependencySuffix && name.endsWith(dependencySuffix)
-  ? name.slice(0, -dependencySuffix.length) : name;
+const normalizeDependencyName = name => {
+  if (dependencySuffix && name.endsWith(dependencySuffix)) return name.slice(0, -dependencySuffix.length);
+  return name.replace(/-live-[0-9]+$/, "");
+};
 let selectedCoreNames = [];
 try {
   const pool = JSON.parse(process.env.ZERYNX_CORE_POOL_JSON || "null");
