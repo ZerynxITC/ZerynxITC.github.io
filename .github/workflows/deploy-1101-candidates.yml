@@ -70,8 +70,9 @@ jobs:
       - name: Generate isolated Worker configs
         working-directory: engine
         env:
-          ZERYNX_CORE_SUFFIX: "-r${{ github.run_id }}a${{ github.run_attempt }}"
-          ZERYNX_DEPENDENCY_SUFFIX: "-r${{ github.run_id }}a${{ github.run_attempt }}"
+          ZERYNX_CORE_SUFFIX: "-r51764757869a1"
+          ZERYNX_DEPENDENCY_SUFFIX: "-r51764757869a1"
+          ZERYNX_OPTIMIZER_SUFFIX: ""
         run: node --experimental-strip-types cluster/generate-configs.mjs
 
       - name: Build ephemeral Core secrets
@@ -102,6 +103,9 @@ jobs:
             echo "ZERYNX_RADAR_SECRETS_FILE=$radar_file"
             echo "ZERYNX_OPTIMIZER_SECRETS_FILE=$optimizer_file"
             echo "ZERYNX_COORDINATOR_SECRETS_FILE=$coordinator_file"
+            echo "ZERYNX_CORE_SUFFIX=-r51764757869a1"
+            echo "ZERYNX_DEPENDENCY_SUFFIX=-r51764757869a1"
+            echo "ZERYNX_OPTIMIZER_SUFFIX="
           } >> "$GITHUB_ENV"
 
       - name: Deploy isolated tester, radar and optimizer dependencies
@@ -126,6 +130,8 @@ jobs:
             node scripts/replace-worker-on-1101.mjs \
               --config "$config" \
               --secrets-file "$ZERYNX_CORE_SECRETS_FILE" \
+              --candidate-suffix "$ZERYNX_CORE_SUFFIX" \
+              --reuse-candidate \
               --probe-path /__runtime \
               --probe-path /__config \
               --probe-path /__probe/main_d1 \
@@ -163,9 +169,9 @@ jobs:
             echo "::error::Readiness check failed: $url"
             return 1
           }
-          for index in 01 02 03; do check_json "https://zerynx-config-tester-$index-r${{ github.run_id }}a${{ github.run_attempt }}.$subdomain.workers.dev/health" '.ok == true and .role == "tester" and .status == "ready"'; done
-          for index in 01 02 03 04; do check_json "https://zerynx-radar-pool-$index-r${{ github.run_id }}a${{ github.run_attempt }}.$subdomain.workers.dev/health" '.ok == true and .role == "radar" and .status == "ready"'; done
-          check_json "https://zerynx-optimizer-01-r${{ github.run_id }}a${{ github.run_attempt }}.$subdomain.workers.dev/health" '.ok == true and .role == "optimizer" and .status == "ready"'
+          for index in 01 02 03; do check_json "https://zerynx-config-tester-$index$ZERYNX_DEPENDENCY_SUFFIX.$subdomain.workers.dev/health" '.ok == true and .role == "tester" and .status == "ready"'; done
+          for index in 01 02 03 04; do check_json "https://zerynx-radar-pool-$index$ZERYNX_DEPENDENCY_SUFFIX.$subdomain.workers.dev/health" '.ok == true and .role == "radar" and .status == "ready"'; done
+          check_json "https://zerynx-optimizer-01.$subdomain.workers.dev/health" '.ok == true and .role == "optimizer" and .status == "ready"'
           check_json "https://zerynx-coordinator-01.$subdomain.workers.dev/health" '.ok == true and .role == "coordinator" and .readiness_scope == "coordinator_runtime"'
           check_json "https://zerynx-coordinator-01.$subdomain.workers.dev/api/v1/health" '.ok == true and (.cores | length) == 7 and (.radars | length) == 4 and (.testers | length) == 3 and (.optimizer | length) == 1 and ([.cores[],.radars[],.testers[],.optimizer[]] | all(.ok == true))'
           for index in 01 02 03 04; do check_json "https://zerynx-gateway-$index.$subdomain.workers.dev/health" '.ok == true and .role == "gateway" and .configured_cores == 7 and .healthy_cores == 7 and .status == "ready"'; done
