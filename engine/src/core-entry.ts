@@ -11,7 +11,7 @@ function errorName(error: unknown): string {
 
 export default {
   async fetch(request: Request, env: CoreEnv, ctx: ExecutionContext): Promise<Response> {
-    const pathname = new URL(request.url).pathname.replace(/\\/+$/, "") || "/";
+    const pathname = new URL(request.url).pathname.replace(/\/+$/, "") || "/";
     const isGet = request.method === "GET";
     const isIndependentHealth = isGet && (
       pathname === "/__runtime" ||
