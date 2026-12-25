@@ -10,6 +10,8 @@ on:
       - "engine/scripts/replace-worker-on-1101.mjs"
       - "engine/cluster/generate-configs.mjs"
       - "engine/src/core-entry.ts"
+      - "engine/src/core-i7.ts"
+      - "engine/src/app.ts"
 
 permissions:
   contents: read
