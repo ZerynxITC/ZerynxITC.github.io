@@ -21,6 +21,10 @@ const token = process.env.CF_API_TOKEN || process.env.CLOUDFLARE_API_TOKEN || ""
 const account = process.env.CF_ACCOUNT_ID || process.env.CLOUDFLARE_ACCOUNT_ID || "";
 const api = "https://api.cloudflare.com/client/v4/accounts/" + account;
 
+function bindingSignature(bindings) {
+  return bindings.map(x => String(x?.name || "") + ":" + String(x?.type || "")).sort();
+}
+
 function preserveMissingPlainTextBindings(config, bindings) {
   const varsMatch = /^\[vars\]\s*$/m.exec(config);
   if (!varsMatch) throw new Error("Candidate config has no [vars] section; cannot preserve original Worker variables safely.");
