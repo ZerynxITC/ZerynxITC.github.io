@@ -1,0 +1,76 @@
+name: ZERYNX — Full Core health through Service Binding
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/new-account-core-entryfix-full-smoke.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    environment: cloudflare-production
+    timeout-minutes: 30
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      ZERYNX_DEPENDENCY_SUFFIX: "-live"
+      ZERYNX_OPTIMIZER_SUFFIX: "-live"
+      CF_ALLOW_RESOURCE_CREATE: "false"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Deploy Core candidate with shared secrets and test all internal health routes
+        working-directory: engine
+        shell: bash
+        run: |
+          set -euo pipefail
+          accounts="$(curl -sS --fail-with-body -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "https://api.cloudflare.com/client/v4/accounts?per_page=100")"
+          [[ "$(jq '.result|length' <<<"$accounts")" == "1" ]] || exit 1
+          CF_ACCOUNT_ID="$(jq -r '.result[0].id' <<<"$accounts")"
+          echo "::add-mask::$CF_ACCOUNT_ID"
+          meta="$(curl -sS --fail-with-body -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "https://api.cloudflare.com/client/v4/accounts/$CF_ACCOUNT_ID/workers/subdomain")"
+          [[ "$(jq -r '.result.subdomain' <<<"$meta")" == "m-mamad2030" ]] || exit 1
+          export CF_ACCOUNT_ID CLOUDFLARE_ACCOUNT_ID="$CF_ACCOUNT_ID" CF_WORKERS_SUBDOMAIN="m-mamad2030"
+          npm install --no-audit --no-fund
+          node scripts/provision-cloudflare.mjs
+          node --experimental-strip-types cluster/generate-configs.mjs
+          derive_token() { printf '%s' "$1" | openssl dgst -sha256 -hmac "$CLOUDFLARE_API_TOKEN" -binary | xxd -p -c 64; }
+          tester_token="$(derive_token "zerynx:$CF_ACCOUNT_ID:tester")"
+          admin_token="$(derive_token "zerynx:$CF_ACCOUNT_ID:admin")"
+          usage_token="$(derive_token "zerynx:$CF_ACCOUNT_ID:usage")"
+          internal_json="$(jq -cn --arg admin "$admin_token" --arg usage "$usage_token" '{admin:$admin,usage:$usage}')"
+          for secret in "$tester_token" "$admin_token" "$usage_token" "$internal_json"; do echo "::add-mask::$secret"; done
+          mkdir -p "$RUNNER_TEMP/zerynx-entryfix-full"
+          jq -n --arg tester "$tester_token" --arg internal "$internal_json" '{TESTER_TOKEN:$tester,INTERNAL_TOKENS_JSON:$internal}' > "$RUNNER_TEMP/zerynx-entryfix-full/core.json"
+          chmod 600 "$RUNNER_TEMP/zerynx-entryfix-full/core.json"
+          candidate="zerynx-core-01-live-entryfix-03"
+          config="cluster/generated/wrangler.zerynx-core-01-entryfix-03.toml"
+          sed "s/name = \"zerynx-core-01-v2\"/name = \"$candidate\"/" cluster/generated/wrangler.zerynx-core-01-v2.toml > "$config"
+          npx wrangler deploy --config "$config" --secrets-file "$RUNNER_TEMP/zerynx-entryfix-full/core.json"
+          caller="zerynx-core-entryfix-full-caller"
+          cat > cluster/generated/wrangler.zerynx-core-entryfix-full-caller.toml <<TOML
+          name = "$caller"
+          main = "../../diagnostics/service-binding-multi-probe.ts"
+          compatibility_date = "2024-12-01"
+          workers_dev = true
+          [[services]]
+          binding = "TARGET"
+          service = "$candidate"
+          TOML
+          npx wrangler deploy --config cluster/generated/wrangler.zerynx-core-entryfix-full-caller.toml
+          response="$(mktemp)"
+          passed=0
+          for attempt in 1 2 3 4 5 6; do
+            status="$(curl -sS --max-time 45 -o "$response" -w '%{http_code}' "https://$caller.m-mamad2030.workers.dev/health?probe=$GITHUB_RUN_ID-$attempt" || true)"
+            if grep -Eqi 'error code:? 1042' "$response"; then sleep 5; continue; fi
+            if [[ "$status" == "200" ]] && jq -e '.ok==true and .runtime.status==200 and .runtime.body.ok==true and .config.status==200 and .config.body.ok==true and .health.status==200 and .health.body.ok==true' "$response" >/dev/null 2>&1; then passed=1; break; fi
+            sleep 5
+          done
+          if [[ "$passed" != "1" ]]; then cat "$response"; rm -f "$response"; echo "::error::Full Core Service Binding validation failed."; exit 1; fi
+          cat "$response"
+          rm -f "$response"
