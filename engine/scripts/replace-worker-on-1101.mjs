@@ -176,21 +176,23 @@ async function main() {
       throw new Error("Candidate workers.dev route could not be enabled: " + JSON.stringify(route.payload?.errors || route.payload || {}));
     }
 
-    let healthy = false;
-    for (let attemptNo = 1; attemptNo <= 8; attemptNo++) {
-      healthy = true;
+    let consecutiveHealthy = 0;
+    for (let attemptNo = 1; attemptNo <= 20; attemptNo++) {
+      let cycleHealthy = true;
       for (const path of paths) {
         const result = await probe(base + path);
         let body = null;
         try { body = JSON.parse(result.body); } catch {}
         const ready = body?.ok === true || body?.status === "ready" || body?.ready === true;
         console.log("CANDIDATE_PROBE " + candidate + path + " HTTP " + result.status + " " + result.body.slice(0, 250));
-        if (result.status !== 200 || !ready || is1101(result.status, result.body)) healthy = false;
+        if (result.status !== 200 || !ready || is1101(result.status, result.body)) cycleHealthy = false;
       }
-      if (healthy) break;
-      await new Promise(resolve => setTimeout(resolve, 3000));
+      consecutiveHealthy = cycleHealthy ? consecutiveHealthy + 1 : 0;
+      console.log("CANDIDATE_STABILITY " + candidate + " consecutive_passes=" + consecutiveHealthy + "/3 cycle=" + attemptNo + "/20");
+      if (consecutiveHealthy >= 3) break;
+      await new Promise(resolve => setTimeout(resolve, 5000));
     }
-    if (!healthy) throw new Error("Candidate " + candidate + " failed readiness probes. Original Worker remains untouched; diagnose and deploy another uniquely named candidate.");
+    if (consecutiveHealthy < 3) throw new Error("Candidate " + candidate + " did not achieve three consecutive full readiness cycles. Original Worker remains untouched; inspect propagation/runtime evidence and deploy another uniquely named candidate.");
     console.log("CANDIDATE_HEALTHY " + candidate);
     await writeCoreOutput(originalWorker, candidate);
     console.log("CUTOVER_NOT_PERFORMED: update dependent Service Bindings only after explicit health and integration validation.");
