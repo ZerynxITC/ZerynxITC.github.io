@@ -68,6 +68,9 @@ jobs:
 
       - name: Generate isolated Worker configs
         working-directory: engine
+        env:
+          ZERYNX_CORE_SUFFIX: "-r${{ github.run_id }}a${{ github.run_attempt }}"
+          ZERYNX_DEPENDENCY_SUFFIX: "-r${{ github.run_id }}a${{ github.run_attempt }}"
         run: node --experimental-strip-types cluster/generate-configs.mjs
 
       - name: Build ephemeral Core secrets
@@ -76,13 +79,39 @@ jobs:
           set -euo pipefail
           secrets_file="$RUNNER_TEMP/zerynx-core-secrets.json"
           tester="$(openssl rand -hex 32)"
+          radar="$(openssl rand -hex 32)"
+          cluster="$(openssl rand -hex 32)"
           admin="$(openssl rand -hex 32)"
           usage="$(openssl rand -hex 32)"
           internal_json="$(jq -cn --arg admin "$admin" --arg usage "$usage" '{admin:$admin,usage:$usage}')"
-          for value in "$tester" "$admin" "$usage" "$internal_json"; do echo "::add-mask::$value"; done
+          for value in "$tester" "$radar" "$cluster" "$admin" "$usage" "$internal_json"; do echo "::add-mask::$value"; done
+          tester_file="$RUNNER_TEMP/zerynx-tester-secrets.json"
+          radar_file="$RUNNER_TEMP/zerynx-radar-secrets.json"
+          optimizer_file="$RUNNER_TEMP/zerynx-optimizer-secrets.json"
+          coordinator_file="$RUNNER_TEMP/zerynx-coordinator-secrets.json"
           jq -n --arg tester "$tester" --arg internal "$internal_json" '{TESTER_TOKEN:$tester,INTERNAL_TOKENS_JSON:$internal}' > "$secrets_file"
-          chmod 600 "$secrets_file"
-          echo "ZERYNX_CORE_SECRETS_FILE=$secrets_file" >> "$GITHUB_ENV"
+          jq -n --arg token "$tester" '{PROBE_TOKEN:$token}' > "$tester_file"
+          jq -n --arg token "$radar" '{INTERNAL_TOKEN:$token}' > "$radar_file"
+          jq -n --arg token "$cluster" '{INTERNAL_TOKEN:$token}' > "$optimizer_file"
+          jq -n --arg cluster "$cluster" --arg radar "$radar" --arg tester "$tester" '{CLUSTER_INTERNAL_TOKEN:$cluster,RADAR_TOKEN:$radar,TESTER_TOKEN:$tester}' > "$coordinator_file"
+          chmod 600 "$secrets_file" "$tester_file" "$radar_file" "$optimizer_file" "$coordinator_file"
+          {
+            echo "ZERYNX_CORE_SECRETS_FILE=$secrets_file"
+            echo "ZERYNX_TESTER_SECRETS_FILE=$tester_file"
+            echo "ZERYNX_RADAR_SECRETS_FILE=$radar_file"
+            echo "ZERYNX_OPTIMIZER_SECRETS_FILE=$optimizer_file"
+            echo "ZERYNX_COORDINATOR_SECRETS_FILE=$coordinator_file"
+          } >> "$GITHUB_ENV"
+
+      - name: Deploy isolated tester, radar and optimizer dependencies
+        working-directory: engine
+        shell: bash
+        run: |
+          set -euo pipefail
+          for config in cluster/generated/wrangler.zerynx-config-tester-*.toml; do npx wrangler deploy --config "$config" --secrets-file "$ZERYNX_TESTER_SECRETS_FILE"; done
+          for config in cluster/generated/wrangler.zerynx-radar-pool-*.toml; do npx wrangler deploy --config "$config" --secrets-file "$ZERYNX_RADAR_SECRETS_FILE"; done
+          npx wrangler deploy --config cluster/generated/wrangler.zerynx-optimizer-01.toml --secrets-file "$ZERYNX_OPTIMIZER_SECRETS_FILE"
+          echo "Isolated dependencies deployed with matching credentials."
 
       - name: Deploy a uniquely named candidate only for confirmed 1101 Workers
         working-directory: engine
