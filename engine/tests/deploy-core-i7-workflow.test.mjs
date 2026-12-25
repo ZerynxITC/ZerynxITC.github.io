@@ -40,9 +40,9 @@ test("production deploy runs public issuance and real VLESS/Trojan tunnel smoke 
 });
 
 test("Cloudflare deployment hostname must match the static Config Center API pool", () => {
-  assert.match(configPage, /zerynx-coordinator-01\.47-agent\.workers\.dev/);
-  assert.match(configPage, /zerynx-gateway-04\.47-agent\.workers\.dev/);
-  assert.match(workflow, /expected_site_subdomain="47-agent"/);
+  assert.match(configPage, /zerynx-coordinator-01\.m-mamad2030\.workers\.dev/);
+  assert.match(configPage, /zerynx-gateway-04\.m-mamad2030\.workers\.dev/);
+  assert.match(workflow, /expected_site_subdomain="m-mamad2030"/);
   assert.match(workflow, /does not match the API hostname hardcoded in config\.html/);
 });
 
