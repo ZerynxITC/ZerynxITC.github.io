@@ -21,7 +21,7 @@ CF_WORKERS_SUBDOMAIN="$(jq -r '.result.subdomain//empty' <<<"$meta")"
 [[ "$CF_WORKERS_SUBDOMAIN" == "m-mamad2030" ]] || { echo "::error::Wrong workers.dev subdomain"; exit 1; }
 export CF_ACCOUNT_ID CLOUDFLARE_ACCOUNT_ID="$CF_ACCOUNT_ID" CF_WORKERS_SUBDOMAIN
 export CF_ALLOW_RESOURCE_CREATE=false
-export ZERYNX_DEPENDENCY_SUFFIX="-live-$GITHUB_RUN_ID"
+export ZERYNX_DEPENDENCY_SUFFIX="-live"
 export ZERYNX_OPTIMIZER_SUFFIX="$ZERYNX_DEPENDENCY_SUFFIX"
 
 echo "Target account and new workers.dev subdomain verified."
@@ -40,11 +40,12 @@ npx wrangler d1 migrations apply DB --remote --config cluster/generated/wrangler
 npx wrangler d1 migrations apply RADAR_DB --remote --config cluster/generated/wrangler.zerynx-radar-pool-01.toml
 npx wrangler d1 migrations apply DB --remote --config recovery/generated/wrangler.zerynx-recovery-repair.toml
 
-tester_token="$(openssl rand -hex 32)"
-radar_token="$(openssl rand -hex 32)"
-cluster_token="$(openssl rand -hex 32)"
-admin_token="$(openssl rand -hex 32)"
-usage_token="$(openssl rand -hex 32)"
+derive_token() { printf '%s' "$1" | openssl dgst -sha256 -hmac "$CLOUDFLARE_API_TOKEN" -binary | xxd -p -c 64; }
+tester_token="$(derive_token "zerynx:$CF_ACCOUNT_ID:tester")"
+radar_token="$(derive_token "zerynx:$CF_ACCOUNT_ID:radar")"
+cluster_token="$(derive_token "zerynx:$CF_ACCOUNT_ID:cluster")"
+admin_token="$(derive_token "zerynx:$CF_ACCOUNT_ID:admin")"
+usage_token="$(derive_token "zerynx:$CF_ACCOUNT_ID:usage")"
 internal_json="$(jq -cn --arg admin "$admin_token" --arg usage "$usage_token" '{admin:$admin,usage:$usage}')"
 for secret in "$tester_token" "$radar_token" "$cluster_token" "$admin_token" "$usage_token" "$internal_json"; do echo "::add-mask::$secret"; done
 export TESTER_TOKEN="$tester_token" RADAR_TOKEN="$radar_token" CLUSTER_INTERNAL_TOKEN="$cluster_token"
@@ -57,8 +58,14 @@ jq -n --arg cluster "$cluster_token" --arg radar "$radar_token" --arg tester "$t
 chmod 600 "$RUNNER_TEMP/zerynx-live-secrets/"*.json
 
 for index in 01 02 03; do
-  npx wrangler deploy --config "cluster/generated/wrangler.zerynx-config-tester-$index.toml" --secrets-file "$RUNNER_TEMP/zerynx-live-secrets/tester.json"
   worker="zerynx-config-tester-$index$ZERYNX_DEPENDENCY_SUFFIX"
+  scripts="$(api "https://api.cloudflare.com/client/v4/accounts/$CF_ACCOUNT_ID/workers/scripts")"
+  exists="$(jq -r --arg name "$worker" '[.result[]? | select(.id==$name)] | length' <<<"$scripts")"
+  if [[ "$exists" != "1" ]]; then
+    npx wrangler deploy --config "cluster/generated/wrangler.zerynx-config-tester-$index.toml" --secrets-file "$RUNNER_TEMP/zerynx-live-secrets/tester.json"
+  else
+    echo "$worker exists; reusing without overwrite."
+  fi
   response="$(mktemp)"
   passed=0
   for attempt in 1 2 3 4 5 6; do
@@ -96,10 +103,16 @@ for index in 01 02 05 06 07; do
   source_config="cluster/generated/wrangler.zerynx-core-$index-v2.toml"
   core_ok=0
   for attempt in 01 02 03; do
-    candidate="zerynx-core-$index-live-$GITHUB_RUN_ID-$attempt"
+    candidate="zerynx-core-$index-live-candidate-$attempt"
     config="cluster/generated/core-live-candidate.toml"
     sed "s/name = \"zerynx-core-$index-v2\"/name = \"$candidate\"/" "$source_config" > "$config"
-    npx wrangler deploy --config "$config" --secrets-file "$RUNNER_TEMP/zerynx-live-secrets/core.json"
+    scripts="$(api "https://api.cloudflare.com/client/v4/accounts/$CF_ACCOUNT_ID/workers/scripts")"
+    exists="$(jq -r --arg name "$candidate" '[.result[]? | select(.id==$name)] | length' <<<"$scripts")"
+    if [[ "$exists" != "1" ]]; then
+      npx wrangler deploy --config "$config" --secrets-file "$RUNNER_TEMP/zerynx-live-secrets/core.json"
+    else
+      echo "$candidate exists; reusing without overwrite."
+    fi
     base="https://$candidate.$CF_WORKERS_SUBDOMAIN.workers.dev"
     response="$(mktemp)"
     runtime_status="$(probe_with_propagation "$base" "/__runtime" "$response")"
@@ -158,17 +171,19 @@ for index in 01 02 03 04; do
   npx wrangler deploy --config "cluster/generated/wrangler.zerynx-radar-pool-$index.toml" --secrets-file "$RUNNER_TEMP/zerynx-live-secrets/radar.json"
   worker="zerynx-radar-pool-$index$ZERYNX_DEPENDENCY_SUFFIX"
   response="$(mktemp)"
-  status="$(curl -sS --max-time 20 -o "$response" -w '%{http_code}' "https://$worker.$CF_WORKERS_SUBDOMAIN.workers.dev/health?probe=$GITHUB_RUN_ID" || true)"
+  status="$(probe_with_propagation "https://$worker.$CF_WORKERS_SUBDOMAIN.workers.dev" "/health" "$response")"
   if [[ "$status" != "200" ]] || ! jq -e '.ok==true and .role=="radar"' "$response" >/dev/null 2>&1; then
     cat "$response"; rm -f "$response"; echo "::error::Radar $index readiness failed."; exit 1
   fi
   rm -f "$response"
 done
 
-npx wrangler deploy --config "cluster/generated/wrangler.zerynx-optimizer-01.toml" --secrets-file "$RUNNER_TEMP/zerynx-live-secrets/optimizer.json"
 optimizer="zerynx-optimizer-01$ZERYNX_DEPENDENCY_SUFFIX"
+scripts="$(api "https://api.cloudflare.com/client/v4/accounts/$CF_ACCOUNT_ID/workers/scripts")"
+exists="$(jq -r --arg name "$optimizer" '[.result[]? | select(.id==$name)] | length' <<<"$scripts")"
+if [[ "$exists" != "1" ]]; then npx wrangler deploy --config "cluster/generated/wrangler.zerynx-optimizer-01.toml" --secrets-file "$RUNNER_TEMP/zerynx-live-secrets/optimizer.json"; else echo "$optimizer exists; reusing without overwrite."; fi
 response="$(mktemp)"
-status="$(curl -sS --max-time 20 -o "$response" -w '%{http_code}' "https://$optimizer.$CF_WORKERS_SUBDOMAIN.workers.dev/health?probe=$GITHUB_RUN_ID" || true)"
+status="$(probe_with_propagation "https://$optimizer.$CF_WORKERS_SUBDOMAIN.workers.dev" "/health" "$response")"
 if [[ "$status" != "200" ]] || ! jq -e '.ok==true and .role=="optimizer"' "$response" >/dev/null 2>&1; then
   cat "$response"; rm -f "$response"; echo "::error::Optimizer readiness failed."; exit 1
 fi
@@ -180,7 +195,7 @@ for index in 01 02 03 04; do
   exists="$(jq -r --arg name "$worker" '[.result[]? | select(.id==$name)] | length' <<<"$scripts")"
   if [[ "$exists" != "1" ]]; then npx wrangler deploy --config "cluster/generated/wrangler.zerynx-gateway-$index.toml"; else echo "$worker exists; not overwriting."; fi
   response="$(mktemp)"
-  status="$(curl -sS --max-time 20 -o "$response" -w '%{http_code}' "https://$worker.$CF_WORKERS_SUBDOMAIN.workers.dev/health?probe=$GITHUB_RUN_ID" || true)"
+  status="$(probe_with_propagation "https://$worker.$CF_WORKERS_SUBDOMAIN.workers.dev" "/health" "$response")"
   if [[ "$status" != "200" ]] || ! jq -e '.ok==true and .role=="gateway" and .configured_cores>=3 and .healthy_cores>=3 and .total_cores==7' "$response" >/dev/null 2>&1; then
     cat "$response"; rm -f "$response"; echo "::error::Gateway $index readiness failed."; exit 1
   fi
@@ -193,11 +208,11 @@ exists="$(jq -r --arg name "$worker" '[.result[]? | select(.id==$name)] | length
 if [[ "$exists" != "1" ]]; then npx wrangler deploy --config "cluster/generated/wrangler.zerynx-coordinator-01.toml" --secrets-file "$RUNNER_TEMP/zerynx-live-secrets/coordinator.json"; else echo "$worker exists; not overwriting."; fi
 base="https://$worker.$CF_WORKERS_SUBDOMAIN.workers.dev"
 response="$(mktemp)"
-runtime_status="$(curl -sS --max-time 20 -o "$response" -w '%{http_code}' "$base/health?probe=$GITHUB_RUN_ID" || true)"
+runtime_status="$(probe_with_propagation "$base" "/health" "$response")"
 if [[ "$runtime_status" != "200" ]] || ! jq -e '.ok==true and .role=="coordinator"' "$response" >/dev/null 2>&1; then
   cat "$response"; rm -f "$response"; echo "::error::Coordinator runtime readiness failed."; exit 1
 fi
-full_status="$(curl -sS --max-time 30 -o "$response" -w '%{http_code}' "$base/api/v1/health?probe=$GITHUB_RUN_ID" || true)"
+full_status="$(probe_with_propagation "$base" "/api/v1/health" "$response")"
 if [[ "$full_status" != "200" ]] || ! jq -e '.ok==true and .role=="coordinator" and .configured_core_count>=3 and (.cores|length)==.configured_core_count and (.radars|length)==4 and (.testers|length)==3 and (.optimizer|length)==1' "$response" >/dev/null 2>&1; then
   cat "$response"; rm -f "$response"; echo "::error::Coordinator dependency health failed."; exit 1
 fi
@@ -209,7 +224,7 @@ for index in 01 02; do
   exists="$(jq -r --arg name "$worker" '[.result[]? | select(.id==$name)] | length' <<<"$scripts")"
   if [[ "$exists" != "1" ]]; then npx wrangler deploy --config "cluster/generated/wrangler.zerynx-subscription-$index.toml"; else echo "$worker exists; not overwriting."; fi
   response="$(mktemp)"
-  status="$(curl -sS --max-time 25 -o "$response" -w '%{http_code}' "https://$worker.$CF_WORKERS_SUBDOMAIN.workers.dev/health?probe=$GITHUB_RUN_ID" || true)"
+  status="$(probe_with_propagation "https://$worker.$CF_WORKERS_SUBDOMAIN.workers.dev" "/health" "$response")"
   if [[ "$status" != "200" ]] || ! jq -e '.ok==true and .role=="subscription-delivery" and .status=="ready"' "$response" >/dev/null 2>&1; then
     cat "$response"; rm -f "$response"; echo "::error::Subscription delivery $index readiness failed."; exit 1
   fi
