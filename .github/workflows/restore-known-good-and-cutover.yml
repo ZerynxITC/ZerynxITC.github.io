@@ -20,7 +20,7 @@ jobs:
     environment: cloudflare-production
     timeout-minutes: 45
     env:
-      CLOUDFLARE_API_TOKEN: \${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
       CF_ALLOW_RESOURCE_CREATE: "false"
       ZERYNX_CORE_SUFFIX: "-r51764757869a1"
       ZERYNX_DEPENDENCY_SUFFIX: "-r51764757869a1"
@@ -40,7 +40,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          test "\${#CLOUDFLARE_API_TOKEN}" -ge 32 || { echo "::error::CLOUDFLARE_API_TOKEN is missing"; exit 1; }
+          test "${#CLOUDFLARE_API_TOKEN}" -ge 32 || { echo "::error::CLOUDFLARE_API_TOKEN is missing"; exit 1; }
           accounts="$(curl --fail-with-body --silent --show-error --retry 3 -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "https://api.cloudflare.com/client/v4/accounts?per_page=100")"
           echo "$accounts" | jq -e '.success == true and (.result|type=="array" and length>0)' >/dev/null
           count="$(echo "$accounts" | jq '.result|length')"
