@@ -1,0 +1,65 @@
+name: ZERYNX — Isolate Core entrypoint from its bindings
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/new-account-core-lite-diagnostic.yml"
+      - "engine/diagnostics/core-lite-binding-target.ts"
+
+permissions:
+  contents: read
+
+jobs:
+  diagnose:
+    runs-on: ubuntu-latest
+    environment: cloudflare-production
+    timeout-minutes: 20
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      ZERYNX_DEPENDENCY_SUFFIX: "-live"
+      ZERYNX_OPTIMIZER_SUFFIX: "-live"
+      CF_ALLOW_RESOURCE_CREATE: "false"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Deploy Core-like target and minimal caller
+        working-directory: engine
+        shell: bash
+        run: |
+          set -euo pipefail
+          accounts="$(curl -sS --fail-with-body -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "https://api.cloudflare.com/client/v4/accounts?per_page=100")"
+          [[ "$(jq '.result|length' <<<"$accounts")" == "1" ]] || exit 1
+          CF_ACCOUNT_ID="$(jq -r '.result[0].id' <<<"$accounts")"
+          echo "::add-mask::$CF_ACCOUNT_ID"
+          export CF_ACCOUNT_ID CLOUDFLARE_ACCOUNT_ID="$CF_ACCOUNT_ID" CF_WORKERS_SUBDOMAIN="m-mamad2030"
+          npm install --no-audit --no-fund
+          node scripts/provision-cloudflare.mjs
+          node --experimental-strip-types cluster/generate-configs.mjs
+          mkdir -p cluster/generated
+          sed -e 's/name = "zerynx-core-01-v2"/name = "zerynx-core-lite-binding-target"/' \
+              -e 's#main = "../../src/core-entry.ts"#main = "../../diagnostics/core-lite-binding-target.ts"#' \
+              "cluster/generated/wrangler.zerynx-core-01-v2.toml" > "cluster/generated/wrangler.zerynx-core-lite-binding-target.toml"
+          npx wrangler deploy --config cluster/generated/wrangler.zerynx-core-lite-binding-target.toml
+          cat > cluster/generated/wrangler.zerynx-core-lite-binding-caller.toml <<'TOML'
+          name = "zerynx-core-lite-binding-caller"
+          main = "../../diagnostics/service-binding-tester-probe.ts"
+          compatibility_date = "2024-12-01"
+          workers_dev = true
+          [[services]]
+          binding = "TARGET"
+          service = "zerynx-core-lite-binding-target"
+          TOML
+          npx wrangler deploy --config cluster/generated/wrangler.zerynx-core-lite-binding-caller.toml
+          response="$(mktemp)"
+          for attempt in 1 2 3 4 5 6; do
+            status="$(curl -sS --max-time 25 -o "$response" -w '%{http_code}' "https://zerynx-core-lite-binding-caller.m-mamad2030.workers.dev/health?probe=$GITHUB_RUN_ID-$attempt" || true)"
+            if grep -Eqi 'error code:? 1042' "$response"; then sleep 5; continue; fi
+            if [[ "$status" == "200" ]]; then cat "$response"; rm -f "$response"; exit 0; fi
+            sleep 5
+          done
+          cat "$response"
+          rm -f "$response"
+          exit 1
