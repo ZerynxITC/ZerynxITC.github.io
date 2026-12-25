@@ -249,7 +249,7 @@ async function probeNodes(env: Env): Promise<void> {
           const healthyCores = Number(payload?.healthy_cores || 0);
           const totalCores = Number(payload?.total_cores || 0);
           const gatewayReady = response.ok && payload?.ok === true &&
-            payload?.role === "gateway" && Number(payload?.configured_cores) === 7 &&
+            payload?.role === "gateway" && Number(payload?.configured_cores) >= 1 &&
             totalCores === 7 && healthyCores >= 1;
           status = gatewayReady ? "online" : "offline";
           lastError = !gatewayReady ? "GATEWAY_HEALTH_OR_UPSTREAM_UNAVAILABLE" :
