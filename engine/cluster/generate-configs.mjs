@@ -7,6 +7,10 @@ import { MAIN_WORKERS, RECOVERY_WORKERS, WORKER_LAYOUT } from "../src/core-i7.ts
 const here = dirname(fileURLToPath(import.meta.url));
 const engine = resolve(here, "..");
 const ci = process.argv.includes("--ci");
+const coreSuffix = process.env.ZERYNX_CORE_SUFFIX || "";
+const dependencySuffix = process.env.ZERYNX_DEPENDENCY_SUFFIX || "";
+const coreServiceName = name => name + coreSuffix;
+const dependencyServiceName = name => name + dependencySuffix;
 const templatePath = resolve(engine, "wrangler.template.toml");
 const provisionedPath = resolve(engine, "wrangler.toml");
 const sourcePath = !ci && existsSync(provisionedPath) ? provisionedPath : templatePath;
@@ -53,7 +57,7 @@ const coreWorkers = MAIN_WORKERS
 if (coreWorkers.length !== 7 || coreWorkers.some((worker, index) => worker.core !== index + 1)) {
   throw new Error("CORE_WORKER_ORDER_INVALID");
 }
-const coreHosts = coreWorkers.map(worker => "https://" + worker.name + "." + subdomain + ".workers.dev");
+const coreHosts = coreWorkers.map(worker => "https://" + coreServiceName(worker.name) + "." + subdomain + ".workers.dev");
 const toml = value => JSON.stringify(String(value));
 const service = (binding, name) => `[[services]]\nbinding = ${toml(binding)}\nservice = ${toml(name)}\n`;
 const kv = (binding, id) => `[[kv_namespaces]]\nbinding = ${toml(binding)}\nid = ${toml(id)}\n`;
@@ -88,17 +92,17 @@ for (const worker of MAIN_WORKERS) {
       'CONFIG_TESTING_REQUIRED = "true"'
     ].join("\n");
     const extras = d1 + radarD1 + telemetryD1 + kv("RATE_LIMIT", realRate) + kv("BOT_STATE", realState) +
-      [1,2,3].map(i => service("TESTER_0" + i, "zerynx-config-tester-0" + i)).join("");
+      [1,2,3].map(i => service("TESTER_0" + i, dependencyServiceName("zerynx-config-tester-0" + i))).join("");
     config = common(worker.name, "../../src/core-entry.ts", vars, extras, true);
   } else if (worker.role === "radar") {
     const pool = Number(worker.name.slice(-2));
     const vars = [`RADAR_POOL_ID = ${toml(pool)}`, `RADAR_HOST_ALLOWLIST = ${toml(JSON.stringify(gatewayHosts))}`].join("\n");
-    config = common(worker.name, "../radar-worker.ts", vars, radarD1, true);
+    config = common(dependencyServiceName(worker.name), "../radar-worker.ts", vars, radarD1, true);
   } else if (worker.role === "tester") {
     const vars = [`ENGINE_BASE_URL = ${toml("https://" + coordinatorHost)}`, `EDGE_HOST_ALLOWLIST = ${toml(JSON.stringify(gatewayHosts))}`].join("\n");
-    config = common(worker.name, "../../src/config-probe.ts", vars, "", true);
+    config = common(dependencyServiceName(worker.name), "../../src/config-probe.ts", vars, "", true);
   } else if (worker.role === "gateway") {
-    const bindings = Array.from({length:7},(_,i)=>service("CORE_0"+(i+1),"zerynx-core-0"+(i+1)+"-v2")).join("");
+    const bindings = Array.from({length:7},(_,i)=>service("CORE_0"+(i+1),coreServiceName("zerynx-core-0"+(i+1)+"-v2"))).join("");
     config = common(worker.name, "../../src/edge-gateway.ts", "", bindings, true);
   } else if (worker.role === "subscription") {
     config = common(worker.name, "../subscription-worker.ts", "", service("CORE", "zerynx-coordinator-01"), true);
@@ -110,10 +114,10 @@ for (const worker of MAIN_WORKERS) {
       `CORE_HOSTS_JSON = ${toml(JSON.stringify(coreHosts))}`
     ].join("\n");
     const bindings = [
-      ...Array.from({length:7},(_,i)=>service("CORE_0"+(i+1),"zerynx-core-0"+(i+1)+"-v2")),
-      ...Array.from({length:4},(_,i)=>service("RADAR_0"+(i+1),"zerynx-radar-pool-0"+(i+1))),
-      ...Array.from({length:3},(_,i)=>service("TESTER_0"+(i+1),"zerynx-config-tester-0"+(i+1))),
-      service("OPTIMIZER","zerynx-optimizer-01")
+      ...Array.from({length:7},(_,i)=>service("CORE_0"+(i+1),coreServiceName("zerynx-core-0"+(i+1)+"-v2"))),
+      ...Array.from({length:4},(_,i)=>service("RADAR_0"+(i+1),dependencyServiceName("zerynx-radar-pool-0"+(i+1)))),
+      ...Array.from({length:3},(_,i)=>service("TESTER_0"+(i+1),dependencyServiceName("zerynx-config-tester-0"+(i+1)))),
+      service("OPTIMIZER",dependencyServiceName("zerynx-optimizer-01"))
     ].join("");
     config = common(worker.name, "../coordinator-worker.ts", vars, bindings + '[triggers]\ncrons = ["* * * * *"]\n', true);
   }
