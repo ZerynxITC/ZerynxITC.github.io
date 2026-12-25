@@ -7,6 +7,18 @@ const engine = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const clusterDir = resolve(engine, "cluster", "generated");
 const recoveryDir = resolve(engine, "recovery", "generated");
 const fail = (message) => { throw new Error("FLEET_PREFLIGHT_FAILED: " + message); };
+const dependencySuffix = String(process.env.ZERYNX_DEPENDENCY_SUFFIX || "");
+const normalizeDependencyName = name => dependencySuffix && name.endsWith(dependencySuffix)
+  ? name.slice(0, -dependencySuffix.length) : name;
+let selectedCoreNames = [];
+try {
+  const pool = JSON.parse(process.env.ZERYNX_CORE_POOL_JSON || "null");
+  if (pool && typeof pool === "object" && !Array.isArray(pool)) {
+    selectedCoreNames = Object.values(pool).filter(value => typeof value === "string" && value.length > 0);
+  }
+} catch {
+  fail("ZERYNX_CORE_POOL_JSON is invalid");
+}
 const validD1 = value =>
   /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(value) ||
   /^[a-f0-9]{32}$/i.test(value);
