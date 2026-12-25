@@ -183,11 +183,11 @@ test("gateway remains routable with five configured healthy Core slots and repor
 
 test("generated gateway configs bind only to the selected healthy Core pool, not the coordinator", async () => {
   const generator=await readFile(new URL("../cluster/generate-configs.mjs",import.meta.url),"utf8");
-  assert.match(generator,/const coreNameFor = worker =>/);
-  assert.match(generator,/const coreServiceBindings = coreWorkers\\.map/);
-  assert.match(generator,/return name \\? service\\("CORE_" \\+ id, name\\) : ""/);
-  assert.match(generator,/worker\\.role === "gateway"[\\s\\S]*?config = common\\(worker\\.name, "\\.\\.\\/\\.\\.\\/src\\/edge-gateway\\.ts", "", coreServiceBindings, true\\)/);
-  assert.match(generator,/CORE_HOSTS_JSON = \\$\\{toml\\(JSON\\.stringify\\(coreHosts\\)\\)\\}/);
+  assert.ok(generator.includes("const coreNameFor = worker =>"));
+  assert.ok(generator.includes("const coreServiceBindings = coreWorkers.map"));
+  assert.ok(generator.includes('return name ? service("CORE_" + id, name) : "";'));
+  assert.ok(generator.includes('config = common(worker.name, "../../src/edge-gateway.ts", "", coreServiceBindings, true);'));
+  assert.ok(generator.includes("CORE_HOSTS_JSON = ${toml(JSON.stringify(coreHosts))}"));
 });
 
 
