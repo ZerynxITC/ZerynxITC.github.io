@@ -72,20 +72,40 @@ jobs:
           jq -n --arg token "$probe_token" '{PROBE_TOKEN:$token}' > "$tester_file"
           chmod 600 "$tester_file"
           for index in 01 02 03; do
+            worker="zerynx-config-tester-$index"
+            candidate="$worker"
+            scripts="$(curl -sS --max-time 20 -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "https://api.cloudflare.com/client/v4/accounts/$CF_ACCOUNT_ID/workers/scripts")"
+            exists="$(jq -r --arg name "$worker" '[.result[]? | select(.id==$name)] | length' <<<"$scripts")"
+            if [[ "$exists" == "1" ]]; then
+              endpoint="https://$worker.$CF_WORKERS_SUBDOMAIN.workers.dev/health"
+              status="$(curl -sS --max-time 15 -o "$response" -w '%{http_code}' "$endpoint?reuse_probe=$GITHUB_RUN_ID" || true)"
+              if [[ "$status" == "200" ]] && jq -e '.ok==true' "$response" >/dev/null 2>&1; then
+                echo "$worker already healthy; reusing without overwrite."
+                echo "TESTER_${index}_NAME=$worker" >> "$GITHUB_ENV"
+                continue
+              fi
+              candidate="$worker-candidate-01"
+              echo "Existing $worker is not healthy; deploying isolated $candidate without overwriting it."
+            fi
             config="cluster/generated/wrangler.zerynx-config-tester-$index.toml"
+            if [[ "$candidate" != "$worker" ]]; then
+              sed "s/name = \"$worker\"/name = \"$candidate\"/" "$config" > "$config.candidate"
+              config="$config.candidate"
+            fi
             npx wrangler deploy --config "$config" --secrets-file "$tester_file"
-            endpoint="https://zerynx-config-tester-$index.$CF_WORKERS_SUBDOMAIN.workers.dev/health"
+            endpoint="https://$candidate.$CF_WORKERS_SUBDOMAIN.workers.dev/health"
             passed=0
             for attempt in 1 2 3 4 5 6; do
               status="$(curl -sS --max-time 15 -o "$response" -w '%{http_code}' "$endpoint?probe=$GITHUB_RUN_ID-$attempt" || true)"
               if [[ "$status" == "200" ]] && jq -e '.ok==true' "$response" >/dev/null 2>&1; then passed=1; break; fi
               if grep -Eqi 'error code:? 1101|worker threw exception|exception while executing' "$response"; then
-                echo "::error::RUNTIME_1101 tester-$index; dependency candidate isolated."
+                echo "::error::RUNTIME_1101 $candidate; dependency candidate isolated."
                 exit 11
               fi
               sleep 4
             done
             [[ "$passed" == "1" ]] || { cat "$response"; echo "::error::Tester $index readiness failed without confirmed 1101."; exit 1; }
+            echo "TESTER_${index}_NAME=$candidate" >> "$GITHUB_ENV"
             echo "TESTER_${index}_HEALTHY"
           done
           echo "PROBE_TOKEN=$probe_token" >> "$GITHUB_ENV"
@@ -108,7 +128,11 @@ jobs:
           source_config="cluster/generated/wrangler.zerynx-core-01-v2.toml"
           for attempt in 01 02 03; do
             candidate="zerynx-core-01-candidate-$attempt"
-            sed "s/name = \"zerynx-core-01-v2\"/name = \"$candidate\"/" "$source_config" > "$config"
+            sed -e "s/name = \"zerynx-core-01-v2\"/name = \"$candidate\"/" \
+              -e "s/service = \"zerynx-config-tester-01\"/service = \"$TESTER_01_NAME\"/" \
+              -e "s/service = \"zerynx-config-tester-02\"/service = \"$TESTER_02_NAME\"/" \
+              -e "s/service = \"zerynx-config-tester-03\"/service = \"$TESTER_03_NAME\"/" \
+              "$source_config" > "$config"
             grep -q "name = \"$candidate\"" "$config" || { echo "::error::Candidate config identity mismatch"; exit 1; }
             echo "Deploying isolated $candidate (no Gateway/Coordinator cutover)."
             npx wrangler deploy --config "$config" --secrets-file "$secrets_file"
