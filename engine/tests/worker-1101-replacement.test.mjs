@@ -50,3 +50,10 @@ test("1101 recovery never deletes or overwrites the original Worker and never cu
   assert.match(helper, /ORIGINAL_PRESERVED/);
   assert.match(helper, /CUTOVER_NOT_PERFORMED/);
 });
+
+test("candidate preserves readable original plain-text vars and refuses to guess missing secrets", () => {
+  assert.match(helper, /preserveMissingPlainTextBindings/);
+  assert.match(helper, /PRESERVED_ORIGINAL_PLAIN_TEXT_BINDINGS/);
+  assert.match(helper, /Original plain-text binding .* has no readable value/);
+  assert.match(helper, /missing secret binding .* refusing to invent/);
+});
