@@ -17,6 +17,8 @@ const configPath = one("--config");
 const secretFile = one("--secrets-file");
 const paths = many("--probe-path");
 const subdomain = one("--subdomain", process.env.CF_WORKERS_SUBDOMAIN || "");
+const candidateSuffix = one("--candidate-suffix");
+const reuseCandidate = args.includes("--reuse-candidate");
 const token = process.env.CF_API_TOKEN || process.env.CLOUDFLARE_API_TOKEN || "";
 const account = process.env.CF_ACCOUNT_ID || process.env.CLOUDFLARE_ACCOUNT_ID || "";
 const api = "https://api.cloudflare.com/client/v4/accounts/" + account;
@@ -109,7 +111,8 @@ async function main() {
   const originalWorker = match[1];
   const run = String(process.env.GITHUB_RUN_ID || Date.now()).replace(/[^0-9]/g, "").slice(-12);
   const attempt = String(process.env.GITHUB_RUN_ATTEMPT || "1").replace(/[^0-9]/g, "").slice(-2) || "1";
-  const candidate = (originalWorker + "-r" + run + "a" + attempt).slice(0, 63).replace(/-+$/g, "");
+  if (candidateSuffix && !/^-r[0-9a-z-]{3,30}$/i.test(candidateSuffix)) throw new Error("Invalid --candidate-suffix.");
+  const candidate = (originalWorker + (candidateSuffix || ("-r" + run + "a" + attempt))).slice(0, 63).replace(/-+$/g, "");
   const testerSuffix = "-r" + run + "a" + attempt;
   const base = "https://" + candidate + "." + subdomain + ".workers.dev";
 
@@ -134,9 +137,11 @@ async function main() {
   }
 
   const exists = await settings(candidate);
-  if (exists.response.ok && exists.payload?.success === true) {
-    throw new Error("Refusing to overwrite existing candidate " + candidate + "; use a new workflow run/attempt.");
+  const candidateAlreadyExists = exists.response.ok && exists.payload?.success === true;
+  if (candidateAlreadyExists && !reuseCandidate) {
+    throw new Error("Refusing to overwrite existing candidate " + candidate + "; use a new workflow run/attempt or explicitly pass --reuse-candidate for a verified candidate.");
   }
+  if (candidateAlreadyExists && reuseCandidate) console.log("REUSING_EXISTING_CANDIDATE " + candidate + " after original 1101 reconfirmation.");
 
   const expected = await settings(originalWorker);
   if (!expected.response.ok || expected.payload?.success !== true || !Array.isArray(expected.payload?.result?.bindings)) {
