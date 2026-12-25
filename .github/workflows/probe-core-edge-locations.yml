@@ -11,7 +11,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: zerynx-core-edge-location-probes-v2
+  group: zerynx-core-edge-location-probes-v3
   cancel-in-progress: false
 
 jobs:
@@ -37,4 +37,14 @@ jobs:
               summary="$(jq -c '{ok,role,core_id,status,readiness_scope,probe,error,error_name}' "$body" 2>/dev/null || head -c 180 "$body")"
               echo "PROBE worker=$worker path=$path http=$status $ray body=$summary"
             done
+          done
+          for item in "zerynx-core-01-v2|/__runtime" "zerynx-config-tester-01|/health" "zerynx-config-tester-01-r51764757869a1|/health" "zerynx-radar-pool-01|/health" "zerynx-optimizer-01|/health" "zerynx-coordinator-01|/health" "zerynx-gateway-01|/health"; do
+            worker="${item%%|*}"
+            path="${item#*|}"
+            headers="$RUNNER_TEMP/headers.txt"
+            body="$RUNNER_TEMP/body.txt"
+            status="$(curl -sS --max-time 15 -D "$headers" -o "$body" -w '%{http_code}' -H "Cache-Control: no-store" "https://$worker.47-agent.workers.dev$path?edge_probe=$GITHUB_RUN_ID" || true)"
+            ray="$(grep -i '^cf-ray:' "$headers" | tail -1 | tr -d '\r' || true)"
+            summary="$(jq -c '{ok,role,core_id,status,readiness_scope,error,error_name}' "$body" 2>/dev/null || head -c 180 "$body")"
+            echo "STABLE_PROBE worker=$worker path=$path http=$status $ray body=$summary"
           done
