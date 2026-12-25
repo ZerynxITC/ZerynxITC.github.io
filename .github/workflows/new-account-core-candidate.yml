@@ -1,0 +1,151 @@
+name: ZERYNX — Deploy isolated Core 01 candidate (1101 quarantine)
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/new-account-core-candidate.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: zerynx-new-account-core-candidate
+  cancel-in-progress: false
+
+jobs:
+  candidate:
+    runs-on: ubuntu-latest
+    environment: cloudflare-production
+    timeout-minutes: 40
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CF_ALLOW_RESOURCE_CREATE: "false"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Resolve and guard the new account
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "${#CLOUDFLARE_API_TOKEN}" -ge 32 || { echo "::error::Cloudflare token missing"; exit 1; }
+          api() { curl --fail-with-body --silent --show-error --retry 4 --retry-all-errors --retry-delay 2 -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" -H "Content-Type: application/json" "$1"; }
+          accounts="$(api "https://api.cloudflare.com/client/v4/accounts?per_page=100")"
+          count="$(jq '.result|length' <<<"$accounts")"
+          if [[ "$count" == "1" ]]; then account_id="$(jq -r '.result[0].id' <<<"$accounts")"; else
+            matches="$(jq '[.result[]|select((.name//""|ascii_downcase|contains("zerynx")))]|length' <<<"$accounts")"
+            [[ "$matches" == "1" ]] || { echo "::error::Account selection is ambiguous"; exit 1; }
+            account_id="$(jq -r '[.result[]|select((.name//""|ascii_downcase|contains("zerynx")))][0].id' <<<"$accounts")"
+          fi
+          [[ "$account_id" =~ ^[a-fA-F0-9]{32}$ ]] || { echo "::error::Invalid account ID"; exit 1; }
+          echo "::add-mask::$account_id"
+          meta="$(api "https://api.cloudflare.com/client/v4/accounts/$account_id/workers/subdomain")"
+          subdomain="$(jq -r '.result.subdomain//empty' <<<"$meta")"
+          [[ "$subdomain" == "m-mamad2030" ]] || { echo "::error::Expected m-mamad2030; refusing deployment"; exit 1; }
+          {
+            echo "CF_ACCOUNT_ID=$account_id"
+            echo "CLOUDFLARE_ACCOUNT_ID=$account_id"
+            echo "CF_WORKERS_SUBDOMAIN=$subdomain"
+          } >> "$GITHUB_ENV"
+          echo "Target account verified."
+      - name: Install dependencies, run tests and resolve existing storage
+        working-directory: engine
+        run: |
+          npm install --no-audit --no-fund
+          npm run typecheck
+          npm test
+          node scripts/provision-cloudflare.mjs
+          node --experimental-strip-types cluster/generate-configs.mjs
+          npm run validate:fleet
+      - name: Deploy and verify three isolated Tester dependencies
+        working-directory: engine
+        shell: bash
+        run: |
+          set -euo pipefail
+          tester_file="$(mktemp)"
+          response="$(mktemp)"
+          trap 'rm -f "$tester_file" "$response"' EXIT
+          probe_token="$(openssl rand -hex 32)"
+          echo "::add-mask::$probe_token"
+          jq -n --arg token "$probe_token" '{PROBE_TOKEN:$token}' > "$tester_file"
+          chmod 600 "$tester_file"
+          for index in 01 02 03; do
+            config="cluster/generated/wrangler.zerynx-config-tester-$index.toml"
+            npx wrangler deploy --config "$config" --secrets-file "$tester_file"
+            endpoint="https://zerynx-config-tester-$index.$CF_WORKERS_SUBDOMAIN.workers.dev/health"
+            passed=0
+            for attempt in 1 2 3 4 5 6; do
+              status="$(curl -sS --max-time 15 -o "$response" -w '%{http_code}' "$endpoint?probe=$GITHUB_RUN_ID-$attempt" || true)"
+              if [[ "$status" == "200" ]] && jq -e '.ok==true' "$response" >/dev/null 2>&1; then passed=1; break; fi
+              if grep -Eqi 'error code:? 1101|worker threw exception|exception while executing' "$response"; then
+                echo "::error::RUNTIME_1101 tester-$index; dependency candidate isolated."
+                exit 11
+              fi
+              sleep 4
+            done
+            [[ "$passed" == "1" ]] || { cat "$response"; echo "::error::Tester $index readiness failed without confirmed 1101."; exit 1; }
+            echo "TESTER_$index_HEALTHY"
+          done
+          echo "PROBE_TOKEN=$probe_token" >> "$GITHUB_ENV"
+      - name: Deploy Core 01 as unique candidate and quarantine confirmed 1101
+        working-directory: engine
+        shell: bash
+        run: |
+          set -euo pipefail
+          secrets_file="$(mktemp)"
+          response="$(mktemp)"
+          config="$(mktemp --suffix=.toml)"
+          trap 'rm -f "$secrets_file" "$response" "$config"' EXIT
+          tester_token="$(openssl rand -hex 32)"
+          admin_token="$(openssl rand -hex 32)"
+          usage_token="$(openssl rand -hex 32)"
+          internal_json="$(jq -cn --arg admin "$admin_token" --arg usage "$usage_token" '{admin:$admin,usage:$usage}')"
+          for secret in "$tester_token" "$admin_token" "$usage_token" "$internal_json"; do echo "::add-mask::$secret"; done
+          jq -n --arg tester "$tester_token" --arg internal "$internal_json" '{TESTER_TOKEN:$tester,INTERNAL_TOKENS_JSON:$internal}' > "$secrets_file"
+          chmod 600 "$secrets_file"
+          source_config="cluster/generated/wrangler.zerynx-core-01-v2.toml"
+          for attempt in 01 02 03; do
+            candidate="zerynx-core-01-candidate-$attempt"
+            sed "s/name = \"zerynx-core-01-v2\"/name = \"$candidate\"/" "$source_config" > "$config"
+            grep -q "name = \"$candidate\"" "$config" || { echo "::error::Candidate config identity mismatch"; exit 1; }
+            echo "Deploying isolated $candidate (no Gateway/Coordinator cutover)."
+            npx wrangler deploy --config "$config" --secrets-file "$secrets_file"
+            base="https://$candidate.$CF_WORKERS_SUBDOMAIN.workers.dev"
+            runtime_status="$(curl -sS --max-time 20 -o "$response" -w '%{http_code}' "$base/__runtime?probe=$GITHUB_RUN_ID-$attempt" || true)"
+            if grep -Eqi 'error code:? 1101|worker threw exception|exception while executing' "$response"; then
+              echo "::error::RUNTIME_1101 confirmed on $candidate; candidate quarantined and left untouched."
+              continue
+            fi
+            if [[ "$runtime_status" != "200" ]] || ! jq -e '.ok==true and .role=="core" and .core_id=="01"' "$response" >/dev/null 2>&1; then
+              cat "$response"
+              echo "::error::Core runtime readiness failed without a confirmed 1101; stopping for diagnosis."
+              exit 1
+            fi
+            config_status="$(curl -sS --max-time 20 -o "$response" -w '%{http_code}' "$base/__config?probe=$GITHUB_RUN_ID-$attempt" || true)"
+            if grep -Eqi 'error code:? 1101|worker threw exception|exception while executing' "$response"; then
+              echo "::error::RUNTIME_1101 on $candidate config probe; candidate quarantined."
+              continue
+            fi
+            if [[ "$config_status" != "200" ]] || ! jq -e '.ok==true' "$response" >/dev/null 2>&1; then
+              cat "$response"
+              echo "::error::Core configuration probe failed (not classified as 1101); stopping for diagnosis."
+              exit 1
+            fi
+            health_status="$(curl -sS --max-time 25 -o "$response" -w '%{http_code}' "$base/health?probe=$GITHUB_RUN_ID-$attempt" || true)"
+            if grep -Eqi 'error code:? 1101|worker threw exception|exception while executing' "$response"; then
+              echo "::error::RUNTIME_1101 on $candidate dependency health; candidate quarantined."
+              continue
+            fi
+            if [[ "$health_status" == "200" ]] && jq -e '.ok==true and .role=="core" and .core_id=="01" and .databases.main==true and .databases.radar==true and .databases.telemetry==true and .kv.rate_limit==true and .kv.bot_state==true' "$response" >/dev/null 2>&1; then
+              echo "CORE_CANDIDATE_HEALTHY=$candidate"
+              echo "CORE_CANDIDATE_URL=$base"
+              exit 0
+            fi
+            cat "$response"
+            echo "::error::Core dependency health failed without confirmed 1101; stopping for diagnosis."
+            exit 1
+          done
+          echo "::error::All three Core 01 candidates returned confirmed 1101 and remain quarantined. No cutover performed."
+          exit 11
