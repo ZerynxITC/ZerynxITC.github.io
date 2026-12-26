@@ -53,7 +53,7 @@ jobs:
               values = parsed if isinstance(parsed, list) else (parsed.splitlines() if isinstance(parsed, str) else raw.splitlines())
           except Exception:
               values = raw.splitlines()
-          uris = [str(value).strip().strip("\\\"").strip("\\'") for value in values if str(value).strip()]
+          uris = [str(value).strip().strip('"').strip("'") for value in values if str(value).strip()]
           if len(uris) != 2 or any(not uri.startswith("trojan://") for uri in uris):
               print("::error::Emergency fallback secret must resolve to exactly two Trojan URIs.")
               sys.exit(1)
