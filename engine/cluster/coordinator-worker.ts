@@ -1,12 +1,19 @@
 import { CORE_COUNT, listRadarTasks, getTesterAssignment } from "../src/core-i7.ts";
 interface Fetcher { fetch(request: Request): Promise<Response>; }
 interface Env {
+  ALLOWED_ORIGINS?:string;
   CORE_01?:Fetcher; CORE_02?:Fetcher; CORE_03?:Fetcher; CORE_04?:Fetcher;
   RADAR_01?:Fetcher; RADAR_02?:Fetcher; RADAR_03?:Fetcher; RADAR_04?:Fetcher;
   TESTER_01?:Fetcher; TESTER_02?:Fetcher; TESTER_03?:Fetcher; OPTIMIZER?:Fetcher;
   CLUSTER_INTERNAL_TOKEN?:string; RADAR_TOKEN?:string; TESTER_TOKEN?:string; RADAR_HOSTS_JSON?:string; CORE_HOSTS_JSON?:string; EMERGENCY_FALLBACK_CONFIGS?:string;
 }
-const json=(body:unknown,status=200)=>Response.json(body,{status,headers:{"cache-control":"no-store"}});
+const json=(body:unknown,status=200,extraHeaders:Record<string,string>={})=>Response.json(body,{status,headers:{"cache-control":"no-store",...extraHeaders}});
+function corsHeaders(request:Request,env:Env):Record<string,string>{
+ const origin=request.headers.get("Origin")||"";
+ const allowed=String(env.ALLOWED_ORIGINS||"https://zerynxitc.github.io").split(",").map(value=>value.trim()).filter(Boolean);
+ if(!origin||!allowed.includes(origin))return {"Vary":"Origin"};
+ return {"Access-Control-Allow-Origin":origin,"Access-Control-Allow-Methods":"GET,POST,OPTIONS","Access-Control-Allow-Headers":"Content-Type,Authorization,X-Zerynx-Subscription-Mode","Access-Control-Max-Age":"86400","Vary":"Origin"};
+}
 function tokenOk(request:Request,token:string|undefined):boolean{
  const expected=String(token||""),actual=(request.headers.get("authorization")||"").replace(/^Bearer\s+/i,"");
  if(expected.length<32||actual.length!==expected.length)return false;
@@ -211,7 +218,7 @@ export default {
  async fetch(request:Request,env:Env):Promise<Response>{
   const url=new URL(request.url);
   if(request.method==="GET"&&(url.pathname==="/"||url.pathname==="/health")){
-   return json({ok:true,role:"coordinator",cluster:"ZERYNX CORE QUAD",status:"ready",readiness_scope:"coordinator_runtime",main_worker_count:19,total_worker_count:24});
+   return json({ok:true,role:"coordinator",cluster:"ZERYNX CORE QUAD",status:"ready",readiness_scope:"coordinator_runtime",main_worker_count:19,total_worker_count:24},200,corsHeaders(request,env));
   }
   if(request.method==="GET"&&url.pathname==="/api/v1/emergency-fallback"){
    const healthy=await getHealthyCoreBindings(env);
@@ -227,7 +234,7 @@ export default {
     const safeUri=String(uri).split("#")[0]+"#"+encodeURIComponent(name);
     return {id:"emergency-"+(index+1),name,protocol:"trojan-ws-tls",uri:safeUri};
    });
-   return json({ok:true,role:"emergency-fallback",shared_endpoint:true,country_specific:false,configurations});
+   return json({ok:true,role:"emergency-fallback",shared_endpoint:true,country_specific:false,configurations},200,corsHeaders(request,env));
   }
   if(request.method==="GET"&&url.pathname==="/api/v1/health"){
    const coreSlots = activeCoreBindings(env);
@@ -292,7 +299,7 @@ export default {
    const dependenciesOk=[...radarChecks,...testerChecks,...optimizerChecks].every(x=>x.ok)&&radars.length===4&&testers.length===3&&optimizer.length===1;
    const degraded=healthyCoreCount<CORE_COUNT||coreChecks.some(x=>!x.ok);
    const ok=healthyCoreCount>=1&&dependenciesOk;
-   return json({ok,role:"coordinator",cluster:"ZERYNX CORE QUAD",readiness_scope:"all_dependencies",configured_core_count:cores.length,expected_core_count:CORE_COUNT,main_worker_count:19,total_worker_count:24,cores:coreChecks,radars:radarChecks,testers:testerChecks,optimizer:optimizerChecks,endpoints:{health:"GET /health",full_health:"GET /api/v1/health",radar_refresh:"POST /internal/radar/refresh",config_test:"POST /internal/config/test"}},ok?200:503);
+   return json({ok,role:"coordinator",cluster:"ZERYNX CORE QUAD",readiness_scope:"all_dependencies",configured_core_count:cores.length,expected_core_count:CORE_COUNT,main_worker_count:19,total_worker_count:24,cores:coreChecks,radars:radarChecks,testers:testerChecks,optimizer:optimizerChecks,endpoints:{health:"GET /health",full_health:"GET /api/v1/health",radar_refresh:"POST /internal/radar/refresh",config_test:"POST /internal/config/test"}},ok?200:503,corsHeaders(request,env));
   }
   if(request.method==="POST"&&url.pathname==="/internal/radar/refresh"){
    if(!tokenOk(request,env.CLUSTER_INTERNAL_TOKEN))return json({ok:false,error:"UNAUTHORIZED"},401);
