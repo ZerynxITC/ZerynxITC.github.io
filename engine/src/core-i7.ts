@@ -1,4 +1,5 @@
-export const CORE_COUNT = 7 as const;
+export const CORE_COUNT = 4 as const;
+export const CORE_SERVER_CODES = ["DE", "GB", "US", "TR"] as const;
 export const RADARS_PER_CORE = 10 as const;
 export const IP_RADARS_PER_CORE = 5 as const;
 export const DNS_RADARS_PER_CORE = 5 as const;
@@ -8,11 +9,12 @@ export const GATEWAYS_PER_CORE = 4 as const;
 export const D1_LOGICAL_STORES_PER_CORE = 3 as const;
 export const KV_LOGICAL_STORES_PER_CORE = 2 as const;
 export const OPTIMIZERS_PER_CORE = 2 as const;
-export const CONFIGS_PER_SUBSCRIPTION = 16 as const;
+export const CONFIGS_PER_SUBSCRIPTION = 24 as const;
 export const VLESS_PER_SUBSCRIPTION = 8 as const;
 export const TROJAN_PER_SUBSCRIPTION = 8 as const;
+export const SHADOWSOCKS_PER_SUBSCRIPTION = 8 as const;
 export const TESTER_WORKERS = 3 as const;
-export const MAIN_WORKER_COUNT = 22 as const;
+export const MAIN_WORKER_COUNT = 19 as const;
 export const RECOVERY_WORKER_COUNT = 5 as const;
 export const TOTAL_WORKER_COUNT = MAIN_WORKER_COUNT + RECOVERY_WORKER_COUNT;
 
@@ -29,7 +31,7 @@ export interface WorkerDefinition {
 }
 
 export const MAIN_WORKERS: readonly WorkerDefinition[] = [
-  ...Array.from({ length: 7 }, (_, i) => ({ name: `zerynx-core-${String(i + 1).padStart(2, "0")}-v2`, role: "core" as const, core: i + 1, responsibility: "logical core runtime and task ownership" })),
+  ...Array.from({ length: 4 }, (_, i) => ({ name: `zerynx-core-${String(i + 1).padStart(2, "0")}-v2`, role: "core" as const, core: i + 1, responsibility: "logical core runtime and task ownership" })),
   ...Array.from({ length: 4 }, (_, i) => ({ name: `zerynx-radar-pool-${String(i + 1).padStart(2, "0")}`, role: "radar" as const, responsibility: "distributed IP/DNS radar scheduling and collection" })),
   ...Array.from({ length: 3 }, (_, i) => ({ name: `zerynx-config-tester-${String(i + 1).padStart(2, "0")}`, role: "tester" as const, responsibility: "isolated subscription config validation" })),
   ...Array.from({ length: 4 }, (_, i) => ({ name: `zerynx-gateway-${String(i + 1).padStart(2, "0")}`, role: "gateway" as const, responsibility: "active edge routing and failover" })),
@@ -50,6 +52,7 @@ export const WORKER_LAYOUT: readonly WorkerDefinition[] = [...MAIN_WORKERS, ...R
 
 export interface CoreTopology {
   core: number;
+  serverCode: typeof CORE_SERVER_CODES[number];
   ipRadars: readonly string[];
   dnsRadars: readonly string[];
   repositories: readonly string[];
@@ -89,6 +92,7 @@ export function getCoreTopology(core: number): CoreTopology {
   const p = `core-${String(core).padStart(2, "0")}`;
   return {
     core,
+    serverCode: CORE_SERVER_CODES[core - 1],
     ipRadars: Array.from({ length: IP_RADARS_PER_CORE }, (_, i) => `${p}:ip-radar-${i + 1}`),
     dnsRadars: Array.from({ length: DNS_RADARS_PER_CORE }, (_, i) => `${p}:dns-radar-${i + 1}`),
     repositories: ["ip-clean-a", "ip-clean-b", "ip-clean-c", "dns-vetted-a", "dns-vetted-b", "dns-vetted-c"].map(x => `${p}:${x}`),
@@ -105,7 +109,7 @@ export function validateWorkerLayout(layout: readonly WorkerDefinition[] = WORKE
   const names = layout.map(x => x.name);
   if (new Set(names).size !== names.length) throw new Error("DUPLICATE_WORKER_NAME");
   const count = (role: WorkerRole) => layout.filter(x => x.role === role).length;
-  if (count("core") !== 7 || count("radar") !== 4 || count("tester") !== 3 ||
+  if (count("core") !== 4 || count("radar") !== 4 || count("tester") !== 3 ||
       count("gateway") !== 4 || count("subscription") !== 2 || count("optimizer") !== 1 ||
       count("coordinator") !== 1 || count("watchdog") !== 1 || count("diagnostician") !== 1 ||
       count("repair") !== 1 || count("deployment") !== 1 || count("validator") !== 1) {
