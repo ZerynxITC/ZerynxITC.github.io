@@ -15,5 +15,7 @@ test("Core health and binding routes avoid runtime and application module import
 test("application module load failures are logged and returned as 503, not uncaught 1101", () => {
   assert.match(source, /ZERYNX_CORE_APP_LOAD_FAILED/);
   assert.match(source, /CORE_APP_LOAD_FAILED/);
+  assert.match(source, /ZERYNX_CORE_ENTRYPOINT_FAILURE/);
+  assert.match(source, /CORE_ENTRYPOINT_FAILURE/);
   assert.match(source, /json\(\{ok:false,[\s\S]*?\},503\)/);
 });
