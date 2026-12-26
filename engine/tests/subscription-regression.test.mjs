@@ -9,6 +9,7 @@ const configPage = readFileSync(new URL("../../config.html", import.meta.url), "
 test("subscription status header is permitted by Worker CORS preflight", () => {
   assert.match(worker, /Access-Control-Allow-Headers[^\n]*X-Zerynx-Subscription-Mode/);
   assert.match(dashboard, /X-Zerynx-Subscription-Mode/);
+  assert.ok(dashboard.includes("j-j2031.workers.dev"));
   assert.ok(dashboard.includes("zerynx-coordinator-01.j-j2031.workers.dev"));
   for (let i=1;i<=4;i++) assert.ok(dashboard.includes(`zerynx-gateway-0${i}.j-j2031.workers.dev`));
   assert.doesNotMatch(dashboard, /zerynx-config-engine-v6\.victor-www\.workers\.dev/);
@@ -54,6 +55,7 @@ test("public config pages and Cloudflare provisioner use the clean live Worker i
   const configPage = readFileSync(new URL("../../config.html", import.meta.url), "utf8");
   const provisioner = readFileSync(new URL("../scripts/provision-cloudflare.mjs", import.meta.url), "utf8");
   assert.ok(configPage.includes("zerynx-coordinator-01.j-j2031.workers.dev"));
+  assert.match(configPage, /if\(path===\"\/api\/v1\/configs\/create\"\)\{[\s\S]*?return fetch\(API\+path,options\)/);
   for (let i=1;i<=4;i++) assert.ok(configPage.includes(`zerynx-gateway-0${i}.j-j2031.workers.dev`));
   assert.ok(dashboard.includes("zerynx-coordinator-01.j-j2031.workers.dev"));
   for (let i=1;i<=4;i++) assert.ok(dashboard.includes(`zerynx-gateway-0${i}.j-j2031.workers.dev`));
