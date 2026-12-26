@@ -21,7 +21,6 @@ concurrency:
 jobs:
   bootstrap:
     runs-on: ubuntu-latest
-    environment: cloudflare-production
     timeout-minutes: 45
     env:
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
