@@ -290,6 +290,10 @@ jobs:
                 echo "$label: HTTP 200 (attempt $attempt/$attempts)"
                 return 0
               fi
+              if [[ "$status" == "1101" ]] || grep -Eiq 'Error 1101|Worker threw exception|code.?1101' "$response_file"; then
+                echo "::warning::$label returned a confirmed Cloudflare 1101 signature; bypassing this Core and continuing with the remaining pool."
+                return 1
+              fi
               echo "$label not ready yet: HTTP $status (attempt $attempt/$attempts)."
               sleep "$delay"
             done
