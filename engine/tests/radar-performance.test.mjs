@@ -215,8 +215,8 @@ test("CORE i7 fleet deployment verifies Coordinator dependencies and four Core u
   const gateway = await readFile(new URL("../src/edge-gateway.ts", import.meta.url), "utf8");
   const coordinator = await readFile(new URL("../cluster/coordinator-worker.ts", import.meta.url), "utf8");
   assert.match(workflow, /coordinator="https:\/\/zerynx-coordinator-01\.\$CF_WORKERS_SUBDOMAIN\.workers\.dev\/api\/v1\/health"/);
-  assert.match(workflow, /\(\.cores \| length\) == 7/);
-  assert.match(workflow, /\(\.cores \| length\) == 7/);
+  assert.match(workflow, /\(\.cores \| length\) == 4/);
+  assert.match(workflow, /\(\.cores \| length\) == 4/);
   assert.match(workflow, /\(\.radars \| length\) == 4/);
   assert.match(workflow, /\(\.testers \| length\) == 3/);
   assert.ok(gateway.includes("const routable = healthy.length > 0"));
