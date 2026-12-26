@@ -59,3 +59,4 @@ Reuse the configured Cloudflare token account and its existing workers.dev subdo
 D1 node endpoint reconciliation: update legacy DE/GB/US/TR gateway URLs to the discovered j-j2031 workers.dev host before public issuance and tunnel smoke tests.
 Redeploy after user-updated emergency fallback secret; preserve raw text verbatim. Retry transient Gateway service-binding readiness before failing route verification. Config Center now refreshes stale capacity state and distinguishes a recovered primary Core from an invalid emergency secret.
 2026-12-26: redeploy after coordinator service-binding requests were changed to use the internal origin; rerun end-to-end issuance and VLESS/Trojan tunnel smoke tests.
+2026-12-26: redeploy Coordinator with Core route diagnostics, preserve Service Binding errors over workers.dev HTML 404s, and retry route-level 404 across healthy Core slots before final VLESS/Trojan validation.
