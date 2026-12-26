@@ -1,7 +1,7 @@
 import { CORE_COUNT, listRadarTasks, getTesterAssignment } from "../src/core-i7.ts";
 interface Fetcher { fetch(request: Request): Promise<Response>; }
 interface Env {
-  CORE_01?:Fetcher; CORE_02?:Fetcher; CORE_03?:Fetcher; CORE_04?:Fetcher; CORE_05?:Fetcher; CORE_06?:Fetcher; CORE_07?:Fetcher;
+  CORE_01?:Fetcher; CORE_02?:Fetcher; CORE_03?:Fetcher; CORE_04?:Fetcher;
   RADAR_01?:Fetcher; RADAR_02?:Fetcher; RADAR_03?:Fetcher; RADAR_04?:Fetcher;
   TESTER_01?:Fetcher; TESTER_02?:Fetcher; TESTER_03?:Fetcher; OPTIMIZER?:Fetcher;
   CLUSTER_INTERNAL_TOKEN?:string; RADAR_TOKEN?:string; TESTER_TOKEN?:string; RADAR_HOSTS_JSON?:string; CORE_HOSTS_JSON?:string;
@@ -51,7 +51,7 @@ function parseCoreHostSlots(raw: string | undefined): string[] {
   }
 }
 function coreBindings(env: Env): Fetcher[] {
-  const services = [env.CORE_01, env.CORE_02, env.CORE_03, env.CORE_04, env.CORE_05, env.CORE_06, env.CORE_07];
+  const services = [env.CORE_01, env.CORE_02, env.CORE_03, env.CORE_04];
   const hosts = parseCoreHostSlots(env.CORE_HOSTS_JSON);
   return services.map((service, index) => ({
     async fetch(request: Request): Promise<Response> {
@@ -108,17 +108,17 @@ function activeCoreBindings(env: Env): Array<{ binding: Fetcher; coreId: string 
     .map(({ binding, coreId }) => ({ binding, coreId }));
 }
 function radarBindings(env:Env):Array<Fetcher|undefined>{return [env.RADAR_01,env.RADAR_02,env.RADAR_03,env.RADAR_04];}
+type CoreSlot = { binding: Fetcher; coreId: string };
+const CORE_QUARANTINE_MS = 30_000;
+const coreQuarantineUntil = new Map<string, number>();
 let coreHealthCacheUntil = 0;
-let healthyCoreCache: Fetcher[] = [];
+let healthyCoreCache: CoreSlot[] = [];
 let coreHealthCacheServices: Array<Fetcher | undefined> = [];
 let coreHealthCacheHosts = "";
-let coreHealthPromise: Promise<Fetcher[]> | null = null;
-async function getHealthyCoreBindings(env: Env): Promise<Fetcher[]> {
-  const bindings = coreBindings(env);
-  if (!bindings.length) return [];
-  const services: Array<Fetcher | undefined> = [
-    env.CORE_01, env.CORE_02, env.CORE_03, env.CORE_04, env.CORE_05, env.CORE_06, env.CORE_07
-  ];
+let coreHealthPromise: Promise<CoreSlot[]> | null = null;
+async function getHealthyCoreBindings(env: Env): Promise<CoreSlot[]> {
+  const slots = activeCoreBindings(env);
+  const services: Array<Fetcher | undefined> = [env.CORE_01, env.CORE_02, env.CORE_03, env.CORE_04];
   const hostsConfig = String(env.CORE_HOSTS_JSON || "");
   const sameBindings = services.length === coreHealthCacheServices.length &&
     services.every((service, index) => service === coreHealthCacheServices[index]) &&
@@ -130,28 +130,55 @@ async function getHealthyCoreBindings(env: Env): Promise<Fetcher[]> {
     healthyCoreCache = [];
     coreHealthPromise = null;
   }
- if(Date.now()<coreHealthCacheUntil)return healthyCoreCache;
- if(!coreHealthPromise){
-  let pending:Promise<Fetcher[]>;
-  pending=Promise.all(bindings.map(async (binding, index)=>{
-   try {
-    const response=await binding.fetch(new Request("https://internal/health"));
-    const body=await response.json().catch(()=>null) as Record<string,unknown>|null;
-    const expectedCoreId = String(index + 1).padStart(2, "0");
-    return response.ok && body?.ok === true && body?.role === "core" && body?.core_id === expectedCoreId
-      ? binding : null;
-   } catch{return null;}
-  })).then(results=>{
-   const healthy=results.filter((item):item is Fetcher=>!!item);
-   const stillCurrent = services.length === coreHealthCacheServices.length &&
-     services.every((service, index) => service === coreHealthCacheServices[index]) &&
-     hostsConfig === coreHealthCacheHosts;
-   if(stillCurrent){healthyCoreCache=healthy;coreHealthCacheUntil=Date.now()+15_000;}
-   return healthy;
-  }).finally(()=>{if(coreHealthPromise===pending)coreHealthPromise=null;});
-  coreHealthPromise=pending;
- }
- return coreHealthPromise;
+  if (Date.now() < coreHealthCacheUntil) return healthyCoreCache;
+  if (!coreHealthPromise) {
+    let pending: Promise<CoreSlot[]>;
+    pending = Promise.all(slots.map(async slot => {
+      if ((coreQuarantineUntil.get(slot.coreId) || 0) > Date.now()) return null;
+      try {
+        const response = await slot.binding.fetch(new Request("https://internal/health"));
+        const body = await response.json().catch(() => null) as Record<string, unknown> | null;
+        return response.ok && body?.ok === true && body?.role === "core" && body?.core_id === slot.coreId
+          ? slot : null;
+      } catch {
+        return null;
+      }
+    })).then(results => {
+      const healthy = results.filter((item): item is CoreSlot => !!item);
+      const stillCurrent = services.length === coreHealthCacheServices.length &&
+        services.every((service, index) => service === coreHealthCacheServices[index]) &&
+        hostsConfig === coreHealthCacheHosts;
+      if (stillCurrent) {
+        healthyCoreCache = healthy;
+        coreHealthCacheUntil = Date.now() + 5_000;
+      }
+      return healthy;
+    }).finally(() => {
+      if (coreHealthPromise === pending) coreHealthPromise = null;
+    });
+    coreHealthPromise = pending;
+  }
+  return coreHealthPromise;
+}
+function serverCodeForCore(request: Request): Promise<string | null> {
+  const url = new URL(request.url);
+  const pathMatch = url.pathname.match(/\/(DE|GB|US|TR)(?:\/|$)/i);
+  if (pathMatch) return Promise.resolve(pathMatch[1].toUpperCase());
+  if (request.method !== "POST") return Promise.resolve(null);
+  return request.clone().json().then((body: unknown) => {
+    if (!body || typeof body !== "object") return null;
+    const value = String((body as Record<string, unknown>).server_code ?? (body as Record<string, unknown>).plan_code ?? "").trim().toUpperCase();
+    const aliases: Record<string, string> = {
+      DE: "DE", GERMANY: "DE", "100GB": "DE",
+      GB: "GB", UK: "GB", "50GB": "GB",
+      US: "US", USA: "US", "10GB": "US",
+      TR: "TR", TURKEY: "TR", "20GB": "TR"
+    };
+    return aliases[value] || null;
+  }).catch(() => null);
+}
+function preferredCoreId(serverCode: string | null): string | null {
+  return ({ DE: "01", GB: "02", US: "03", TR: "04" } as Record<string, string>)[String(serverCode || "")] || null;
 }
 function parseRadarHosts(raw:string|undefined):string[]{
  try{const x=JSON.parse(raw||"[]");return Array.isArray(x)?x.filter((v):v is string=>typeof v==="string"&&v.endsWith(".workers.dev")):[];}catch{return [];}
@@ -184,7 +211,7 @@ export default {
  async fetch(request:Request,env:Env):Promise<Response>{
   const url=new URL(request.url);
   if(request.method==="GET"&&(url.pathname==="/"||url.pathname==="/health")){
-   return json({ok:true,role:"coordinator",cluster:"ZERYNX CORE i7",status:"ready",readiness_scope:"coordinator_runtime",main_worker_count:22,total_worker_count:27});
+   return json({ok:true,role:"coordinator",cluster:"ZERYNX CORE i7",status:"ready",readiness_scope:"coordinator_runtime",main_worker_count:19,total_worker_count:24});
   }
   if(request.method==="GET"&&url.pathname==="/api/v1/health"){
    const coreSlots = activeCoreBindings(env);
@@ -246,7 +273,7 @@ export default {
     checkGroup(cores,"/api/v1/health","core",coreIds),checkGroup(radars,"/health","radar"),checkGroup(testers,"/health","tester"),checkGroup(optimizer,"/health","optimizer")
    ]);
    const all=[...coreChecks,...radarChecks,...testerChecks,...optimizerChecks];
-   const ok=cores.length>=1&&radars.length===4&&testers.length===3&&optimizer.length===1&&all.every(x=>x.ok);
+   const healthyCoreCount=coreChecks.filter(x=>x.ok).length;\n   const dependenciesOk=[...radarChecks,...testerChecks,...optimizerChecks].every(x=>x.ok)&&radars.length===4&&testers.length===3&&optimizer.length===1;\n   const degraded=healthyCoreCount<CORE_COUNT||coreChecks.some(x=>!x.ok);\n   const ok=healthyCoreCount>=1&&dependenciesOk;
    return json({ok,role:"coordinator",cluster:"ZERYNX CORE i7",readiness_scope:"all_dependencies",configured_core_count:cores.length,expected_core_count:CORE_COUNT,main_worker_count:22,total_worker_count:27,cores:coreChecks,radars:radarChecks,testers:testerChecks,optimizer:optimizerChecks,endpoints:{health:"GET /health",full_health:"GET /api/v1/health",radar_refresh:"POST /internal/radar/refresh",config_test:"POST /internal/config/test"}},ok?200:503);
   }
   if(request.method==="POST"&&url.pathname==="/internal/radar/refresh"){
@@ -276,21 +303,34 @@ export default {
    return env.OPTIMIZER.fetch(new Request("https://internal/internal/optimize",{method:"POST",headers:{"content-type":"application/json",authorization:"Bearer "+String(env.CLUSTER_INTERNAL_TOKEN||"")},body}));
   }
   const cores=await getHealthyCoreBindings(env);
-  if(!cores.length)return json({ok:false,error:"NO_HEALTHY_CORE_BINDINGS"},503);
-  const start=hash((request.headers.get("cf-connecting-ip")||"anonymous")+url.pathname)%cores.length;
+  if(!cores.length)return json({ok:false,error:"ALL_FOUR_CORES_UNAVAILABLE",degraded:true},503);
+  const serverCode=await serverCodeForCore(request);
+  const preferred=preferredCoreId(serverCode);
+  const fallbackStart=hash((serverCode||request.headers.get("cf-connecting-ip")||"anonymous")+url.pathname)%cores.length;
+  const ordered=preferred
+    ? [...cores.filter(slot=>slot.coreId===preferred),...cores.filter(slot=>slot.coreId!==preferred)]
+    : cores.map((_,index)=>cores[(fallbackStart+index)%cores.length]);
+  const safeRetry=["GET","HEAD"].includes(request.method);
   let last:Response|undefined;
-  for(let i=0;i<cores.length;i++){
-   const core=cores[(start+i)%cores.length];
+  for(const slot of ordered){
    try{
-    const response=await core.fetch(request.clone());
-    if(response.status<500||!["GET","HEAD"].includes(request.method))return response;
-    last=response;
+    const response=await slot.binding.fetch(request.clone());
+    if(response.status>=500){
+      coreQuarantineUntil.set(slot.coreId,Date.now()+CORE_QUARANTINE_MS);
+      console.error("ZERYNX_CORE_QUARANTINED",JSON.stringify({core_id:slot.coreId,status:response.status,server_code:serverCode||null,quarantine_ms:CORE_QUARANTINE_MS}));
+      if(safeRetry){last=response;continue;}
+      return response;
+    }
+    coreQuarantineUntil.delete(slot.coreId);
+    return response;
    }catch(error){
-    if(!["GET","HEAD"].includes(request.method))return json({ok:false,error:"CORE_REQUEST_FAILED"},502);
-    last=json({ok:false,error:error instanceof Error?error.message:"CORE_REQUEST_FAILED"},502);
+    coreQuarantineUntil.set(slot.coreId,Date.now()+CORE_QUARANTINE_MS);
+    console.error("ZERYNX_CORE_QUARANTINED",JSON.stringify({core_id:slot.coreId,error_name:error instanceof Error?error.name:"UnknownError",server_code:serverCode||null,quarantine_ms:CORE_QUARANTINE_MS}));
+    last=json({ok:false,error:"CORE_REQUEST_FAILED",core_id:slot.coreId},502);
+    if(!safeRetry)return last;
    }
   }
-  return last||json({ok:false,error:"ALL_CORES_UNAVAILABLE"},503);
+  return last||json({ok:false,error:"ALL_HEALTHY_CORES_FAILED"},503);
  }
 };
 function hash(value:string):number{let h=2166136261;for(const c of value)h=Math.imul(h^c.charCodeAt(0),16777619);return h>>>0;}
