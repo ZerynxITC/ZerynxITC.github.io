@@ -42,22 +42,24 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          if [[ -z "$ZERYNX_EMERGENCY_FALLBACK_CONFIGS" ]]; then
-            echo "::error::ZERYNX_EMERGENCY_FALLBACK_CONFIGS is empty in environment cloudflare-production; refusing a deployment without all-core-down output."
-            exit 1
-          fi
-          if [[ "$ZERYNX_EMERGENCY_FALLBACK_CONFIGS" == "["* ]]; then
-            jq -e 'type == "array" and length == 2 and all(.[]; type == "string" and startswith("trojan://"))' <<<"$ZERYNX_EMERGENCY_FALLBACK_CONFIGS" >/dev/null
-          else
-            count="$(printf '%s\n' "$ZERYNX_EMERGENCY_FALLBACK_CONFIGS" | sed '/^[[:space:]]*$/d' | wc -l | tr -d ' ')"
-            [[ "$count" == "2" ]]
-            while IFS= read -r uri; do
-              [[ -z "$uri" ]] && continue
-              [[ "$uri" == trojan://* ]] || { echo "::error::Emergency fallback entries must be Trojan URIs."; exit 1; }
-            done < <(printf '%s\n' "$ZERYNX_EMERGENCY_FALLBACK_CONFIGS" | sed 's/\r$//')
-          fi
-          echo "EMERGENCY_FALLBACK_SECRET_PRESENT=true"
-          echo "EMERGENCY_FALLBACK_CONFIG_COUNT=2"
+          python3 - <<'PY'
+          import json, os, re, sys
+          raw = os.environ.get("ZERYNX_EMERGENCY_FALLBACK_CONFIGS", "")
+          if not raw.strip():
+              print("::error::ZERYNX_EMERGENCY_FALLBACK_CONFIGS is empty in environment cloudflare-production.")
+              sys.exit(1)
+          try:
+              parsed = json.loads(raw)
+              values = parsed if isinstance(parsed, list) else (parsed.splitlines() if isinstance(parsed, str) else raw.splitlines())
+          except Exception:
+              values = raw.splitlines()
+          uris = [str(value).strip().strip("\\\"").strip("\\'") for value in values if str(value).strip()]
+          if len(uris) != 2 or any(not uri.startswith("trojan://") for uri in uris):
+              print("::error::Emergency fallback secret must resolve to exactly two Trojan URIs.")
+              sys.exit(1)
+          print("EMERGENCY_FALLBACK_SECRET_PRESENT=true")
+          print("EMERGENCY_FALLBACK_CONFIG_COUNT=2")
+          PY
       - name: Discover Cloudflare account and Workers subdomain; generate internal credentials
         shell: bash
         run: |
