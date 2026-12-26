@@ -1,60 +1,65 @@
-# ZERYNX CORE i7 multi ultra — cluster layout
+# ZERYNX CORE QUAD — cluster layout
 
-This branch defines 22 main Worker roles and five independent recovery Workers.
+This release uses four server-bound Core Workers, four Radar pools, three independent Testers, four Gateways, two subscription delivery Workers, one Coordinator, one Optimizer, and five isolated recovery Workers.
+
+## Four server-bound Core Workers
+
+| Core | Primary server route | Failover behavior |
+|---|---|---|
+| CORE 01 | Germany (DE) | Moves to any healthy Core if 01 is unhealthy |
+| CORE 02 | United Kingdom (GB) | Moves to any healthy Core if 02 is unhealthy |
+| CORE 03 | United States (US) | Moves to any healthy Core if 03 is unhealthy |
+| CORE 04 | Türkiye (TR) | Moves to any healthy Core if 04 is unhealthy |
+
+The Coordinator and each Gateway maintain a short health cache, quarantine a Core after a failed/5xx request, and route the affected server through the remaining healthy Core pool. If only one Core remains, all four server routes use it. If no Core is healthy, issuance fails closed with a clear 503; no synthetic configuration is returned. POST requests are not blindly replayed after a 5xx because a subscription may already have been persisted.
 
 ## Main Worker roles
 
-- 7 core Workers run the existing engine application and bind to the same three D1 stores and two KV namespaces.
-- 4 radar pools execute the 70 logical radar tasks (35 IP + 35 DNS). Each pool receives at most four tasks per invocation.
-- 3 config testers independently validate VLESS and Trojan profiles.
-- 4 gateways independently route public requests across the seven cores; 2 subscription delivery Workers remain available as a dedicated forwarding tier.
-- 1 optimizer ranks candidate evidence.
-- 1 coordinator routes requests across seven cores and schedules radar waves.
+- 4 Core Workers own the four logical server routes.
+- 4 Radar pools execute 40 logical radar tasks (20 IP + 20 DNS), five of each type per Core.
+- 3 config Testers validate all generated profiles.
+- 4 Gateways route public requests and provide the same Core failover policy.
+- 2 subscription delivery Workers serve feeds and client exports.
+- 1 shared Optimizer ranks candidate evidence.
+- 1 Coordinator monitors dependencies, schedules Radar waves and routes requests.
 
-## Per-core logical components
+The 10 Radar roles per Core, six logical repositories, four engine modules, four Gateway paths, three D1 partitions, two KV partitions and two Optimizer passes are logical modules. They do not each create a separate Cloudflare Worker or storage namespace.
 
-Each of the seven cores exposes ten logical radars, four engine modules (IP/DNS selection, gateway routing, config generation, request delivery), four logical gateway slots (one primary and three warm support routes), and two local optimization passes (performance and quality). The shared optimizer Worker also exposes both scoring modes for central jobs. These are logical modules and routes, not extra physical Workers.
+## 24-profile subscription
 
-## Physical storage plan
+Every successful subscription contains exactly:
+- 8 VLESS over WebSocket + TLS
+- 8 Trojan over WebSocket + TLS
+- 8 Shadowsocks AEAD (AES-256-GCM) over WebSocket + TLS using the compatible v2ray-plugin transport
 
-Each core has six logical radar stores (three for IP and three for DNS) mapped into the shared radar D1 table. The seven cores each receive bindings to three shared D1 databases:
-1. zerynx-config-engine: users, subscriptions, config profiles and core state.
-2. zerynx-config-radar: provider evidence, IP reachability scores and radar history.
-3. zerynx-config-telemetry: recovery budgets and operational telemetry.
+The Shadowsocks path authenticates using the subscription token and the same subscription status, expiry and quota enforcement as the other protocols. This Worker transport is TCP-over-WebSocket; it does not claim raw UDP Shadowsocks support.
 
-Two shared KV namespaces are bound to the cores:
-- BOT_STATE: short-lived state and cache.
-- RATE_LIMIT: request throttling.
+## Quotas and expiry
 
-These are three physical D1 databases and two physical KV namespaces shared across the seven cores, not 21 D1 databases and 14 KV namespaces. This is deliberate: Cloudflare's Free D1 limit is ten databases per account. Each core gets access to all five bindings while table ownership remains separated by responsibility.
+- Germany: 100 GiB
+- United Kingdom: 50 GiB
+- United States: 10 GiB
+- Türkiye: 20 GiB
+- Default validity: 7 days
+- Maximum devices: controlled by the active session policy
 
-## Radar scheduling
+The 50 GiB UK quota is applied to new subscriptions by migration 0019_set_uk_quota_50gb.sql; existing subscriptions retain their already stored quota.
 
-The 70 logical tasks are deterministically distributed across four radar pools. The coordinator dispatches one batch per pool per minute; each batch contains up to four tasks. Five waves refresh all 70 tasks. Each result is persisted to the radar D1 store; the config generator reads recent high-scoring IP candidates and falls back to live DNS when the radar cache is empty or stale.
+## Shared physical storage
 
-## Safety
+The fleet reuses exactly three physical D1 databases and two KV namespaces:
+1. zerynx-config-engine — users, subscriptions, config profiles and core state.
+2. zerynx-config-radar — provider evidence, IP/DNS intelligence and Radar history.
+3. zerynx-config-telemetry — recovery budgets and operational telemetry.
+4. zerynx-config-engine-rate-limit — rate limiting.
+5. zerynx-config-engine-state — fast state and snapshots.
 
-- Architecture and tests are maintained on main; CI performs static checks and dry-runs only, while production deployment remains manual and confirmation-gated.
-- Auto-repair is disabled by default until credentials and known-good version UUIDs are configured.
-- Recovery uses Cloudflare's deployment API without force mode.
-- No D1/KV namespace is deleted or recreated during rollback.
-- All 27 Workers are generated as deployable Wrangler configs by generate-configs.mjs.
+These are shared physical resources, not per-Core duplicates.
 
+## Recovery and deployment safety
 
-## Secret and binding checklist
-
-Set secrets only after the staging Workers have been created. Never commit secret values.
-
-| Secret | Worker(s) | Purpose |
-|---|---|---|
-| TESTER_TOKEN | 7 core Workers + coordinator | Auth for service-binding calls to testers |
-| PROBE_TOKEN | 3 tester Workers | Must match TESTER_TOKEN |
-| RADAR_TOKEN | coordinator | Auth for radar dispatch |
-| INTERNAL_TOKEN | 4 radar Workers | Must match RADAR_TOKEN |
-| CLUSTER_INTERNAL_TOKEN | coordinator | Internal coordinator endpoints |
-| INTERNAL_TOKEN | optimizer Worker | Must match CLUSTER_INTERNAL_TOKEN |
-| RECOVERY_TOKEN | all 5 recovery Workers | Auth between recovery services |
-| CLOUDFLARE_API_TOKEN | recovery deployment Worker | Least-privilege Workers Scripts read/edit token |
-| KNOWN_GOOD_VERSIONS_JSON | recovery repair Worker | Per-worker known-good version UUID map |
-
-The recovery deployment Worker also needs the account ID. Keep AUTO_REPAIR_ENABLED=false until all 27 target URLs, settings bindings, known-good versions, and post-rollback validation have been confirmed. The 7 cores each bind to the same three D1 stores and two KV namespaces; they do not create per-core physical duplicates.
+- The four-Core fleet is generated from the topology manifest and validated before deployment.
+- Existing Workers are not deleted or overwritten by candidate deployment.
+- Failed Cores are quarantined; replacement Workers must use unique candidate names and pass health/configuration/dependency tests before any binding cutover.
+- Automatic repair remains disabled until known-good version IDs and rollback compatibility are verified.
+- No D1/KV namespace is deleted or recreated during this rollout.
