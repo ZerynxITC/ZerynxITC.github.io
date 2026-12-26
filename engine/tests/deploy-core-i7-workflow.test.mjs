@@ -94,7 +94,7 @@ test("CORE i7 deployment verifies coordinator, all route gateways and subscripti
   assert.match(workflow, /Expected exactly four isolated Core v2 configs/);
   assert.match(workflow, /Refusing to deploy or modify any v1 Core config/);
   assert.match(workflow, /Deploy each Core under a fresh, run-unique name/);
-  assert.ok(workflow.includes('ZERYNX_CORE_SUFFIX: "-r${{ github.run_id }}"'));
+  assert.ok(workflow.includes('ZERYNX_CORE_SUFFIX: "-diag-${{ github.run_id }}"'));
   assert.match(workflow, /Verify Coordinator runtime independently/);
   assert.match(workflow, /Verify Coordinator-to-Core connections and remaining dependencies/);
   assert.match(workflow, /\.kv\.rate_limit == true and \.kv\.bot_state == true/);
