@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { dispatchCoreRequest } from "../src/core-runtime.ts";
+import coreEntry from "../src/core-entry.ts";
 
 const healthRequest = new Request("https://core.example/api/v1/health");
 const runtimeRequest = new Request("https://core.example/__runtime");
@@ -288,4 +289,24 @@ test("Core health accepts root and health aliases with trailing slashes", async 
     assert.equal(response.status, 200, path);
     assert.equal((await response.json()).core_id, "01");
   }
+});
+
+test("deployed Core entrypoint runtime route is minimal and responds without importing the app", async () => {
+  const response = await coreEntry.fetch(runtimeRequest, { CORE_ID: "01" }, ctx);
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), {
+    ok: true,
+    role: "core",
+    core_id: "01",
+    status: "ready",
+    readiness_scope: "core_entrypoint_runtime"
+  });
+});
+
+test("unexpected Core entrypoint errors are contained as 503 instead of uncaught 1101", async () => {
+  const response = await coreEntry.fetch({ url: "not-a-valid-url", method: "GET" }, { CORE_ID: "01" }, ctx);
+  assert.equal(response.status, 503);
+  const payload = await response.json();
+  assert.equal(payload.error, "CORE_ENTRYPOINT_FAILURE");
+  assert.equal(payload.core_id, "01");
 });
