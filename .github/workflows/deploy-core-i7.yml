@@ -62,8 +62,16 @@ jobs:
             account_id="$(echo "$accounts" | jq -r '[.result[] | select((.name // "" | ascii_downcase | contains("zerynx")))][0].id')"
           fi
           [[ "$account_id" =~ ^[a-fA-F0-9]{32}$ ]] || { echo "::error::Cloudflare returned an invalid account ID"; exit 1; }
-          worker_meta="$(api "https://api.cloudflare.com/client/v4/accounts/$account_id/workers/subdomain")"
-          subdomain="$(echo "$worker_meta" | jq -r '.result.subdomain // empty')"
+          worker_meta="$(api "https://api.cloudflare.com/client/v4/accounts/$account_id/workers/subdomain" 2>/dev/null || true)"
+          subdomain="$(echo "$worker_meta" | jq -r '.result.subdomain // empty' 2>/dev/null || true)"
+          if [[ -z "$subdomain" ]]; then
+            echo "No workers.dev subdomain exists; creating the configured m-mamad2030 subdomain."
+            create_payload='{"subdomain":"m-mamad2030"}'
+            create_json="$(curl --fail-with-body --silent --show-error --retry 3 --retry-all-errors --retry-delay 2 -X PUT -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" -H "Content-Type: application/json" --data "$create_payload" "https://api.cloudflare.com/client/v4/accounts/$account_id/workers/subdomain")"
+            echo "$create_json" | jq -e '.success == true and .result.subdomain == "m-mamad2030"' >/dev/null
+            worker_meta="$(api "https://api.cloudflare.com/client/v4/accounts/$account_id/workers/subdomain")"
+            subdomain="$(echo "$worker_meta" | jq -r '.result.subdomain // empty')"
+          fi
           [[ "$subdomain" =~ ^[a-zA-Z0-9-]{3,63}$ ]] || {
             echo "::error::Could not read the Workers subdomain. Grant Workers Scripts Read permission and ensure Workers is activated."; exit 1;
           }
