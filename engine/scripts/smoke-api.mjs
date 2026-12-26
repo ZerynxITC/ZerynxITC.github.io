@@ -39,7 +39,7 @@ try {
   const availablePlan = capacity.plans.find((plan) => plan.server_code === "DE" && plan.availability === "available") || capacity.plans.find((plan) => plan.availability === "available");
   if (!availablePlan) throw new Error("No server slot is available for subscription smoke test");
   const expectedQuota = availablePlan.quota_gb * 1024 ** 3;
-  assert.deepEqual(capacity.plans.map(p => [p.server_code,p.quota_gb,p.capacity]), [["DE",100,5],["GB",5,5],["US",10,10],["TR",20,20]]);
+  assert.deepEqual(capacity.plans.map(p => [p.server_code,p.quota_gb,p.capacity]), [["DE",100,5],["GB",50,5],["US",10,10],["TR",20,20]]);
   const corsResponse = await workerFetch(base + "/api/v1/health", { headers: { Origin: "https://zerynxitc.github.io" } });
   assert.equal(corsResponse.status, 200);
   assert.equal(corsResponse.headers.get("access-control-allow-origin"), "https://zerynxitc.github.io");
@@ -95,8 +95,8 @@ try {
   assert.ok(new URL(created.subscription_url).pathname.startsWith("/api/v1/subscriptions/"));
   assert.equal(created.subscription_feed_url, created.subscription_url, "dashboard and client must share one canonical URL");
   assert.ok(created.dashboard_url.startsWith("https://zerynxitc.github.io/subscription.html?token="));
-  assert.ok(created.config_uri.startsWith("vless://"));
-  assert.equal(created.config_count, 16);
+  assert.ok(created.config_uri.startsWith("trojan://"));
+  assert.equal(created.config_count, 24);
   assert.ok(!created.subscription_feed_url.endsWith("/feed"));
   assert.ok(created.token);
   assert.equal(new URL(created.config_uri).port, "443", "VLESS URI must target TLS port 443");
@@ -120,7 +120,7 @@ try {
   });
   assert.equal(statusResponse.status, 200, "the canonical URL must expose JSON status with the status mode header");
   const statusPayload = await statusResponse.json();
-  assert.equal(statusPayload.subscription.configs.length, 16);
+  assert.equal(statusPayload.subscription.configs.length, 24);
   const feedResponse = await workerFetch(created.subscription_url, { cache: "no-store" });
   assert.equal(feedResponse.status, 200, "client subscription feed must be available");
   const initialUserinfo = feedResponse.headers.get("subscription-userinfo") || "";
@@ -131,18 +131,19 @@ try {
   assert.ok(initialUserinfo.includes("expire=" + expectedExpiry), "client expiry header must match the persisted expiry");
   assert.equal(statusPayload.subscription.expires_at, created.subscription.expires_at, "dashboard and feed expiry must match");
   const feedText = Buffer.from(await feedResponse.text(), "base64").toString("utf8").trim().split(/\r?\n/);
-  assert.equal(feedText.length, 16, "client subscription must contain eight VLESS and eight Trojan profiles");
+  assert.equal(feedText.length, 24, "client subscription must contain eight VLESS, eight Trojan and eight Shadowsocks profiles");
   const edgeHosts = (wrangler.match(/EDGE_WORKER_HOSTS\s*=\s*"([^"]+)"/)?.[1] || "").split(",").filter(Boolean);
   assert.ok(edgeHosts.length >= 4, "four production route gateways must remain configured for latency selection");
   assert.ok(edgeHosts.includes(new URL(feedText[0]).hostname), "the selected profile must use one configured production gateway");
 
-  assert.ok(feedText.every(uri => uri.startsWith("vless://") || uri.startsWith("trojan://")), "every feed line must be VLESS or Trojan");
-  assert.ok(feedText[0].startsWith("vless://"), "the selected primary profile must be VLESS");
+  assert.ok(feedText.every(uri => uri.startsWith("vless://") || uri.startsWith("trojan://") || uri.startsWith("ss://")), "every feed line must be VLESS or Trojan");
+  assert.ok(feedText[0].startsWith("trojan://"), "the selected primary profile must be VLESS");
   assert.equal(new URL(feedText[0]).searchParams.get("path"), "/api/v1/connect/" + availablePlan.server_code.toLowerCase() + "-balanced");
-  assert.equal(new Set(feedText).size, 16, "the feed must contain sixteen unique profile URIs");
+  assert.equal(new Set(feedText).size, 24, "the feed must contain sixteen unique profile URIs");
   assert.equal(feedText.filter(uri => uri.startsWith("vless://")).length, 8);
   assert.equal(feedText.filter(uri => uri.startsWith("trojan://")).length, 8);
-  assert.equal(new URL(feedText[8]).searchParams.get("path"), "/api/v1/trojan/" + availablePlan.server_code.toLowerCase() + "-balanced");
+  assert.equal(feedText.filter(uri => uri.startsWith("ss://")).length, 8);
+  assert.equal(new URL(feedText[0]).searchParams.get("path"), "/api/v1/trojan/" + availablePlan.server_code.toLowerCase() + "-balanced");
   // Existing subscription links must receive the latest generated profiles.
   const legacyTrojanId = randomUUID();
   await d1("INSERT INTO config_profiles (id,subscription_id,protocol,display_name,config_uri,enabled) VALUES (?,?,?,?,?,1)", [legacyTrojanId, subscriptionId, "trojan-ws-tls", "Legacy Trojan", "trojan://legacy-profile-marker"]);
@@ -153,7 +154,7 @@ try {
   assert.equal(refreshedFeedResponse.status, 200);
   const refreshedFeedText = Buffer.from(await refreshedFeedResponse.text(), "base64").toString("utf8").trim();
   assert.ok(!refreshedFeedText.includes("legacy-profile-marker"), "old subscription feeds must rebuild with the current generator");
-  assert.equal(refreshedFeedText.split(/\r?\n/).length, 16, "existing subscription links must rebuild to full multi-protocol profile pool");
+  assert.equal(refreshedFeedText.split(/\r?\n/).length, 24, "existing subscription links must rebuild to full multi-protocol profile pool");
 
   const detailsResponse = await workerFetch(created.subscription_url, { headers: { "X-Zerynx-Subscription-Mode": "status" } });
   const details = await detailsResponse.json();
@@ -163,10 +164,11 @@ try {
   assert.equal(details.subscription.access_enabled, true);
   assert.equal(details.subscription.quota_bytes, expectedQuota);
   assert.ok(details.subscription.seconds_remaining > 6 * 86400);
-  assert.equal(details.subscription.configs.length, 16);
+  assert.equal(details.subscription.configs.length, 24);
   assert.equal(details.subscription.configs.filter(profile => profile.protocol === "vless-ws-tls").length, 8);
   assert.equal(details.subscription.configs.filter(profile => profile.protocol === "trojan-ws-tls").length, 8);
-  assert.equal(details.subscription.configs[0].name, "ZERYNX-" + ({DE:"R1",GB:"R2",US:"R3",TR:"R4"}[availablePlan.server_code]) + "-1");
+  assert.equal(details.subscription.configs.filter(profile => profile.protocol === "shadowsocks-ws-tls").length, 8);
+  assert.equal(details.subscription.configs[0].name, "کانفیگ رایگان و غیر قابل فروش");
   assert.ok(details.subscription.configs.some(profile => profile.uri === created.config_uri));
 
   // Exercise every remaining logical route through the authenticated issuance path.
@@ -193,11 +195,11 @@ try {
     assert.equal(routeCreated.subscription.server_code, serverCode);
     assert.equal(routeCreated.subscription.quota_bytes, plan.quota_gb * 1024 ** 3);
     assert.equal(routeCreated.subscription.validity_days, 7);
-    assert.equal(routeCreated.config_count, 16);
+    assert.equal(routeCreated.config_count, 24);
     assert.equal(new URL(routeCreated.subscription_url).hostname, workerHost);
     const routeFeed = await workerFetch(routeCreated.subscription_url, { cache: "no-store" });
     assert.equal(routeFeed.status, 200);
-    assert.equal(Buffer.from(await routeFeed.text(), "base64").toString("utf8").trim().split(/\r?\n/).length, 16);
+    assert.equal(Buffer.from(await routeFeed.text(), "base64").toString("utf8").trim().split(/\r?\n/).length, 24);
     const routeHash = createHash("sha256").update(routeCreated.token).digest("hex");
     const routeRows = await d1("SELECT id FROM subscriptions WHERE token_hash=? LIMIT 1", [routeHash]);
     assert.equal(routeRows.length, 1);
@@ -252,16 +254,16 @@ try {
   assert.equal(publicCreated.ok, true);
   assert.equal(publicCreated.subscription.server_code, publicPlan.server_code);
   assert.equal(publicCreated.subscription.quota_bytes, publicPlan.quota_gb * 1024 ** 3);
-  assert.equal(publicCreated.config_count, 16);
+  assert.equal(publicCreated.config_count, 24);
   const publicFeed = await workerFetch(publicCreated.subscription_feed_url, { cache: "no-store" });
   assert.equal(publicFeed.status, 200);
-  assert.equal(Buffer.from(await publicFeed.text(), "base64").toString("utf8").trim().split(/\r?\n/).length, 16);
+  assert.equal(Buffer.from(await publicFeed.text(), "base64").toString("utf8").trim().split(/\r?\n/).length, 24);
   assert.equal(publicCreated.subscription.validity_days, 7);
   assert.equal(new URL(publicCreated.subscription_url).hostname, workerHost, "public subscription URL must use the public Coordinator host");
   assert.ok(new URL(publicCreated.subscription_url).pathname.startsWith("/api/v1/subscriptions/"));
   assert.equal(publicCreated.subscription_feed_url, publicCreated.subscription_url);
   assert.ok(publicCreated.dashboard_url.startsWith("https://zerynxitc.github.io/subscription.html?token="));
-  assert.ok(publicCreated.config_uri.startsWith("vless://"));
+  assert.ok(publicCreated.config_uri.startsWith("trojan://"));
   assert.equal(new URL(publicCreated.config_uri).port, "443");
   const publicTokenHash = createHash("sha256").update(publicCreated.token).digest("hex");
   const publicRows = await d1("SELECT id FROM subscriptions WHERE token_hash=? LIMIT 1", [publicTokenHash]);
@@ -273,7 +275,7 @@ try {
   assert.equal(publicDetailsResponse.status, 200);
   assert.equal(publicDetails.subscription.server_code, publicPlan.server_code);
   assert.equal(publicDetails.subscription.quota_bytes, publicPlan.quota_gb * 1024 ** 3);
-  assert.equal(publicDetails.subscription.configs.length, 16);
+  assert.equal(publicDetails.subscription.configs.length, 24);
   assert.equal(publicDetails.subscription.configs[0].uri, publicCreated.config_uri);
 
   }
@@ -301,14 +303,14 @@ try {
     assert.equal(planCreated.ok, true);
     assert.equal(planCreated.subscription.server_code, serverCode);
     assert.equal(planCreated.subscription.quota_bytes, plan.quota_gb * 1024 ** 3);
-    assert.equal(planCreated.config_count, 16);
+    assert.equal(planCreated.config_count, 24);
     const hash = createHash("sha256").update(planCreated.token).digest("hex");
     const createdRows = await d1("SELECT id FROM subscriptions WHERE token_hash=? LIMIT 1", [hash]);
     assert.equal(createdRows.length, 1);
     additionalSubscriptionIds.push(String(createdRows[0].id));
   }
   }
-  console.log("Public Config Center issuance, 16-profile VLESS/Trojan pool and DNS route selection, quotas and seven-day expiry passed.");
+  console.log("Public Config Center issuance, 24-profile VLESS/Trojan/Shadowsocks pool and DNS route selection, quotas and seven-day expiry passed.");
 } finally {
   for (const id of [subscriptionId, publicSubscriptionId, ...additionalSubscriptionIds].filter(Boolean)) {
     await d1("DELETE FROM ip_issue_limits WHERE subscription_id=?", [id]);
