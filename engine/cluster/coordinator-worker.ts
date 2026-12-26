@@ -216,9 +216,11 @@ export default {
   if(request.method==="GET"&&url.pathname==="/api/v1/emergency-fallback"){
    const healthy=await getHealthyCoreBindings(env);
    if(healthy.length)return json({ok:false,error:"PRIMARY_CORE_POOL_AVAILABLE"},409);
+   const rawFallback=String(env.EMERGENCY_FALLBACK_CONFIGS||"").trim();
    let profiles: unknown;
-   try{profiles=JSON.parse(String(env.EMERGENCY_FALLBACK_CONFIGS||""));}
-   catch{return json({ok:false,error:"EMERGENCY_FALLBACK_NOT_CONFIGURED"},503);}
+   try{profiles=JSON.parse(rawFallback);}
+   catch{profiles=rawFallback.split(/\\r?\\n/).map(value=>value.trim()).filter(Boolean);}
+   if(!rawFallback)return json({ok:false,error:"EMERGENCY_FALLBACK_NOT_CONFIGURED"},503);
    if(!Array.isArray(profiles)||profiles.length<1||profiles.length>4||profiles.some(value=>typeof value!=="string"||!value.startsWith("trojan://")))return json({ok:false,error:"EMERGENCY_FALLBACK_INVALID"},503);
    const configurations=profiles.map((uri,index)=>{
     const name=index===0?"کانفیگ رایگان و غیر قابل فروش":"ZERYNX-Emergency-Trojan-"+(index+1);
