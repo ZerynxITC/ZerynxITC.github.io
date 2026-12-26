@@ -18,3 +18,5 @@ Retry after simplifying protected fallback URI validation to a two-entry awk che
 2026-12-26 deployment attempt: clean workflow restored; unique run-scoped Core names and two-entry fallback validation (CRLF/trailing blank-safe).
 
 Emergency secret parser update: normalize JSON arrays, JSON strings, multiline text and quoted URI lines without exposing the secret.
+
+Fallback normalization release: extract exactly two trojan:// URIs from JSON, quoted or multiline secret input; pass normalized lines only to Coordinator.
