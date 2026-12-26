@@ -134,7 +134,8 @@ async function isolatedCoreProbe(name:string,env:CoreEnv):Promise<Response>{
   return json({ok:result.ok,role:"core",core_id:coreId,probe:name,diagnostic:result},result.ok?200:503);
 }
 function runtimeHealth(env:CoreEnv):Response{
-  return json({ok:true,role:"core",core_id:env.CORE_ID||null,status:"ready",readiness_scope:"core_entrypoint_runtime"});
+  const coreId=typeof env?.CORE_ID==="string"?env.CORE_ID:null;
+  return new Response(JSON.stringify({ok:true,role:"core",core_id:coreId,status:"ready",readiness_scope:"core_entrypoint_runtime"}),{status:200,headers:{"content-type":"application/json; charset=utf-8","cache-control":"no-store"}});
 }
 
 export default {
