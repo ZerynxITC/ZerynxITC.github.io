@@ -252,6 +252,7 @@ jobs:
             echo "::error::Refusing to deploy the Coordinator or route traffic because not all four fresh Core Workers were created. Preserve the existing fleet and resolve the Cloudflare Worker quota before retrying."
             exit 1
           fi
+          # If one slot fails, the loop still attempts every remaining slot; independent health checks will determine the live failover pool.
           echo "All four fresh Core Workers were created; coordinator deployment may proceed."
 
       - name: Deploy coordinator, gateways and subscription delivery
