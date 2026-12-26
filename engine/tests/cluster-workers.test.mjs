@@ -89,9 +89,14 @@ test("Coordinator applies site CORS to public health and emergency fallback rout
   const health=await coordinator.fetch(new Request("https://cluster.example/api/v1/health",{headers:{Origin:origin}}),env);
   assert.equal(health.status,200);
   assert.equal(health.headers.get("access-control-allow-origin"),origin);
-  const fallback=await coordinator.fetch(new Request("https://cluster.example/api/v1/emergency-fallback",{headers:{Origin:origin}}),{ALLOWED_ORIGINS:origin,EMERGENCY_FALLBACK_CONFIGS:"trojan://test@example.com:443?security=tls"});
+  const rawSecret="arbitrary-secret-line\\nnot-a-uri\\nsecond raw value";
+  const fallback=await coordinator.fetch(new Request("https://cluster.example/api/v1/emergency-fallback",{headers:{Origin:origin}}),{ALLOWED_ORIGINS:origin,EMERGENCY_FALLBACK_CONFIGS:rawSecret});
   assert.equal(fallback.status,200);
   assert.equal(fallback.headers.get("access-control-allow-origin"),origin);
+  const fallbackBody=await fallback.json();
+  assert.equal(fallbackBody.configurations.length,3);
+  assert.deepEqual(fallbackBody.configurations.map(item=>item.uri),rawSecret.split("\\n"));
+  assert.equal(fallbackBody.configurations[0].name,"کانفیگ رایگان و غیر قابل فروش");
 });
 
 test("coordinator exposes health and refuses to route without core bindings",async()=>{
