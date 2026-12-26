@@ -98,7 +98,7 @@ function coreBindings(env: Env): Fetcher[] {
   }));
 }
 function activeCoreBindings(env: Env): Array<{ binding: Fetcher; coreId: string }> {
-  const services = [env.CORE_01, env.CORE_02, env.CORE_03, env.CORE_04, env.CORE_05, env.CORE_06, env.CORE_07];
+  const services = [env.CORE_01, env.CORE_02, env.CORE_03, env.CORE_04];
   const hosts = parseCoreHostSlots(env.CORE_HOSTS_JSON);
   return coreBindings(env).map((binding, index) => ({
     binding,
@@ -272,7 +272,6 @@ export default {
    const [coreChecks,radarChecks,testerChecks,optimizerChecks]=await Promise.all([
     checkGroup(cores,"/api/v1/health","core",coreIds),checkGroup(radars,"/health","radar"),checkGroup(testers,"/health","tester"),checkGroup(optimizer,"/health","optimizer")
    ]);
-   const all=[...coreChecks,...radarChecks,...testerChecks,...optimizerChecks];
    const healthyCoreCount=coreChecks.filter(x=>x.ok).length;\n   const dependenciesOk=[...radarChecks,...testerChecks,...optimizerChecks].every(x=>x.ok)&&radars.length===4&&testers.length===3&&optimizer.length===1;\n   const degraded=healthyCoreCount<CORE_COUNT||coreChecks.some(x=>!x.ok);\n   const ok=healthyCoreCount>=1&&dependenciesOk;
    return json({ok,role:"coordinator",cluster:"ZERYNX CORE i7",readiness_scope:"all_dependencies",configured_core_count:cores.length,expected_core_count:CORE_COUNT,main_worker_count:22,total_worker_count:27,cores:coreChecks,radars:radarChecks,testers:testerChecks,optimizer:optimizerChecks,endpoints:{health:"GET /health",full_health:"GET /api/v1/health",radar_refresh:"POST /internal/radar/refresh",config_test:"POST /internal/config/test"}},ok?200:503);
   }
@@ -317,6 +316,7 @@ export default {
     const response=await slot.binding.fetch(request.clone());
     if(response.status>=500){
       coreQuarantineUntil.set(slot.coreId,Date.now()+CORE_QUARANTINE_MS);
+      healthyCoreCache=healthyCoreCache.filter(item=>item.coreId!==slot.coreId);coreHealthCacheUntil=0;
       console.error("ZERYNX_CORE_QUARANTINED",JSON.stringify({core_id:slot.coreId,status:response.status,server_code:serverCode||null,quarantine_ms:CORE_QUARANTINE_MS}));
       if(safeRetry){last=response;continue;}
       return response;
@@ -325,6 +325,7 @@ export default {
     return response;
    }catch(error){
     coreQuarantineUntil.set(slot.coreId,Date.now()+CORE_QUARANTINE_MS);
+    healthyCoreCache=healthyCoreCache.filter(item=>item.coreId!==slot.coreId);coreHealthCacheUntil=0;
     console.error("ZERYNX_CORE_QUARANTINED",JSON.stringify({core_id:slot.coreId,error_name:error instanceof Error?error.name:"UnknownError",server_code:serverCode||null,quarantine_ms:CORE_QUARANTINE_MS}));
     last=json({ok:false,error:"CORE_REQUEST_FAILED",core_id:slot.coreId},502);
     if(!safeRetry)return last;
