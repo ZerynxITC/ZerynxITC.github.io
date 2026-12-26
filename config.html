@@ -334,7 +334,7 @@ async function generate(serverCode,button){
     const emergencyResponse=await fetch(API+"/api/v1/emergency-fallback",{cache:"no-store",headers:{"cache-control":"no-store"}});
     const emergency=await emergencyResponse.json();
     if(emergencyResponse.ok&&emergency.ok&&Array.isArray(emergency.configurations)&&emergency.configurations.length>0){
-     const emergencyText=emergency.configurations.map(item=>String(item.uri||"")).filter(uri=>uri.startsWith("trojan://")).join("\n");
+     const emergencyText=emergency.configurations.map(item=>String(item.uri??"")).join("\n");
      if(!emergencyText)throw new Error("EMERGENCY_FALLBACK_EMPTY");
      $("feedUrl").textContent="خروجی اضطراری مستقیم · سرور مشترک FRV";
      $("configText").textContent=emergencyText;$("copyConfigs").hidden=false;$("dashboardLink").hidden=true;$("result").classList.add("show");
