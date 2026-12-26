@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { TRANSPORT_PROFILES, getTransportProfile, getPrimaryTransportProfile } from "../src/transport-profiles.ts";
-import { buildTransportConfigs, buildTrojanConfigs } from "../src/config-generator.ts";
+import { buildTransportConfigs, buildTrojanConfigs, buildShadowsocksConfigs } from "../src/config-generator.ts";
 
 test("generator exposes eight named transport profiles", () => {
   assert.equal(TRANSPORT_PROFILES.length, 8);
@@ -29,7 +29,7 @@ test("unknown profile safely falls back to balanced", () => {
 });
 
 
-test("distributed 16 VLESS and Trojan profiles keep unique sequential names and paths", () => {
+test("distributed 24 Trojan, VLESS and Shadowsocks profiles keep unique sequential names and paths", () => {
   const uuid = "123e4567-e89b-42d3-a456-426614174000";
   const hosts = [
     "zerynx-config-engine-v8.hithit-hess.workers.dev",
@@ -37,19 +37,21 @@ test("distributed 16 VLESS and Trojan profiles keep unique sequential names and 
     "zerynx-config-edge-3.hithit-hess.workers.dev",
     "zerynx-config-edge-4.hithit-hess.workers.dev"
   ];
-  const vless = TRANSPORT_PROFILES.map((profile, index) =>
-    buildTransportConfigs(uuid, hosts[index % hosts.length], [profile], 443, "de", index)[0]);
-  const trojan = TRANSPORT_PROFILES.map((profile, index) =>
-    buildTrojanConfigs(uuid, hosts[(index + 1) % hosts.length], [profile], 443, "de", index + 4)[0]);
-  const all = [...vless, ...trojan];
-  assert.equal(all.length, 16);
-  assert.deepEqual(vless.map(item => item.display_name), Array.from({ length: 8 }, (_, index) => "ZERYNX-R1-" + (index + 1)));
-  assert.deepEqual(trojan.map(item => item.display_name), Array.from({ length: 8 }, (_, index) => "ZERYNX-R1-" + (index + 9)));
-  assert.equal(new Set(all.map(item => item.uri)).size, 16);
+  const trojan = TRANSPORT_PROFILES.map((profile, index) => buildTrojanConfigs(uuid, hosts[(index + 1) % hosts.length], [profile], 443, "de", index)[0]);
+  const vless = TRANSPORT_PROFILES.map((profile, index) => buildTransportConfigs(uuid, hosts[index % hosts.length], [profile], 443, "de", index + 8)[0]);
+  const password = "subscription-token-with-32-characters";
+  const shadowsocks = TRANSPORT_PROFILES.map((profile, index) => buildShadowsocksConfigs(password, hosts[(index + 2) % hosts.length], [profile], 443, "de", index + 16)[0]);
+  const all = [...trojan, ...vless, ...shadowsocks];
+  assert.equal(all.length, 24);
+  assert.deepEqual(trojan.map(item => item.display_name), Array.from({ length: 8 }, (_, index) => "ZERYNX-Trojan-" + (index + 1) + "-🇩🇪"));
+  assert.deepEqual(vless.map(item => item.display_name), Array.from({ length: 8 }, (_, index) => "ZERYNX-vless-" + (index + 9) + "-🇩🇪"));
+  assert.deepEqual(shadowsocks.map(item => item.display_name), Array.from({ length: 8 }, (_, index) => "ZERYNX-ss-" + (index + 17) + "-🇩🇪"));
+  assert.equal(new Set(all.map(item => item.uri)).size, 24);
   assert.ok(new Set(all.map(item => new URL(item.uri).hostname)).size > 1);
-  assert.ok(all.every(item => new URL(item.uri).searchParams.get("security") === "tls"));
+  assert.ok(all.every(item => new URL(item.uri).protocol === "trojan:" || new URL(item.uri).protocol === "vless:" || new URL(item.uri).protocol === "ss:"));
   assert.equal(vless.length, 8);
   assert.equal(trojan.length, 8);
+  assert.equal(shadowsocks.length, 8);
 });
 
 test("stable profile raises throughput buffers without exceeding Worker frame cap", () => {

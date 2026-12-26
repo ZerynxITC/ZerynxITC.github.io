@@ -39,7 +39,7 @@ test("fast edge ping is independent of D1 health and has explicit CORS", async (
 
 test("config page displays live cards and per-server account progress", async () => {
   const html = await readFile(new URL("../../config.html", import.meta.url), "utf8");
-  for (const text of ["مسیر آلمان", "مسیر انگلیس", "مسیر آمریکا", "مسیر ترکیه", "flag:\"DE\"", "flag:\"UK\"", "flag:\"US\"", "flag:\"TR\"", "موقعیت جغرافیایی ثابت IP خروجی را تضمین نمی‌کند", "LIVE", "account-track", "radarStatus", "/api/v1/ping"]) {
+  for (const text of ["مسیر آلمان", "مسیر انگلیس", "مسیر آمریکا", "مسیر ترکیه", "flag:\x22🇩🇪\x22", "flag:\x22🇬🇧\x22", "flag:\x22🇺🇸\x22", "flag:\x22🇹🇷\x22", "موقعیت جغرافیایی ثابت IP خروجی را تضمین نمی‌کند", "LIVE", "account-track", "radarStatus", "/api/v1/ping"]) {
     assert.ok(html.includes(text), "missing Config Center UI feature: " + text);
   }
   assert.match(html, /capacity\.toLocaleString/);
@@ -61,10 +61,10 @@ test("Config Center radar reports median edge RTT and jitter from three independ
 });
 
 
-test("route quotas match the requested 100 / 5 / 10 / 20 GB plans", () => {
+test("route quotas match the requested 100 / 50 / 10 / 20 GB plans", () => {
   assert.deepEqual(getServerPlanQuotas(), [
     { server_code: "DE", quota_gb: 100 },
-    { server_code: "GB", quota_gb: 5 },
+    { server_code: "GB", quota_gb: 50 },
     { server_code: "US", quota_gb: 10 },
     { server_code: "TR", quota_gb: 20 }
   ]);
@@ -85,7 +85,7 @@ test("Config Center keeps the 100 GB Route 01 plan and does not advertise 500 GB
   assert.match(html, /quota_gb:100/);
   assert.doesNotMatch(html, /value="500"|quota_gb:500/);
   assert.match(source, /DE:\{name:"Route 01",quota:100\*1024\*\*3,quotaGb:100\}/);
-  assert.doesNotMatch(source, /quota_gb: 500|500\\*1024\\*\\*3|quota:50\\*1024\\*\\*3|quota:30\\*1024\\*\\*3|quota:15\\*1024\\*\\*3/);
+  assert.doesNotMatch(source, /quota_gb: 500|500\\*1024\\*\\*3|quota:5\\*1024\\*\\*3|quota:30\\*1024\\*\\*3|quota:15\\*1024\\*\\*3/);
 });
 
 
@@ -101,27 +101,27 @@ test("subscription response uses one canonical URL for browser dashboard and cli
 });
 
 
-test("each server plan advertises sixteen standard VLESS and Trojan profiles", async () => {
+test("each server plan advertises twenty-four VLESS, Trojan and Shadowsocks profiles", async () => {
   const source = await readFile(new URL("../src/app.ts", import.meta.url), "utf8");
-  assert.equal((source.match(/profile_count: 16/g) || []).length, 4);
-  assert.ok(source.includes('protocol: "VLESS + Trojan"'));
+  assert.equal((source.match(/profile_count: 24/g) || []).length, 4);
+  assert.ok(source.includes('protocol: "VLESS + Trojan + Shadowsocks"'));
   assert.match(source, /buildTransportConfigs/);
   assert.match(source, /buildTrojanConfigs/);
   const start = source.indexOf("async function createSubscription");
   const end = source.indexOf("export function extractClientUuidFromStoredProfiles", start);
   const issuance = source.slice(start, end);
-  assert.doesNotMatch(issuance, /shadowsocksPassword|buildShadowsocksConfigs/);
-  assert.ok(issuance.includes('protocols:["VLESS","Trojan"]'));
+  assert.ok(issuance.includes("generateEdgeTransportProfiles(clientUuid, hosts, serverCode.toLowerCase(), env.RADAR_DB, 0, token)"));
+  assert.ok(source.includes('protocols:["VLESS","Trojan","Shadowsocks"]'));
 });
 
 
-test("Config Center exposes four routes and the 16-profile two-protocol pool", async () => {
+test("Config Center exposes four routes and the 24-profile three-protocol pool", async () => {
   const html = await readFile(new URL("../../config.html", import.meta.url), "utf8");
   const source = await readFile(new URL("../src/app.ts", import.meta.url), "utf8");
   assert.match(html, /مسیر آلمان/);
-  assert.match(html, /16 PROFILES/);
-  assert.ok(source.includes('protocol: "VLESS + Trojan"'));
-  assert.equal((source.match(/profile_count: 16/g) || []).length, 4);
+  assert.match(html, /24 PROFILES/);
+  assert.ok(source.includes('protocol: "VLESS + Trojan + Shadowsocks"'));
+  assert.equal((source.match(/profile_count: 24/g) || []).length, 4);
 });
 
 

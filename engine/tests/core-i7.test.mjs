@@ -7,17 +7,17 @@ import {
   classifyWorkerFailure
 } from "../src/core-i7.ts";
 
-test("CORE i7 layout contains seven logical cores and exactly twenty-seven Workers", () => {
-  assert.equal(CORE_COUNT, 7);
-  assert.equal(MAIN_WORKER_COUNT, 22);
+test("CORE i7 layout contains four server-bound logical cores and exactly twenty-four Workers", () => {
+  assert.equal(CORE_COUNT, 4);
+  assert.equal(MAIN_WORKER_COUNT, 19);
   assert.equal(RECOVERY_WORKER_COUNT, 5);
-  assert.equal(TOTAL_WORKER_COUNT, 27);
-  assert.equal(WORKER_LAYOUT.length, 27);
+  assert.equal(TOTAL_WORKER_COUNT, 24);
+  assert.equal(WORKER_LAYOUT.length, 24);
   assert.equal(validateWorkerLayout(), true);
 });
 
 test("each logical core has the requested radar, repository, engine, gateway and storage layout", () => {
-  for (let core = 1; core <= 7; core++) {
+  for (let core = 1; core <= 4; core++) {
     const topology = getCoreTopology(core);
     assert.equal(topology.ipRadars.length, 5);
     assert.equal(topology.dnsRadars.length, 5);
@@ -79,32 +79,32 @@ test("1101 classifier distinguishes runtime exceptions from ordinary failures", 
   assert.equal(classifyWorkerFailure(200,'{"ok":true}'),"healthy");
 });
 
-test("seventy logical radar slots distribute deterministically across four radar pools", async () => {
+test("forty logical radar slots distribute deterministically across four radar pools", async () => {
   const { getRadarTaskPool } = await import("../src/core-i7.ts");
   const counts = [0,0,0,0];
-  for (let core=1; core<=7; core++) {
+  for (let core=1; core<=4; core++) {
     for (const kind of ["ip","dns"]) {
       for (let index=1; index<=5; index++) counts[getRadarTaskPool(core,kind,index)-1]++;
     }
   }
-  assert.equal(counts.reduce((a,b)=>a+b,0),70);
-  assert.ok(counts.every(count=>count>=17 && count<=18));
-  assert.throws(()=>getRadarTaskPool(8,"ip",1),/CORE_ID_OUT_OF_RANGE/);
+  assert.equal(counts.reduce((a,b)=>a+b,0),40);
+  assert.ok(counts.every(count=>count===10));
+  assert.throws(()=>getRadarTaskPool(5,"ip",1),/CORE_ID_OUT_OF_RANGE/);
 });
 
-test("radar task manifest contains exactly seventy tasks balanced over four pools",async()=>{
+test("radar task manifest contains exactly forty tasks balanced over four pools",async()=>{
  const {listRadarTasks}=await import("../src/core-i7.ts");
  const tasks=listRadarTasks();
- assert.equal(tasks.length,70);
+ assert.equal(tasks.length,40);
  const counts=[1,2,3,4].map(pool=>tasks.filter(task=>task.pool===pool).length);
- assert.ok(counts.every(count=>count>=17&&count<=18));
- assert.equal(tasks.filter(task=>task.kind==="ip").length,35);
- assert.equal(tasks.filter(task=>task.kind==="dns").length,35);
+ assert.ok(counts.every(count=>count===10));
+ assert.equal(tasks.filter(task=>task.kind==="ip").length,20);
+ assert.equal(tasks.filter(task=>task.kind==="dns").length,20);
 });
 
 test("each core maps five IP and five DNS radars into six logical storage buckets",async()=>{
  const {getRadarStoreId}=await import("../src/core-i7.ts");
- for(let core=1;core<=7;core++){
+ for(let core=1;core<=4;core++){
   assert.deepEqual([1,2,3,4,5].map(i=>getRadarStoreId("ip",i)),[1,2,3,1,2]);
   assert.deepEqual([1,2,3,4,5].map(i=>getRadarStoreId("dns",i)),[4,5,6,4,5]);
  }

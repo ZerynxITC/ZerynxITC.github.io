@@ -110,11 +110,11 @@ test("target allowlist accepts only known Worker names and HTTPS workers.dev ori
   ])), [{name:"zerynx-core-01-v2",url:"https://zerynx-core-01-v2.example.workers.dev"}]);
 });
 
-test("Recovery target parsing preserves the complete 27-Worker fleet inventory", async () => {
+test("Recovery target parsing preserves the complete 24-Worker fleet inventory", async () => {
   const { parseTargets } = await import("../recovery/worker.ts");
   const targets = WORKER_LAYOUT.map(item => ({ name: item.name, url: "https://" + item.name + ".example.workers.dev" }));
   const parsed = parseTargets(JSON.stringify(targets));
-  assert.equal(parsed.length, 27);
+  assert.equal(parsed.length, 24);
   assert.equal(parsed.some(item => item.name === "zerynx-recovery-validator"), true);
   assert.equal(parsed.some(item => item.name === "zerynx-recovery-deployment"), true);
 });

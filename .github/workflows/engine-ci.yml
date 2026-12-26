@@ -55,14 +55,14 @@ jobs:
           done
       - name: Isolated v1 core Worker tests
         run: node --test engine/rebuild-v1/worker-01-core-v1/tests/*.test.mjs
-      - name: Generate and dry-run all 27 CORE i7 Workers (no deployment)
+      - name: Generate and dry-run all 24 CORE Workers (no deployment)
         working-directory: engine
         shell: bash
         run: |
           set -euo pipefail
           node --experimental-strip-types cluster/generate-configs.mjs --ci
           count=$(find cluster/generated recovery/generated -name '*.toml' | wc -l)
-          test "$count" -eq 27
+          test "$count" -eq 24
           npm run validate:fleet
           for config in cluster/generated/*.toml recovery/generated/*.toml; do
             worker_name="$(basename "$config" .toml)"

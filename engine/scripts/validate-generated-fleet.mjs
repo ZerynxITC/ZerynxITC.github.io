@@ -1,7 +1,7 @@
 import { readFile, readdir, access } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { MAIN_WORKERS, RECOVERY_WORKERS, WORKER_LAYOUT, validateWorkerLayout } from "../src/core-i7.ts";
+import { MAIN_WORKERS, RECOVERY_WORKERS, WORKER_LAYOUT, MAIN_WORKER_COUNT, TOTAL_WORKER_COUNT, validateWorkerLayout } from "../src/core-i7.ts";
 
 const engine = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const clusterDir = resolve(engine, "cluster", "generated");
@@ -63,11 +63,11 @@ const [cluster, recovery] = await Promise.all([
   readConfigs(clusterDir, "cluster"),
   readConfigs(recoveryDir, "recovery")
 ]);
-const coreConfigs = cluster.filter(item => /^zerynx-core-0[1-7]-v2$/.test(item.name));
-if (coreConfigs.length !== 7) fail("expected exactly seven Core v2 configs");
+const coreConfigs = cluster.filter(item => /^zerynx-core-0[1-4]-v2$/.test(item.name));
+if (coreConfigs.length !== 4) fail("expected exactly four Core v2 configs");
 let normalizedCoreConfig = null;
 for (const item of coreConfigs) {
-  const match = /^zerynx-core-(0[1-7])-v2$/.exec(item.name);
+  const match = /^zerynx-core-(0[1-4])-v2$/.exec(item.name);
   const expectedId = match ? match[1] : "";
   const configuredId = /^CORE_ID\s*=\s*"([0-9]{2})"\s*$/m.exec(item.source)?.[1] || "";
   if (configuredId !== expectedId) fail(item.file + " CORE_ID " + configuredId + " does not match Worker name " + item.name);
@@ -107,7 +107,7 @@ for (const item of all) {
     }
   }
 }
-if (cluster.length !== 22 || recovery.length !== 5 || all.length !== 27) fail("expected 22 main + 5 recovery Workers");
+if (cluster.length !== MAIN_WORKER_COUNT || recovery.length !== RECOVERY_WORKERS.length || all.length !== TOTAL_WORKER_COUNT) fail("generated Worker counts do not match the four-Core topology");
 console.log(JSON.stringify({
   ok: true,
   main_workers: cluster.length,

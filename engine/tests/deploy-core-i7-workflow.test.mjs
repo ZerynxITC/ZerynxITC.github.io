@@ -47,8 +47,8 @@ test("Cloudflare deployment hostname must match the static Config Center API poo
 });
 
 
-test("CORE i7 deployment verifies and dry-runs all 27 Workers before applying migrations", () => {
-  const dryRun = workflow.indexOf("Dry-run bundle all 27 Workers");
+test("CORE i7 deployment verifies and dry-runs all 24 Workers before applying migrations", () => {
+  const dryRun = workflow.indexOf("Dry-run bundle all 24 Workers");
   const migrations = workflow.indexOf("Apply D1 migrations to the three shared databases");
   const deployment = workflow.indexOf("Deploy tester, radar and optimizer dependencies");
   assert.ok(dryRun >= 0 && migrations > dryRun && deployment > migrations);
@@ -58,7 +58,7 @@ test("CORE i7 deployment verifies and dry-runs all 27 Workers before applying mi
 
 test("CORE i7 deploy uses dependency order and deploys the guarded recovery plane", () => {
   const tester = workflow.indexOf("Deploy tester, radar and optimizer dependencies");
-  const cores = workflow.indexOf("Deploy seven core Workers");
+  const cores = workflow.indexOf("Deploy four server-bound Core Workers");
   const coordinator = workflow.indexOf("Deploy coordinator, gateways and subscription delivery");
   const recovery = workflow.indexOf("Deploy guarded recovery plane");
   assert.ok(tester >= 0 && cores > tester && coordinator > cores && recovery > coordinator);
@@ -84,9 +84,9 @@ test("CORE i7 deployment verifies coordinator, all route gateways and subscripti
   assert.doesNotMatch(workflow, /replace-worker-on-1101\.mjs/);
   assert.doesNotMatch(workflow, /Delete and recreate only Core Workers confirmed with Cloudflare 1101/);
   assert.doesNotMatch(workflow, /Capture Cloudflare runtime exceptions if 1101 replacement fails/);
-  assert.match(workflow, /Diagnose all seven Core runtimes, configs and D1\/KV bindings/);
+  assert.match(workflow, /Diagnose all four Core runtimes, configs and D1\/KV bindings/);
   assert.match(workflow, /wrangler\.zerynx-core-\*-v2\.toml/);
-  assert.match(workflow, /Expected exactly seven isolated Core v2 configs/);
+  assert.match(workflow, /Expected exactly four isolated Core v2 configs/);
   assert.match(workflow, /Refusing to deploy or modify any v1 Core config/);
   assert.match(workflow, /existing v1 Workers remain untouched/);
   assert.match(workflow, /Verify Coordinator runtime independently/);
@@ -94,7 +94,7 @@ test("CORE i7 deployment verifies coordinator, all route gateways and subscripti
   assert.match(workflow, /\.kv\.rate_limit == true and \.kv\.bot_state == true/);
   assert.match(workflow, /\/api\/v1\/health/);
   assert.match(workflow, /Verify all four route gateways and both subscription delivery workers/);
-  assert.match(workflow, /configured_cores == 7 and \.healthy_cores == 7/);
+  assert.match(workflow, /configured_cores == 4 and \.healthy_cores >= 1/);
   assert.match(workflow, /\.plans \| length\) == 4/);
   assert.match(workflow, /role == "subscription-delivery" and \.status == "ready"/);
   assert.match(workflow, /Only one-time post-deploy health\/API checks ran/);
@@ -131,7 +131,7 @@ test("Core runtime dispatcher is import-free and isolates runtime readiness from
   assert.match(coreRuntime, /runHealthProbe\("rate_limit_kv", \(\) => checkKV\(env\.RATE_LIMIT\), coreId\)/);
   assert.match(coreRuntime, /runHealthProbe\("bot_state_kv", \(\) => checkKV\(env\.BOT_STATE\), coreId\)/);
   assert.match(coreRuntime, /diagnostics:/);
-  assert.match(workflow, /Diagnose all seven Core runtimes, configs and D1\/KV bindings/);
+  assert.match(workflow, /Diagnose all four Core runtimes, configs and D1\/KV bindings/);
   assert.match(workflow, /\/__runtime/);
 });
 

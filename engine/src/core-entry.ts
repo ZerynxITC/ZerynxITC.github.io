@@ -83,7 +83,7 @@ function configurationHealth(env: CoreEnv): Response {
   const edgeHosts=splitHosts(env.EDGE_WORKER_HOSTS);
   const internalExpectedHosts=coordinatorHost?[coordinatorHost,...expectedGateways].sort():[];
   const vars={
-    core_id:/^0[1-7]$/.test(String(coreId||"")),
+    core_id:/^0[1-4]$/.test(String(coreId||"")),
     app_env:env.APP_ENV==="production",
     allowed_origins:splitHosts(env.ALLOWED_ORIGINS).includes("https://zerynxitc.github.io"),
     worker_base_url:!!coordinatorHost,

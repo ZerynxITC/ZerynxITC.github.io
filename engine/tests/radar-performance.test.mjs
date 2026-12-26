@@ -210,19 +210,19 @@ test("safe release deploys the rotated internal token and verifies real Edge rou
   assert.match(workflow, /test "\$protocol_status" = "426"/);
 });
 
-test("CORE i7 fleet deployment verifies Coordinator dependencies and all seven Core upstreams on every Gateway", async () => {
+test("CORE i7 fleet deployment verifies Coordinator dependencies and four Core upstreams on every Gateway", async () => {
   const workflow = await readFile(new URL("../../.github/workflows/deploy-core-i7.yml", import.meta.url), "utf8");
   const gateway = await readFile(new URL("../src/edge-gateway.ts", import.meta.url), "utf8");
   const coordinator = await readFile(new URL("../cluster/coordinator-worker.ts", import.meta.url), "utf8");
   assert.match(workflow, /coordinator="https:\/\/zerynx-coordinator-01\.\$CF_WORKERS_SUBDOMAIN\.workers\.dev\/api\/v1\/health"/);
-  assert.match(workflow, /\(\.cores \| length\) == 7/);
-  assert.match(workflow, /\(\.cores \| length\) == 7/);
+  assert.match(workflow, /\(\.cores \| length\) == 4/);
+  assert.match(workflow, /\(\.cores \| length\) == 4/);
   assert.match(workflow, /\(\.radars \| length\) == 4/);
   assert.match(workflow, /\(\.testers \| length\) == 3/);
-  assert.ok(gateway.includes("const routable=configured.length>0&&healthy.length>0"));
+  assert.ok(gateway.includes("const routable = healthy.length > 0"));
   assert.match(coordinator, /new Request\("https:\/\/internal\/health"\)/);
   assert.match(coordinator, /body\?\.role\s*===\s*"core"/);
-  assert.match(coordinator, /all\.every\(x=>x\.ok\)/);
+  assert.match(coordinator, /const dependenciesOk=/);
 });
 
 test("CORE i7 deployment workflow does not invoke 1101 recovery probes", async () => {
