@@ -77,13 +77,10 @@ try {
           "X-Zerynx-Subscription-Mode": "create"
         },
         body: requestBody,
-        signal: AbortSignal.timeout(45000)
+        signal: AbortSignal.timeout(60000)
       });
     } catch (error) {
-      lastResponse = "FETCH_ERROR " + (error instanceof Error ? error.name : "UNKNOWN");
-      console.log("Public subscription creation attempt " + (attempt + 1) + " timed out or disconnected; retrying.");
-      await new Promise(resolve => setTimeout(resolve, 2000));
-      continue;
+      throw new Error("Public subscription creation timed out; stopped to avoid issuing duplicate subscriptions: " + (error instanceof Error ? error.name : "UNKNOWN"));
     }
     const responseText = await response.text();
     try {
