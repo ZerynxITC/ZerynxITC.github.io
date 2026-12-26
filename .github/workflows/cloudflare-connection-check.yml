@@ -70,3 +70,5 @@ jobs:
           echo "WORKERS_SUBDOMAIN=j-j2031"
           echo "SUBDOMAIN_MATCH=PASS"
           echo "CLOUDFLARE_CONNECTION_CHECK=PASS"
+
+# Trigger registration check: read-only Cloudflare connectivity validation.
