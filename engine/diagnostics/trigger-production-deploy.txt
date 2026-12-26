@@ -40,3 +40,5 @@ Retry after adding non-sensitive capacity diagnostics to smoke-api so offline/ca
 Retry public issuance with a safe D1 node health snapshot to identify why logical route capacity is unavailable.
 
 Final Radar fix: bind each Core directly to its corresponding Gateway and probe /health through Service Bindings; CI typecheck, regression suite and 24-Worker dry-run passed.
+
+Final CORS fix: Coordinator health and emergency fallback now include the site's allowed origin; all CI, unit/regression, type-check and 24-Worker dry-run checks passed.
