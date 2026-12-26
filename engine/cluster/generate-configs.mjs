@@ -53,7 +53,6 @@ if (!/^[a-f0-9]{32}$/i.test(accountId)) throw new Error("Missing/invalid CF_ACCO
 
 const gatewayHosts = Array.from({ length: 4 }, (_, index) => "zerynx-gateway-" + String(index + 1).padStart(2, "0") + "." + subdomain + ".workers.dev");
 const coordinatorHost = "zerynx-coordinator-01." + subdomain + ".workers.dev";
-const targetList = WORKER_LAYOUT.map(worker => ({ name: worker.name, url: "https://" + worker.name + "." + subdomain + ".workers.dev" }));
 const coreWorkers = MAIN_WORKERS
   .filter(worker => worker.role === "core")
   .slice()
@@ -82,6 +81,10 @@ const coreNameFor = worker => {
   }
   return value;
 };
+const targetList = WORKER_LAYOUT.map(worker => {
+  const name = worker.role === "core" ? coreNameFor(worker) : worker.name;
+  return { name, url: "https://" + name + "." + subdomain + ".workers.dev" };
+});
 const coreHosts = coreWorkers.map(worker => {
   const name = coreNameFor(worker);
   return name ? "https://" + name + "." + subdomain + ".workers.dev" : "";
@@ -126,7 +129,7 @@ for (const worker of MAIN_WORKERS) {
     ].join("\n");
     const extras = d1 + radarD1 + telemetryD1 + kv("RATE_LIMIT", realRate) + kv("BOT_STATE", realState) +
       [1,2,3].map(i => service("TESTER_0" + i, dependencyServiceName("zerynx-config-tester-0" + i))).join("");
-    config = common(worker.name, "../../src/core-entry.ts", vars, extras, true);
+    config = common(coreServiceName(worker.name), "../../src/core-entry.ts", vars, extras, true);
   } else if (worker.role === "radar") {
     const pool = Number(worker.name.slice(-2));
     const vars = [`RADAR_POOL_ID = ${toml(pool)}`, `RADAR_HOST_ALLOWLIST = ${toml(JSON.stringify(gatewayHosts))}`].join("\n");
