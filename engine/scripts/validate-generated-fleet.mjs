@@ -11,11 +11,11 @@ const dependencySuffix = String(process.env.ZERYNX_DEPENDENCY_SUFFIX || "");
 const coreSuffix = String(process.env.ZERYNX_CORE_SUFFIX || "");
 const normalizeDependencyName = name => {
   if (dependencySuffix && name.endsWith(dependencySuffix)) return name.slice(0, -dependencySuffix.length);
-  if (coreSuffix && name.endsWith(coreSuffix)) return name.slice(0, -coreSuffix.length);
+  if (coreSuffix && name.endsWith(coreSuffix)) return name.slice(0, -coreSuffix.length) + "-v2";
   return name.replace(/-live-[0-9]+$/, "");
 };
 const normalizeCoreName = name => coreSuffix && name.endsWith(coreSuffix)
-  ? name.slice(0, -coreSuffix.length)
+  ? name.slice(0, -coreSuffix.length) + "-v2"
   : name;
 let selectedCoreNames = [];
 try {
