@@ -961,8 +961,12 @@ async function createSubscription(request: Request, env: Env, publicRequest = fa
     generatedConfigs = validation.configs;
     validationSummary = validation.summary;
   } catch (error) {
-    console.error("ZERYNX_CONFIG_TESTING_FAILURE", error instanceof Error ? error.message : "unknown");
-    return json({ ok: false, error: "CONFIG_VALIDATION_FAILED", diagnostic_id: request.headers.get("cf-ray") || crypto.randomUUID() }, 503);
+    const failure = error instanceof Error ? error.message : "UNKNOWN_CONFIG_VALIDATION_FAILURE";
+    const diagnosticId = request.headers.get("cf-ray") || crypto.randomUUID();
+    console.error("ZERYNX_CONFIG_TESTING_FAILURE", JSON.stringify({ diagnostic_id: diagnosticId, failure, stack: error instanceof Error ? error.stack : undefined }));
+    // Keep public errors generic; expose only a bounded machine-readable failure code to authenticated admin diagnostics.
+    const diagnosticCode = failure.replace(/[^A-Za-z0-9_:.\-]/g, "_").slice(0, 160);
+    return json({ ok: false, error: "CONFIG_VALIDATION_FAILED", diagnostic_id: diagnosticId, ...(!publicRequest ? { diagnostic_code: diagnosticCode } : {}) }, 503);
   }
   const configUris=generatedConfigs.map((item)=>item.uri);
   if(publicRequest){
