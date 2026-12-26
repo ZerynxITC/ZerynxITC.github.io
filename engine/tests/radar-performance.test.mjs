@@ -19,7 +19,7 @@ test("Capacity waits for a fresh radar result before deciding route availability
 });
 
 test("Radar groups duplicate endpoints and never exposes internal node details", () => {
-  assert.match(source, /const groups = new Map<string, \{ target: URL; nodes: Record<string, unknown>\[\]; local: boolean \}\>\(\)/);
+  assert.match(source, /const groups = new Map<string, \{ target: URL; nodes: Record<string, unknown>\[\]; local: boolean; binding\?: InternalWorkerBinding \}\>\(\)/);
   assert.match(source, /const key = target\.toString\(\)/);
   const start = source.indexOf("async function radar(");
   const end = source.indexOf("async function capacity(", start);
@@ -31,6 +31,8 @@ test("Radar groups duplicate endpoints and never exposes internal node details",
 
 test("shared edge routes are probed through distinct configured worker gateways", () => {
   assert.ok(source.includes("const EDGE_NODE_INDEX: Record<string, number> = { DE: 0, GB: 1, US: 2, TR: 3 }"));
+  assert.ok(source.includes("function gatewayBindingFor(env: Env, index: number)"));
+  assert.ok(source.includes("await group.binding.fetch(probeRequest)"));
   assert.ok(source.includes("const edgeHosts = getConfiguredEdgeHosts(env);"));
   assert.ok(source.includes('const mappedHost = routeIndex === undefined || edgeHosts.length === 0 ? "" : edgeHosts[routeIndex % edgeHosts.length] || "";'));
   assert.ok(source.includes('if (mappedHost) endpoint = "https://" + mappedHost;'));
