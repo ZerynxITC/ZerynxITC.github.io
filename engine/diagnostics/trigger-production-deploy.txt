@@ -69,3 +69,5 @@ Redeploy after user-updated emergency fallback secret; preserve raw text verbati
 Redirect compatibility fix for Cloudflare Workers probe fetch: use manual redirect handling; do not follow redirects during protocol probes.
 
 Guard deployment sequencing: abort before coordinator publication unless all four fresh Core Workers deploy successfully; never bind the Coordinator to missing run-scoped Workers.
+
+Align the Core deployment safety test with the guarded all-four-Core rollout; rerun CI and guarded production deployment.
