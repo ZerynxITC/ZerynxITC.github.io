@@ -12,6 +12,7 @@ permissions:
 jobs:
   connection-check:
     runs-on: ubuntu-latest
+    environment: cloudflare-production
     timeout-minutes: 5
     env:
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
