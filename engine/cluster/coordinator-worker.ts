@@ -14,6 +14,11 @@ function corsHeaders(request:Request,env:Env):Record<string,string>{
  if(!origin||!allowed.includes(origin))return {"Vary":"Origin"};
  return {"Access-Control-Allow-Origin":origin,"Access-Control-Allow-Methods":"GET,POST,OPTIONS","Access-Control-Allow-Headers":"Content-Type,Authorization,X-Zerynx-Subscription-Mode","Access-Control-Max-Age":"86400","Vary":"Origin"};
 }
+function withCors(response:Response,request:Request,env:Env):Response{
+ const headers=new Headers(response.headers);
+ for(const [key,value] of Object.entries(corsHeaders(request,env)))headers.set(key,value);
+ return new Response(response.body,{status:response.status,statusText:response.statusText,headers});
+}
 function tokenOk(request:Request,token:string|undefined):boolean{
  const expected=String(token||""),actual=(request.headers.get("authorization")||"").replace(/^Bearer\s+/i,"");
  if(expected.length<32||actual.length!==expected.length)return false;
@@ -216,6 +221,8 @@ export default {
   ctx.waitUntil(dispatchRadarWave(env,wave).catch(error=>console.error("ZERYNX_RADAR_SCHEDULE_FAILURE",error instanceof Error?error.message:"unknown")));
  },
  async fetch(request:Request,env:Env):Promise<Response>{
+  const response=await (async():Promise<Response>=>{
+  if(request.method==="OPTIONS")return new Response(null,{status:204});
   const url=new URL(request.url);
   if(request.method==="GET"&&(url.pathname==="/"||url.pathname==="/health")){
    return json({ok:true,role:"coordinator",cluster:"ZERYNX CORE QUAD",status:"ready",readiness_scope:"coordinator_runtime",main_worker_count:19,total_worker_count:24},200,corsHeaders(request,env));
@@ -365,6 +372,8 @@ export default {
    }
   }
   return last||json({ok:false,error:"ALL_HEALTHY_CORES_FAILED"},503);
+  })();
+  return withCors(response,request,env);
  }
 };
 function hash(value:string):number{let h=2166136261;for(const c of value)h=Math.imul(h^c.charCodeAt(0),16777619);return h>>>0;}
