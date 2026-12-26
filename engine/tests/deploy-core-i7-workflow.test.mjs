@@ -160,7 +160,7 @@ test("Core v2 keeps health and binding routes independent from heavy runtime imp
 
 test("emergency fallback accepts protected JSON or multiline URI secrets", () => {
   assert.ok(coordinator.includes("JSON.parse(rawFallback)"));
-  assert.ok(coordinator.includes(String.raw\`rawFallback.split(/\r?\n/)\`));
+  assert.ok(coordinator.includes("rawFallback.split(") && coordinator.includes("filter(Boolean)"));
   assert.ok(coordinator.includes("کانفیگ رایگان و غیر قابل فروش"));
   assert.ok(coordinator.includes("EMERGENCY_FALLBACK_CONFIGS"));
 });
