@@ -12,3 +12,5 @@ Core entrypoint hotfix release 2026-12-26: full candidate Service Binding smoke 
 2026-12-26 unique-Core rollout: deploy four fresh Core Worker names with run-scoped suffixes, rewire Coordinator/Gateway/Recovery service bindings and Core host pool, validate protected two-URI emergency fallback, and run independent public readiness checks before declaring live.
 
 Emergency fallback validator fix: ignore trailing blank lines and CRLF while requiring exactly two Trojan URIs; deploy only fresh run-unique Core names after all checks.
+
+Retry after simplifying protected fallback URI validation to a two-entry awk check that ignores blank trailing lines.
