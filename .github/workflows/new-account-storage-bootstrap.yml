@@ -11,6 +11,7 @@ on:
       - "engine/scripts/provision-cloudflare.mjs"
       - "engine/cluster/generate-configs.mjs"
       - "engine/tests/deploy-core-i7-workflow.test.mjs"
+      - "engine/tests/subscription-regression.test.mjs"
 
 permissions:
   contents: read
