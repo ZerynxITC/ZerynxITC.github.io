@@ -41,3 +41,5 @@ jobs:
           rm -f "$tmp"
           echo "QUICK_HEALTH_FAILURES=$failures"
           [[ "$failures" -eq 0 ]]
+
+# Read-only diagnostic workflow; no Cloudflare resources are mutated.
