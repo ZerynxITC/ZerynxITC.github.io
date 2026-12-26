@@ -232,17 +232,13 @@ export default {
    if(healthy.length)return json({ok:false,error:"PRIMARY_CORE_POOL_AVAILABLE"},409);
    const rawFallback=String(env.EMERGENCY_FALLBACK_CONFIGS||"").replace(/\r\n/g,"\n").replace(/\r/g,"\n");
    if(!rawFallback.trim())return json({ok:false,error:"EMERGENCY_FALLBACK_NOT_CONFIGURED"},503);
-   let profiles: string[];
-   try{
-    const parsed: unknown=JSON.parse(rawFallback);
-    profiles=Array.isArray(parsed)?parsed.map(value=>String(value)):[rawFallback];
-   }catch{
-    profiles=rawFallback.split("\n").filter(value=>value.length>0);
-   }
-   const configurations=profiles.map((value,index)=>{
-    const name=index===0?"کانفیگ رایگان و غیر قابل فروش":"ZERYNX-Emergency-"+(index+1);
-    return {id:"emergency-"+(index+1),name,protocol:"emergency-raw",uri:value};
-   });
+   // Display the protected secret exactly as entered; do not parse or validate it.
+   const configurations=[{
+    id:"emergency-raw",
+    name:"خروجی اضطراری",
+    protocol:"emergency-raw",
+    uri:rawFallback
+   }];
    return json({ok:true,role:"emergency-fallback",shared_endpoint:true,country_specific:false,configurations},200,corsHeaders(request,env));
   }
   if(request.method==="GET"&&url.pathname==="/api/v1/health"){
