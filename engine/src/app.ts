@@ -250,7 +250,7 @@ async function probeNodes(env: Env): Promise<void> {
           const totalCores = Number(payload?.total_cores || 0);
           const gatewayReady = response.ok && payload?.ok === true &&
             payload?.role === "gateway" && Number(payload?.configured_cores) >= 1 &&
-            totalCores === 7 && healthyCores >= 1;
+            totalCores === 4 && healthyCores >= 1;
           status = gatewayReady ? "online" : "offline";
           lastError = !gatewayReady ? "GATEWAY_HEALTH_OR_UPSTREAM_UNAVAILABLE" :
             healthyCores < totalCores ? "GATEWAY_DEGRADED_" + healthyCores + "_OF_" + totalCores : null;
@@ -369,7 +369,7 @@ async function capacity(env: Env, ctx?: ExecutionContext): Promise<Response> {
         availability
       };
     });
-    return json({ok:true,checked_at:now,quota_options_gb:[5,10,20,100],plans});
+    return json({ok:true,checked_at:now,quota_options_gb:[5,10,20,50,100],plans});
   } catch { return json({ok:false,error:"CAPACITY_QUERY_FAILED"},503); }
 }
 
@@ -732,7 +732,7 @@ async function generateEdgeTransportProfiles(clientUuid: string, hosts: string[]
 
   const vless = TRANSPORT_PROFILES.map((profile, index) => {
     const endpoint = selectProfileEndpoint(rankedTargets, index, endpointRotation);
-    return buildTransportConfigs(clientUuid, endpoint.host, [profile], 443, route, index, endpoint.address)[0];
+    return buildTransportConfigs(clientUuid, endpoint.host, [profile], 443, route, index + TRANSPORT_PROFILES.length, endpoint.address)[0];
   });
   const trojan = TRANSPORT_PROFILES.map((profile, index) => {
     const endpoint = selectProfileEndpoint(rankedTargets, index + TRANSPORT_PROFILES.length, endpointRotation + 1);
@@ -740,9 +740,9 @@ async function generateEdgeTransportProfiles(clientUuid: string, hosts: string[]
   });
   const shadowsocks = shadowsocksPassword ? TRANSPORT_PROFILES.map((profile, index) => {
     const endpoint = selectProfileEndpoint(rankedTargets, index + TRANSPORT_PROFILES.length * 2, endpointRotation + 2);
-    return buildShadowsocksConfigs(shadowsocksPassword, endpoint.host, [profile], 443, route, index, endpoint.address)[0];
+    return buildShadowsocksConfigs(shadowsocksPassword, endpoint.host, [profile], 443, route, index + TRANSPORT_PROFILES.length * 2, endpoint.address)[0];
   }) : [];
-  const generated = [...vless, ...trojan, ...shadowsocks];
+  const generated = [...trojan, ...vless, ...shadowsocks];\n  if (generated.length === 24) {\n    const specialName = "کانفیگ رایگان و غیر قابل فروش";\n    generated[0] = { ...generated[0], display_name: specialName, uri: generated[0].uri.split("#")[0] + "#" + encodeURIComponent(specialName) };\n  }
   if (generated.length !== (shadowsocksPassword ? 24 : 16) || new Set(generated.map((item) => item.uri)).size !== generated.length) {
     throw new Error("MULTI_ROUTE_PROFILE_SET_INVALID");
   }
