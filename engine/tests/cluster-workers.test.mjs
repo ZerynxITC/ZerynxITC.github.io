@@ -89,6 +89,11 @@ test("Coordinator applies site CORS to public health and emergency fallback rout
   const health=await coordinator.fetch(new Request("https://cluster.example/api/v1/health",{headers:{Origin:origin}}),env);
   assert.equal(health.status,200);
   assert.equal(health.headers.get("access-control-allow-origin"),origin);
+  const preflight=await coordinator.fetch(new Request("https://cluster.example/api/v1/configs/create",{method:"OPTIONS",headers:{Origin:origin,"Access-Control-Request-Method":"POST","Access-Control-Request-Headers":"content-type"}}),env);
+  assert.equal(preflight.status,204);
+  assert.equal(preflight.headers.get("access-control-allow-origin"),origin);
+  const create=await coordinator.fetch(new Request("https://cluster.example/api/v1/configs/create",{method:"POST",headers:{Origin:origin,"content-type":"application/json"},body:"{}"}),env);
+  assert.equal(create.headers.get("access-control-allow-origin"),origin);
   const rawSecret="arbitrary-secret-line\nnot-a-uri\nsecond raw value";
   const fallback=await coordinator.fetch(new Request("https://cluster.example/api/v1/emergency-fallback",{headers:{Origin:origin}}),{ALLOWED_ORIGINS:origin,EMERGENCY_FALLBACK_CONFIGS:rawSecret});
   assert.equal(fallback.status,200);
