@@ -53,6 +53,31 @@ jobs:
           config="cluster/generated/wrangler.zerynx-core-01-entryfix-03.toml"
           sed "s/name = \"zerynx-core-01-v2\"/name = \"$candidate\"/" cluster/generated/wrangler.zerynx-core-01-v2.toml > "$config"
           npx wrangler deploy --config "$config" --secrets-file "$RUNNER_TEMP/zerynx-entryfix-full/core.json"
+          # Test the candidate through its public workers.dev route before any production cutover.
+          candidate_base="https://$candidate.j-j2031.workers.dev"
+          for route in __runtime __config api/v1/health; do
+            response="$(mktemp)"
+            passed=0
+            for attempt in 1 2 3 4 5 6; do
+              status="$(curl -sS --max-time 20 -H "Cache-Control: no-cache" -o "$response" -w '%{http_code}' "$candidate_base/$route?direct_probe=$GITHUB_RUN_ID-$attempt" || true)"
+              if grep -Eiq '1101|Worker threw exception' "$response"; then
+                cat "$response"
+                rm -f "$response"
+                echo "::error::Public candidate route $route returned Cloudflare 1101."
+                exit 1
+              fi
+              if [[ "$status" == "200" ]] && jq -e '.ok==true' "$response" >/dev/null 2>&1; then passed=1; break; fi
+              sleep 3
+            done
+            if [[ "$passed" != "1" ]]; then
+              echo "Public candidate route $route failed with HTTP $status:"
+              cat "$response"
+              rm -f "$response"
+              exit 1
+            fi
+            echo "Public candidate route $route passed HTTP 200."
+            rm -f "$response"
+          done
           cat > cluster/generated/wrangler.zerynx-core-entryfix-full-caller.toml <<TOML
           name = "$caller"
           main = "../../diagnostics/service-binding-multi-probe.ts"
