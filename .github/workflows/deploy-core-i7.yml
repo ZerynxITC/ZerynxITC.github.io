@@ -342,7 +342,12 @@ jobs:
                 return 0
               fi
               if [[ "$status" == "1101" ]] || grep -Eiq '1101|Worker threw exception' "$response_file"; then
-                echo "::warning::$label returned a confirmed Cloudflare 1101 signature; bypassing this Core and continuing with the remaining pool."
+                if [[ "$attempt" -lt 6 ]]; then
+                  echo "$label returned 1101 during initial activation (attempt $attempt/6); retrying after propagation grace."
+                  sleep 3
+                  continue
+                fi
+                echo "::warning::$label returned six consecutive Cloudflare 1101 responses; bypassing this Core and continuing with the remaining pool."
                 return 1
               fi
               echo "$label not ready yet: HTTP $status (attempt $attempt/$attempts)."
