@@ -79,6 +79,13 @@ function coreBindings(env: Env): Fetcher[] {
           // fallback; preserve the binding response if fallback also fails.
           if (response.ok) return response;
           serviceResponse = response;
+          console.error("ZERYNX_CORE_SERVICE_ROUTE_RESPONSE", JSON.stringify({
+            core: index + 1,
+            method: request.method,
+            path: incoming.pathname,
+            status: response.status,
+            content_type: response.headers.get("content-type") || ""
+          }));
         } catch (error) {
           serviceFailed = true;
           console.error("ZERYNX_CORE_BINDING_FETCH_FAILURE", JSON.stringify({
@@ -99,7 +106,11 @@ function coreBindings(env: Env): Fetcher[] {
       const incoming = new URL(request.url);
       const target = new URL(incoming.pathname + incoming.search, host);
       try {
-        return await fetch(new Request(target.toString(), request.clone()));
+        const fallbackResponse = await fetch(new Request(target.toString(), request.clone()));
+        // Do not let an HTML workers.dev 404 hide the bound Core's useful response.
+        if (fallbackResponse.ok) return fallbackResponse;
+        if (serviceResponse) return serviceResponse;
+        return fallbackResponse;
       } catch (error) {
         console.error("ZERYNX_CORE_FALLBACK_FETCH_FAILURE", JSON.stringify({
           core: index + 1,
@@ -347,7 +358,7 @@ export default {
   for(const slot of ordered){
    try{
     const response=await slot.binding.fetch(request.clone());
-    if(response.status>=500){
+    if(response.status>=500 || (request.method === "POST" && url.pathname === "/api/v1/configs/create" && response.status === 404)){
       const errorBody = await response.clone().text().catch(() => "");
       const runtime1101 = /1101|worker threw exception/i.test(errorBody);
       if(runtime1101){
@@ -355,7 +366,7 @@ export default {
         healthyCoreCache=healthyCoreCache.filter(item=>item.coreId!==slot.coreId);coreHealthCacheUntil=0;
         console.error("ZERYNX_CORE_QUARANTINED",JSON.stringify({core_id:slot.coreId,status:response.status,server_code:serverCode||null,quarantine_ms:CORE_QUARANTINE_MS}));
       }
-      if(safeRetry || (request.method === "POST" && url.pathname === "/api/v1/configs/create" && runtime1101)){last=response;continue;}
+      if(safeRetry || (request.method === "POST" && url.pathname === "/api/v1/configs/create" && (runtime1101 || response.status === 404))){last=response;continue;}
       return response;
     }
     coreQuarantineUntil.delete(slot.coreId);
