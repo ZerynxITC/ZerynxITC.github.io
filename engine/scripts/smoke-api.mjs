@@ -37,6 +37,8 @@ try {
   const capacity = await capacityResponse.json();
   assert.equal(capacityResponse.status, 200);
   console.log("Capacity plan snapshot:", JSON.stringify(capacity.plans.map(({server_code,availability,active_accounts,capacity,issuance_enabled,gateway_health}) => ({server_code,availability,active_accounts,capacity,issuance_enabled,gateway_health}))));
+  const nodeSnapshot = await d1("SELECT id,region,endpoint,health_path,enabled,status,last_check_at,last_error FROM nodes WHERE id IN (?,?,?,?) ORDER BY id", ["DE","GB","US","TR"]);
+  console.log("Node health snapshot:", JSON.stringify(nodeSnapshot.map(({id,region,endpoint,health_path,enabled,status,last_check_at,last_error}) => ({id,region,endpoint,health_path,enabled,status,last_check_at,last_error}))));
   const availablePlan = capacity.plans.find((plan) => plan.server_code === "DE" && plan.availability === "available") || capacity.plans.find((plan) => plan.availability === "available");
   if (!availablePlan) throw new Error("No server slot is available for subscription smoke test");
   const expectedQuota = availablePlan.quota_gb * 1024 ** 3;
