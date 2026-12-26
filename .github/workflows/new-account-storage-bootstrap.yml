@@ -78,7 +78,10 @@ jobs:
               exit 1
             }
           fi
-          [[ "$subdomain" == "zerynx-core-i7-new" ]] || { echo "::error::Expected zerynx-core-i7-new; refusing resource creation"; exit 1; }
+          [[ "$subdomain" == "zerynx-core-i7-new" ]] || {
+            echo "::error::Subdomain mismatch: expected [zerynx-core-i7-new], Cloudflare returned [$subdomain]; refusing resource creation."
+            exit 1
+          }
           {
             echo "CF_ACCOUNT_ID=$account_id"
             echo "CLOUDFLARE_ACCOUNT_ID=$account_id"
