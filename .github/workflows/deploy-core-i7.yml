@@ -50,11 +50,7 @@ jobs:
           if [[ "$fallback_value" == "["* ]]; then
             jq -e 'type == "array" and length == 2 and all(.[]; type == "string" and startswith("trojan://"))' <<<"$fallback_value" >/dev/null
           else
-            mapfile -t fallback_uris < <(printf '%s\n' "$fallback_value" | sed 's/\r$//' | sed '/^[[:space:]]*$/d')
-            [[ "${#fallback_uris[@]}" == "2" ]] || { echo "::error::Emergency fallback must contain exactly two non-empty URIs."; exit 1; }
-            for uri in "${fallback_uris[@]}"; do
-              [[ "$uri" == trojan://* ]] || { echo "::error::Emergency fallback entries must be Trojan URIs."; exit 1; }
-            done
+            printf '%s\n' "$fallback_value" | awk 'NF { if ($0 !~ /^trojan:\/\//) exit 1; count++ } END { if (count != 2) exit 1 }' || { echo "::error::Emergency fallback must contain exactly two Trojan URIs."; exit 1; }
           fi
           echo "EMERGENCY_FALLBACK_SECRET_PRESENT=true"
           echo "EMERGENCY_FALLBACK_CONFIG_COUNT=2"
