@@ -47,22 +47,14 @@ jobs:
               -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
               -H "Content-Type: application/json" "$1"
           }
-          accounts="$(api 'https://api.cloudflare.com/client/v4/accounts?per_page=100')"
-          echo "$accounts" | jq -e '.success == true and (.result | type == "array" and length > 0)' >/dev/null || {
-            echo "::error::The token cannot list Cloudflare accounts. Grant Account Read permission."; exit 1;
+          # Pin deployment to the exact new account supplied by the owner.
+          # Do not infer the destination from account-list ordering or names.
+          account_id="fb882812916d615a18b97a3dc7a53dff"
+          [[ "$account_id" =~ ^[a-fA-F0-9]{32}$ ]] || { echo "::error::Invalid pinned Cloudflare account ID"; exit 1; }
+          worker_meta="$(api "https://api.cloudflare.com/client/v4/accounts/$account_id/workers/subdomain")" || {
+            echo "::error::The Cloudflare token cannot access the explicitly pinned target account. Check token account scope and Workers permissions; refusing deployment."
+            exit 1
           }
-          count="$(echo "$accounts" | jq '.result | length')"
-          if [[ "$count" == "1" ]]; then
-            account_id="$(echo "$accounts" | jq -r '.result[0].id')"
-          else
-            matches="$(echo "$accounts" | jq '[.result[] | select((.name // "" | ascii_downcase | contains("zerynx")))] | length')"
-            [[ "$matches" == "1" ]] || {
-              echo "::error::The token can access multiple Cloudflare accounts and none uniquely identifies ZERYNX. Cannot safely choose an account."; exit 1;
-            }
-            account_id="$(echo "$accounts" | jq -r '[.result[] | select((.name // "" | ascii_downcase | contains("zerynx")))][0].id')"
-          fi
-          [[ "$account_id" =~ ^[a-fA-F0-9]{32}$ ]] || { echo "::error::Cloudflare returned an invalid account ID"; exit 1; }
-          worker_meta="$(api "https://api.cloudflare.com/client/v4/accounts/$account_id/workers/subdomain" 2>/dev/null || true)"
           subdomain="$(echo "$worker_meta" | jq -r '.result.subdomain // empty' 2>/dev/null || true)"
           if [[ -z "$subdomain" ]]; then
             echo "No workers.dev subdomain exists; creating the configured zerynx-core-i7-new subdomain."
