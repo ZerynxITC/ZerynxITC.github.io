@@ -170,3 +170,10 @@ test("deployment reports emergency secret readiness without printing its value",
   assert.ok(workflow.includes("EMERGENCY_FALLBACK_SECRET_PRESENT=true"));
   assert.ok(workflow.includes("ZERYNX_EMERGENCY_FALLBACK_CONFIGS"));
 });
+
+test("one failed Core deployment does not stop deployment of remaining Core slots", () => {
+  assert.ok(workflow.includes("deploy_core_with_retry()"));
+  assert.ok(workflow.includes('if ! deploy_core_with_retry "$config"; then'));
+  assert.ok(workflow.includes("continuing to deploy the remaining Core slots."));
+  assert.ok(workflow.includes("independent health checks will determine the live failover pool."));
+});
