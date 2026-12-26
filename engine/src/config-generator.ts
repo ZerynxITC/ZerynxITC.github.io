@@ -95,7 +95,7 @@ export function buildTrojanConfigs(
   if (!/^(de|gb|us|tr|global)$/.test(normalizedRoute)) throw new TypeError("INVALID_ROUTE_CODE");
   if (!Array.isArray(profiles) || profiles.length < 1 || profiles.length > 8) throw new TypeError("INVALID_PROFILE_SET");
   const ids = new Set<string>();
-  const routeLabel = ROUTE_LABELS[normalizedRoute] || ROUTE_LABELS.global;
+  const routeFlag = ROUTE_FLAGS[normalizedRoute] || ROUTE_FLAGS.global;
   return profiles.map((profile, index) => {
     const id = String(profile?.id || "");
     const label = String(profile?.label || "").trim();
@@ -134,7 +134,7 @@ export function buildShadowsocksConfigs(
   const normalizedRoute = String(routeCode || "global").trim().toLowerCase();
   if (!/^(de|gb|us|tr|global)$/.test(normalizedRoute)) throw new TypeError("INVALID_ROUTE_CODE");
   if (!Array.isArray(profiles) || profiles.length < 1 || profiles.length > 8) throw new TypeError("INVALID_PROFILE_SET");
-  const routeLabel = ROUTE_LABELS[normalizedRoute] || ROUTE_LABELS.global;
+  const routeFlag = ROUTE_FLAGS[normalizedRoute] || ROUTE_FLAGS.global;
   return profiles.map((profile,index) => {
     const profileId = normalizedRoute + "-" + String(profile?.id || "");
     if (!/^[a-z0-9-]{2,64}$/.test(profileId)) throw new TypeError("INVALID_OR_DUPLICATE_PROFILE");
