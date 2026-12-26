@@ -47,7 +47,7 @@ test("Cloudflare deployment hostname must match the static Config Center API poo
 });
 
 
-test("CORE i7 deployment verifies and dry-runs all 27 Workers before applying migrations", () => {
+test("CORE i7 deployment verifies and dry-runs all 24 Workers before applying migrations", () => {
   const dryRun = workflow.indexOf("Dry-run bundle all 27 Workers");
   const migrations = workflow.indexOf("Apply D1 migrations to the three shared databases");
   const deployment = workflow.indexOf("Deploy tester, radar and optimizer dependencies");
@@ -58,7 +58,7 @@ test("CORE i7 deployment verifies and dry-runs all 27 Workers before applying mi
 
 test("CORE i7 deploy uses dependency order and deploys the guarded recovery plane", () => {
   const tester = workflow.indexOf("Deploy tester, radar and optimizer dependencies");
-  const cores = workflow.indexOf("Deploy seven core Workers");
+  const cores = workflow.indexOf("Deploy four server-bound Core Workers");
   const coordinator = workflow.indexOf("Deploy coordinator, gateways and subscription delivery");
   const recovery = workflow.indexOf("Deploy guarded recovery plane");
   assert.ok(tester >= 0 && cores > tester && coordinator > cores && recovery > coordinator);
