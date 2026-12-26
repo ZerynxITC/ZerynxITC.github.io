@@ -13,7 +13,9 @@ test("all generated production Workers enable Cloudflare runtime observability",
 });
 
 test("generated Core Workers use the guarded Core entrypoint and retain required runtime bindings", () => {
-  assert.ok(generator.includes('config = common(worker.name, "../../src/core-entry.ts", vars, extras, true);'));
+  assert.ok(generator.includes('config = common(coreServiceName(worker.name), "../../src/core-entry.ts", vars, extras, true);'));
+  assert.match(generator, /const targetList = WORKER_LAYOUT\.map\(worker => \{/);
+  assert.match(generator, /worker\.role === "core" \? coreNameFor\(worker\) : worker\.name/);
   assert.ok(!generator.includes('config = common(worker.name, "../../src/app.ts"'));
   assert.match(generator, /dependencyServiceName\("zerynx-config-tester-0" \+ i\)/);
   assert.match(generator, /config = common\(optimizerServiceName\(worker\.name\), "\.\.\/optimizer-worker\.ts"/);
