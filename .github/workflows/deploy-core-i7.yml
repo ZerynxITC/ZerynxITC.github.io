@@ -196,7 +196,7 @@ jobs:
           deploy_core_with_retry() {
             local config="$1" attempt=1
             while (( attempt <= 3 )); do
-              # Wrangler targets a distinct v2 Worker name; v1 remains untouched.
+              # Wrangler targets a distinct v2 Worker name; existing v1 Workers remain untouched and available for rollback.
               if npx wrangler deploy --config "$config" --secrets-file "$secrets_file"; then
                 echo "Core deployment command succeeded: $config"
                 return 0
