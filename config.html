@@ -118,6 +118,10 @@ async function chooseWriteAPI(){
 async function apiFetch(path,options={}){
  const method=String(options.method||"GET").toUpperCase(),safeToRetry=method==="GET"||method==="HEAD"||method==="OPTIONS";
  if(!safeToRetry){
+  if(path==="/api/v1/configs/create"){
+   activeAPI=API;
+   return fetch(API+path,options);
+  }
   const base=await chooseWriteAPI();
   activeAPI=base;
   return fetch(base+path,options);
