@@ -46,12 +46,11 @@ jobs:
           import os, re, sys
           raw = os.environ.get("ZERYNX_EMERGENCY_FALLBACK_CONFIGS", "")
           normalized = raw.replace("\\n", "\n").replace("\\r", "\n")
-          uris = re.findall(r"""trojan://[^\\s"\',\\]]+""", normalized)
+          uris = [value.rstrip("]") for value in re.findall(r"""trojan://[^\s"',]+""", normalized)]
           if len(uris) != 2:
               print("FALLBACK_RAW_LENGTH=" + str(len(raw)))
               print("FALLBACK_SCHEME_OCCURRENCES=" + str(raw.count("trojan://")))
               print("FALLBACK_NONEMPTY_LINES=" + str(sum(1 for line in raw.splitlines() if line.strip())))
-              print("FALLBACK_ESCAPED_NEWLINES=" + str(raw.count("\\\\n")))
               print("::error::Emergency fallback secret must contain exactly two Trojan URIs; refusing deployment.")
               sys.exit(1)
           for uri in uris:
