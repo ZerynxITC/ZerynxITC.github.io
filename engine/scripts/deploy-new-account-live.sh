@@ -18,7 +18,7 @@ CF_ACCOUNT_ID="$(jq -r '.result[0].id' <<<"$accounts")"
 echo "::add-mask::$CF_ACCOUNT_ID"
 meta="$(api "https://api.cloudflare.com/client/v4/accounts/$CF_ACCOUNT_ID/workers/subdomain")"
 CF_WORKERS_SUBDOMAIN="$(jq -r '.result.subdomain//empty' <<<"$meta")"
-[[ "$CF_WORKERS_SUBDOMAIN" == "m-mamad2030" ]] || { echo "::error::Wrong workers.dev subdomain"; exit 1; }
+[[ "$CF_WORKERS_SUBDOMAIN" == "zerynx-core-i7-new" ]] || { echo "::error::Wrong workers.dev subdomain"; exit 1; }
 export CF_ACCOUNT_ID CLOUDFLARE_ACCOUNT_ID="$CF_ACCOUNT_ID" CF_WORKERS_SUBDOMAIN
 export CF_ALLOW_RESOURCE_CREATE=false
 export ZERYNX_DEPENDENCY_SUFFIX="-live"
@@ -240,7 +240,7 @@ done
 {
   echo "## New Cloudflare account deployment"
   echo
-  echo "- Target: m-mamad2030.workers.dev"
+  echo "- Target: zerynx-core-i7-new.workers.dev"
   echo "- Synchronized Tester/Core/Coordinator tokens generated and applied in one run."
   echo "- Confirmed 1101 Core candidates remain isolated and preserved."
   echo "- Active logical Core IDs: $(jq -r 'to_entries|map(select(.value!=null)|.key)|join(", ")' <<<"$pool_json")"
