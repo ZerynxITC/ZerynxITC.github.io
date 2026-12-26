@@ -6,3 +6,5 @@ Production deployment requested by repository owner on 2026-12-26: deploy the fo
 Retry deployment after adding guarded workers.dev subdomain provisioning for the new Cloudflare account. Preserve all existing Workers and D1 data; deploy four Core slots and validate the 24-profile service.
 
 Final release trigger 2026-12-26: CI, Core Safety CI, account bootstrap, all 24 Worker dry-runs and remote D1 migrations passed. Deploy the guarded four-Core fleet, validate all 24 profiles including Shadowsocks, run independent readiness and tunnel checks, preserve all v1 Workers/data, keep automatic repair disabled.
+
+Core entrypoint hotfix release 2026-12-26: full candidate Service Binding smoke passed runtime/config/D1/KV checks on j-j2031; deploy the exception-safe Core entrypoint to all four production Core Workers and re-run all fleet readiness and 24-profile validation. 1101 detection now matches the actual 'error code: 1101' response.
