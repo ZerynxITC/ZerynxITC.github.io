@@ -38,3 +38,5 @@ Retry after correcting Radar health test to compare numeric pool IDs (Worker nam
 Retry after adding non-sensitive capacity diagnostics to smoke-api so offline/capacity state is visible in CI logs.
 
 Retry public issuance with a safe D1 node health snapshot to identify why logical route capacity is unavailable.
+
+Final Radar fix: bind each Core directly to its corresponding Gateway and probe /health through Service Bindings; CI typecheck, regression suite and 24-Worker dry-run passed.
