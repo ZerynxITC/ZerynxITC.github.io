@@ -48,3 +48,5 @@ Public issuance smoke correction: test the actual POST /api/v1/configs/create ro
 Deploy after Coordinator-wide CORS/preflight fix and verbatim emergency-secret delivery; validate four Core workers, 24 profiles and public Config Center connectivity.
 
 Retry deployment: fixed GitHub Actions multiline environment delimiter for verbatim emergency secret preservation.
+
+Retry guarded deployment after correcting multiline environment-file delimiter; preserve all resources and report candidate/live status.
