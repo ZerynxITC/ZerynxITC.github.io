@@ -20,3 +20,5 @@ Retry after simplifying protected fallback URI validation to a two-entry awk che
 Emergency secret parser update: normalize JSON arrays, JSON strings, multiline text and quoted URI lines without exposing the secret.
 
 Fallback normalization release: extract exactly two trojan:// URIs from JSON, quoted or multiline secret input; pass normalized lines only to Coordinator.
+
+Retry after validating two Trojan URIs with a tested extractor for newline, escaped-newline and JSON-array secret formats.
