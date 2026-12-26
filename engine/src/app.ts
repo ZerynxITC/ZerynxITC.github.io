@@ -876,7 +876,9 @@ export async function validateGeneratedConfigs(
       if (retry.kind === "infra") throw new Error("CONFIG_TESTER_INFRASTRUCTURE_FAILURE:" + (retry.error || "unknown"));
     }
     if (replacementResult.kind === "infra") throw new Error("CONFIG_TESTER_INFRASTRUCTURE_FAILURE:" + (replacementResult.error || "unknown"));
-    throw new Error("CONFIG_REPLACEMENT_FAILED:" + original.profile_id);
+    const originalFailure = String(first.error || first.kind).replace(/[^A-Za-z0-9_:.\-]/g, "_").slice(0, 120);
+    const replacementFailure = String(replacementResult.error || replacementResult.kind).replace(/[^A-Za-z0-9_:.\-]/g, "_").slice(0, 120);
+    throw new Error("CONFIG_REPLACEMENT_FAILED:" + original.profile_id + ":original=" + first.kind + ":" + originalFailure + ":replacement=" + replacementResult.kind + ":" + replacementFailure);
       })();
     }
   }));
