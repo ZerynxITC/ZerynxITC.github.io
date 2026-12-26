@@ -13,7 +13,7 @@ test("all generated production Workers enable Cloudflare runtime observability",
 });
 
 test("generated Core Workers use the guarded Core entrypoint and retain required runtime bindings", () => {
-  assert.ok(generator.includes('config = common(coreServiceName(worker.name), "../../src/core-entry.ts", vars, extras, true);'));
+  assert.ok(generator.includes('config = common(coreNameFor(worker), "../../src/core-entry.ts", vars, extras, true);'));
   assert.match(generator, /const targetList = WORKER_LAYOUT\.map\(worker => \{/);
   assert.match(generator, /worker\.role === "core" \? coreNameFor\(worker\) : worker\.name/);
   assert.ok(!generator.includes('config = common(worker.name, "../../src/app.ts"'));
