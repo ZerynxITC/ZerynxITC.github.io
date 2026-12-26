@@ -51,7 +51,26 @@ jobs:
           if [[ -z "$subdomain" ]]; then
             echo "No workers.dev subdomain exists; creating the configured m-mamad2030 subdomain."
             create_payload='{"subdomain":"m-mamad2030"}'
-            created="$(curl --fail-with-body --silent --show-error --retry 3 --retry-all-errors --retry-delay 2 -X PUT -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" -H "Content-Type: application/json" --data "$create_payload" "https://api.cloudflare.com/client/v4/accounts/$account_id/workers/subdomain")"
+            response_file="$(mktemp)"
+            http_status="$(curl --silent --show-error --output "$response_file" --write-out '%{http_code}' --retry 2 --retry-connrefused --retry-delay 2 -X PUT -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" -H "Content-Type: application/json" --data "$create_payload" "https://api.cloudflare.com/client/v4/accounts/$account_id/workers/subdomain")" || {
+              echo "::error::Cloudflare subdomain request could not be completed (transport error)"
+              rm -f "$response_file"
+              exit 1
+            }
+            if [[ "$http_status" != "200" && "$http_status" != "201" ]]; then
+              echo "::error::Cloudflare refused workers.dev subdomain provisioning (HTTP $http_status)"
+              cf_errors="$(jq -r 'if (.errors|type) == "array" and (.errors|length) > 0 then [.errors[] | "code=\(.code // "unknown") message=\(.message // "unspecified")"] | join("; ") else empty end' "$response_file" 2>/dev/null || true)"
+              if [[ -n "$cf_errors" ]]; then
+                safe_errors="$(printf '%s' "$cf_errors" | sed -e "s/$CLOUDFLARE_API_TOKEN/[REDACTED]/g" -e "s/$account_id/[ACCOUNT_ID]/g")"
+                echo "::error::Cloudflare detail: $safe_errors"
+              else
+                echo "::error::Cloudflare returned no structured error details."
+              fi
+              rm -f "$response_file"
+              exit 1
+            fi
+            created="$(cat "$response_file")"
+            rm -f "$response_file"
             echo "$created" | jq -e '.success == true and .result.subdomain == "m-mamad2030"' >/dev/null
             meta="$(api "https://api.cloudflare.com/client/v4/accounts/$account_id/workers/subdomain")"
             subdomain="$(jq -r '.result.subdomain//empty' <<<"$meta")"
