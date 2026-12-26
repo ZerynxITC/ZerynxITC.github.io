@@ -116,13 +116,15 @@ export default {
       try {
         const response = await slot.binding.fetch(request.clone());
         if (response.status >= 500) {
+          const errorBody = await response.clone().text().catch(() => "");
+          const retryable1101 = request.method === "POST" && url.pathname === "/api/v1/configs/create" && /1101|worker threw exception/i.test(errorBody);
           quarantineUntil.set(slot.coreId, Date.now() + QUARANTINE_MS);
           healthyCache = healthyCache.filter(item => item.coreId !== slot.coreId);
           healthCacheUntil = 0;
           console.error("ZERYNX_GATEWAY_CORE_QUARANTINED", JSON.stringify({
             core_id: slot.coreId, status: response.status, server_code: serverCode, quarantine_ms: QUARANTINE_MS
           }));
-          if (safeRetry) { last = response; continue; }
+          if (safeRetry || retryable1101) { last = response; continue; }
           return response;
         }
         quarantineUntil.delete(slot.coreId);
@@ -136,7 +138,8 @@ export default {
           server_code: serverCode, quarantine_ms: QUARANTINE_MS
         }));
         last = json({ ok: false, error: "GATEWAY_UPSTREAM_FAILURE", core_id: slot.coreId }, 502);
-        if (!safeRetry) return last;
+        const retryableCreate = request.method === "POST" && url.pathname === "/api/v1/configs/create" && /1101|exception|fetch/i.test(error instanceof Error ? error.message : "");
+        if (!safeRetry && !retryableCreate) return last;
       }
     }
     return last || json({ ok: false, error: "ALL_HEALTHY_CORE_UPSTREAMS_FAILED" }, 503);
