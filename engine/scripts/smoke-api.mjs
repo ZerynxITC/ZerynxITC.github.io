@@ -65,19 +65,26 @@ try {
   let response;
   let created;
   let lastResponse = "no response";
-  for (let attempt = 0; attempt < 12; attempt++) {
-    response = await workerFetch(base + "/api/v1/configs/create?attempt=" + attempt, {
-      method: "POST",
-      headers: {
-        "content-type": "application/json",
-        "cache-control": "no-cache",
-        "pragma": "no-cache",
-        "Origin": "https://zerynxitc.github.io",
-        "X-Zerynx-Subscription-Mode": "create"
-      },
-      body: requestBody,
-      signal: AbortSignal.timeout(10000)
-    });
+  for (let attempt = 0; attempt < 6; attempt++) {
+    try {
+      response = await workerFetch(base + "/api/v1/configs/create?attempt=" + attempt, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          "cache-control": "no-cache",
+          "pragma": "no-cache",
+          "Origin": "https://zerynxitc.github.io",
+          "X-Zerynx-Subscription-Mode": "create"
+        },
+        body: requestBody,
+        signal: AbortSignal.timeout(45000)
+      });
+    } catch (error) {
+      lastResponse = "FETCH_ERROR " + (error instanceof Error ? error.name : "UNKNOWN");
+      console.log("Public subscription creation attempt " + (attempt + 1) + " timed out or disconnected; retrying.");
+      await new Promise(resolve => setTimeout(resolve, 2000));
+      continue;
+    }
     const responseText = await response.text();
     try {
       created = JSON.parse(responseText);
