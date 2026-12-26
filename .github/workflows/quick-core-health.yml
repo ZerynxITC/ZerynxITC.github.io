@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths:
       - ".github/workflows/quick-core-health.yml"
+      - ".github/diagnostics/quick-core-health.trigger"
 
 permissions:
   contents: read
