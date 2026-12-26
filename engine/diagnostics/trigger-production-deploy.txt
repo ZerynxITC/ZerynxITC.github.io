@@ -53,3 +53,6 @@ Retry guarded deployment after correcting multiline environment-file delimiter; 
 
 Emergency display hotfix 2026-12-26: return ZERYNX_EMERGENCY_FALLBACK_CONFIGS verbatim as one output value; do not parse, validate, filter, or reject the secret contents. Redeploy coordinator and verify emergency endpoint and public site.
 Reuse the configured Cloudflare token account and its existing workers.dev subdomain; guarded deployment workflow correction 1798309657152
+
+
+2026-12-26 emergency Config Center recovery: when the site marks issuance API offline, the emergency button now calls GET /api/v1/emergency-fallback directly (no failed POST first); network failures during normal issuance also attempt fallback. Preserve raw protected secret and deploy Coordinator plus static site.
