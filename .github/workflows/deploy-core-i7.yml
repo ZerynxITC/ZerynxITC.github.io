@@ -47,11 +47,11 @@ jobs:
           raw = os.environ.get("ZERYNX_EMERGENCY_FALLBACK_CONFIGS", "")
           normalized = raw.replace("\\n", "\n").replace("\\r", "\n")
           uris = [value.rstrip("]") for value in re.findall(r"""trojan://[^\s"',]+""", normalized)]
-          if len(uris) != 2:
+          if len(uris) not in (1, 2):
               print("FALLBACK_RAW_LENGTH=" + str(len(raw)))
               print("FALLBACK_SCHEME_OCCURRENCES=" + str(raw.count("trojan://")))
               print("FALLBACK_NONEMPTY_LINES=" + str(sum(1 for line in raw.splitlines() if line.strip())))
-              print("::error::Emergency fallback secret must contain exactly two Trojan URIs; refusing deployment.")
+              print("::error::Emergency fallback secret must contain one or two Trojan URIs; refusing deployment.")
               sys.exit(1)
           for uri in uris:
               print("::add-mask::" + uri)
@@ -61,7 +61,7 @@ jobs:
               env_file.write("\n".join(uris) + "\n")
               env_file.write(delimiter + "\n")
           print("EMERGENCY_FALLBACK_SECRET_PRESENT=true")
-          print("EMERGENCY_FALLBACK_CONFIG_COUNT=2")
+          print("EMERGENCY_FALLBACK_CONFIG_COUNT=" + str(len(uris)))
           PY
       - name: Discover Cloudflare account and Workers subdomain; generate internal credentials
         shell: bash
