@@ -66,13 +66,14 @@ try {
   let created;
   let lastResponse = "no response";
   for (let attempt = 0; attempt < 12; attempt++) {
-    response = await workerFetch(base + "/api/v1/admin/subscriptions?attempt=" + attempt, {
+    response = await workerFetch(base + "/api/v1/configs/create?attempt=" + attempt, {
       method: "POST",
       headers: {
-        authorization: "Bearer " + adminToken,
         "content-type": "application/json",
         "cache-control": "no-cache",
-        "pragma": "no-cache"
+        "pragma": "no-cache",
+        "Origin": "https://zerynxitc.github.io",
+        "X-Zerynx-Subscription-Mode": "create"
       },
       body: requestBody,
       signal: AbortSignal.timeout(10000)
