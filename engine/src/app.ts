@@ -12,6 +12,10 @@ interface Env {
   TESTER_01?: InternalWorkerBinding;
   TESTER_02?: InternalWorkerBinding;
   TESTER_03?: InternalWorkerBinding;
+  GATEWAY_01?: InternalWorkerBinding;
+  GATEWAY_02?: InternalWorkerBinding;
+  GATEWAY_03?: InternalWorkerBinding;
+  GATEWAY_04?: InternalWorkerBinding;
   TESTER_TOKEN?: string;
   CONFIG_TESTING_REQUIRED?: string;
   CORE_ID?: string;
@@ -161,6 +165,9 @@ async function coreHealth(env: Env): Promise<Response> {
 }
 
 const EDGE_NODE_INDEX: Record<string, number> = { DE: 0, GB: 1, US: 2, TR: 3 };
+function gatewayBindingFor(env: Env, index: number): InternalWorkerBinding | undefined {
+  return [env.GATEWAY_01, env.GATEWAY_02, env.GATEWAY_03, env.GATEWAY_04][index];
+}
 
 function getConfiguredEdgeHosts(env: Env): string[] {
   return [...new Set(String(env.EDGE_WORKER_HOSTS || "")
@@ -184,7 +191,7 @@ async function probeNodes(env: Env): Promise<void> {
     "SELECT id, endpoint, health_path, enabled, region FROM nodes ORDER BY name LIMIT ?"
   ).bind(maxNodes).all<Record<string, unknown>>();
   const nodes = result.results || [];
-  const groups = new Map<string, { target: URL; nodes: Record<string, unknown>[]; local: boolean }>();
+  const groups = new Map<string, { target: URL; nodes: Record<string, unknown>[]; local: boolean; binding?: InternalWorkerBinding }>();
   const now = new Date().toISOString();
   const writes: Promise<unknown>[] = [];
 
@@ -197,10 +204,12 @@ async function probeNodes(env: Env): Promise<void> {
     }
     try {
       let endpoint = String(node.endpoint || "");
+      let gatewayBinding: InternalWorkerBinding | undefined;
       if (String(node.region || "") === "shared-cloudflare-edge") {
         const routeIndex = EDGE_NODE_INDEX[String(node.id || "").toUpperCase()];
         const mappedHost = routeIndex === undefined || edgeHosts.length === 0 ? "" : edgeHosts[routeIndex % edgeHosts.length] || "";
         if (mappedHost) endpoint = "https://" + mappedHost;
+        if (routeIndex !== undefined) gatewayBinding = gatewayBindingFor(env, routeIndex);
       }
       const base = new URL(endpoint);
       if (base.protocol !== "https:" || !allowedHosts.has(base.hostname.toLowerCase())) {
@@ -211,7 +220,7 @@ async function probeNodes(env: Env): Promise<void> {
       const target = new URL(healthPath, base);
       if (target.origin !== base.origin) throw new Error("CROSS_ORIGIN_HEALTH_PATH");
       const key = target.toString();
-      const group = groups.get(key) || { target, nodes: [], local: canonicalOrigin !== null && target.origin === canonicalOrigin };
+      const group = groups.get(key) || { target, nodes: [], local: canonicalOrigin !== null && target.origin === canonicalOrigin, binding: gatewayBinding };
       group.nodes.push(node);
       groups.set(key, group);
     } catch (error) {
@@ -234,14 +243,20 @@ async function probeNodes(env: Env): Promise<void> {
       let lastError: string | null = null;
       try {
         const started = Date.now();
-        const response = group.local
-          ? json({ ok: true, probe: "local-edge-fast-path" })
-          : await fetch(group.target.toString(), {
-              method: "GET",
-              headers: { "accept": "application/json", "cache-control": "no-store" },
-              signal: AbortSignal.timeout(timeoutMs),
-              redirect: "manual" // Cloudflare Workers supports manual/follow; "error" requires a compatibility flag.
-            });
+        const probeRequest = new Request(group.target.toString(), {
+          method: "GET",
+          headers: { "accept": "application/json", "cache-control": "no-store" }
+        });
+        const response = group.binding
+          ? await group.binding.fetch(probeRequest)
+          : group.local
+            ? json({ ok: true, probe: "local-edge-fast-path" })
+            : await fetch(group.target.toString(), {
+                method: "GET",
+                headers: { "accept": "application/json", "cache-control": "no-store" },
+                signal: AbortSignal.timeout(timeoutMs),
+                redirect: "manual"
+              });
         latency = group.local ? null : Date.now() - started;
         const payload = await response.json().catch(() => null) as Record<string, unknown> | null;
         const sharedGateway = group.nodes.some(node => String(node.region || "") === "shared-cloudflare-edge");
