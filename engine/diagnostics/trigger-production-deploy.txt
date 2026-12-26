@@ -22,3 +22,5 @@ Emergency secret parser update: normalize JSON arrays, JSON strings, multiline t
 Fallback normalization release: extract exactly two trojan:// URIs from JSON, quoted or multiline secret input; pass normalized lines only to Coordinator.
 
 Retry after validating two Trojan URIs with a tested extractor for newline, escaped-newline and JSON-array secret formats.
+
+Emergency fallback release: accept one or two verified Trojan URIs; one currently present, so preserve at least one emergency output while four fresh Cores are deployed.
