@@ -177,3 +177,7 @@ test("one failed Core deployment does not stop deployment of remaining Core slot
   assert.ok(workflow.includes("continuing to deploy the remaining Core slots."));
   assert.ok(workflow.includes("independent health checks will determine the live failover pool."));
 });
+
+test("Core deploy loop preserves the isolated v1 rollback fleet", () => {
+  assert.match(workflow, /existing v1 Workers remain untouched and available for rollback/);
+});
