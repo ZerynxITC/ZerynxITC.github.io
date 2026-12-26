@@ -68,9 +68,9 @@ body{background:radial-gradient(ellipse at 82% 0%,#4e66ba42,transparent 37%),rad
 <main class="container-fluid px-3 px-xl-4" style="max-width:1600px">
 <section class="page-head text-center">
 <div class="eyebrow">ZERYNX CONFIG CENTER · MULTI ROUTE CORE</div>
-<div class="engine-signature" aria-label="Multi-route engine capabilities"><span>4 ROUTE PATHS</span><span>16 PROFILES</span><span>VLESS + TROJAN</span></div>
+<div class="engine-signature" aria-label="Multi-route engine capabilities"><span>4 ROUTE PATHS</span><span>24 PROFILES</span><span>VLESS + TROJAN + SHADOWSOCKS</span></div>
 <h1>مرکز <span class="gradient">کانفیگ رایگان زرینیکس</span></h1>
-<p class="section-sub mb-3">مرجع رسمی کانفیگ رایگان و اشتراک فیلترشکن ZERYNX؛ مسیر اتصال را بررسی کن و در صورت فعال بودن ظرفیت، اشتراک ۱۶ پروفایلی شامل ۸ VLESS و ۸ Trojan بساز.</p>
+<p class="section-sub mb-3">مرجع رسمی کانفیگ رایگان و اشتراک فیلترشکن ZERYNX؛ مسیر اتصال را بررسی کن و در صورت فعال بودن ظرفیت، اشتراک ۲۴ پروفایلی شامل ۸ VLESS، ۸ Trojan و ۸ Shadowsocks بساز.</p>
 <p class="config-intro">برای جست‌وجوهایی مثل <strong>کانفیگ رایگان</strong>، <strong>کانفیگ</strong>، <strong>فیلترشکن رایگان</strong> و حتی عبارت رایج <strong>قندشکن</strong>، این صفحه مرکز رسمی سرویس زرینیکس است. وضعیت مسیرها و ظرفیت صدور اشتراک ممکن است با شرایط شبکه تغییر کند.</p><div class="engine-state justify-content-center"><span class="dot off" id="healthDot"></span><span id="healthText">در حال اتصال به موتور…</span></div>
 </section>
 <section class="section-shell">
@@ -82,10 +82,10 @@ body{background:radial-gradient(ellipse at 82% 0%,#4e66ba42,transparent 37%),rad
 <div class="radar-status" id="radarStatus" role="status"><span class="radar-chip"><i class="bi bi-radar"></i><strong>رادار زنده</strong> در حال بررسی…</span></div>
 <div class="controls">
 <div class="field"><label for="vipCode">کد VIP (اختیاری)</label><input class="vip-input" id="vipCode" type="text" autocomplete="off" placeholder="کد VIP را وارد کن"><button class="validate-btn" id="validateVip" type="button">بررسی کد</button><div class="field-help" id="vipHint">برای فعال‌سازی مزایای کد، آن را بررسی کن.</div></div>
-<div class="field"><label for="quota">حجم اشتراک</label><select id="quota" disabled><option value="100">۱۰۰ گیگابایت</option><option value="5">۵ گیگابایت</option><option value="10">۱۰ گیگابایت</option><option value="20">۲۰ گیگابایت</option></select><div class="field-help" id="quotaHint">حجم و انقضا مطابق طرح سرور انتخابی است.</div></div>
+<div class="field"><label for="quota">حجم اشتراک</label><select id="quota" disabled><option value="100">۱۰۰ گیگابایت</option><option value="5">۵ گیگابایت</option><option value="10">۱۰ گیگابایت</option><option value="20">۲۰ گیگابایت</option><option value="50">۵۰ گیگابایت</option></select><div class="field-help" id="quotaHint">حجم و انقضا مطابق طرح سرور انتخابی است.</div></div>
 </div>
 <div class="alert-box" id="errorBox" role="alert"></div>
-<div class="result" id="result"><div class="text-success fw-bold mb-2"><i class="bi bi-check-circle-fill"></i> کانفیگ با موفقیت ساخته شد</div><div class="fw-bold">لینک اشتراک</div><div class="suburl" id="feedUrl"></div><button class="copy-btn" id="copyFeed" type="button"><i class="bi bi-copy"></i> کپی لینک اشتراک</button><a class="back me-2 d-inline-block" id="dashboardLink" href="/subscription.html">وضعیت اشتراک</a></div>
+<div class="result" id="result"><div class="text-success fw-bold mb-2"><i class="bi bi-check-circle-fill"></i> اشتراک ۲۴ پروفایلی آماده شد</div><div class="fw-bold">لینک اشتراک</div><div class="suburl" id="feedUrl"></div><button class="copy-btn" id="copyFeed" type="button"><i class="bi bi-copy"></i> کپی لینک اشتراک</button><div class="fw-bold mt-3">۲۴ کانفیگ آماده برای کپی و واردکردن</div><pre class="suburl" id="configText" style="white-space:pre-wrap;overflow-wrap:anywhere;max-height:420px;overflow:auto"></pre><button class="copy-btn mt-2" id="copyConfigs" type="button"><i class="bi bi-copy"></i> کپی همه ۲۴ کانفیگ</button><a class="back me-2 d-inline-block" id="dashboardLink" href="/subscription.html">وضعیت اشتراک</a></div>
 </section>
 <div class="build-overlay" id="buildModal" hidden role="dialog" aria-modal="true" aria-labelledby="buildTitle">
  <div class="build-dialog">
@@ -143,7 +143,7 @@ async function apiFetch(path,options={}){
 }
 const $=id=>document.getElementById(id);
 const routeInfo={DE:{name:"مسیر آلمان",flag:"DE"},GB:{name:"مسیر انگلیس",flag:"UK"},US:{name:"مسیر آمریکا",flag:"US"},TR:{name:"مسیر ترکیه",flag:"TR"}};
-const fallback=[{server_code:"DE",name:"مسیر آلمان",route_id:"route-01",route_path_prefix:"de",quota_gb:100,validity_days:7,protocol:"VLESS + Trojan",profile_count:16,availability:"unconfigured",issuance_enabled:false},{server_code:"GB",name:"مسیر انگلیس",route_id:"route-02",route_path_prefix:"gb",quota_gb:5,validity_days:7,protocol:"VLESS + Trojan",profile_count:16,availability:"unconfigured",issuance_enabled:false},{server_code:"US",name:"مسیر آمریکا",route_id:"route-03",route_path_prefix:"us",quota_gb:10,validity_days:7,protocol:"VLESS + Trojan",profile_count:16,availability:"unconfigured",issuance_enabled:false},{server_code:"TR",name:"مسیر ترکیه",route_id:"route-04",route_path_prefix:"tr",quota_gb:20,validity_days:7,protocol:"VLESS + Trojan",profile_count:16,availability:"unconfigured",issuance_enabled:false}];
+const fallback=[{server_code:"DE",name:"مسیر آلمان",route_id:"route-01",route_path_prefix:"de",quota_gb:100,validity_days:7,protocol:"VLESS + Trojan + Shadowsocks",profile_count:24,availability:"unconfigured",issuance_enabled:false},{server_code:"GB",name:"مسیر انگلیس",route_id:"route-02",route_path_prefix:"gb",quota_gb:50,validity_days:7,protocol:"VLESS + Trojan + Shadowsocks",profile_count:24,availability:"unconfigured",issuance_enabled:false},{server_code:"US",name:"مسیر آمریکا",route_id:"route-03",route_path_prefix:"us",quota_gb:10,validity_days:7,protocol:"VLESS + Trojan + Shadowsocks",profile_count:24,availability:"unconfigured",issuance_enabled:false},{server_code:"TR",name:"مسیر ترکیه",route_id:"route-04",route_path_prefix:"tr",quota_gb:20,validity_days:7,protocol:"VLESS + Trojan + Shadowsocks",profile_count:24,availability:"unconfigured",issuance_enabled:false}];
 let plans=fallback,apiOnline=false,isLoading=true,isRadarRefreshing=false,radarPollTimer=null,radarBusy=false,vipType="",vipCheckedCode="",pingMs=null,pingJitterMs=null,pingMinMs=null,radarCheckedAt=null;
 function status(ok,message){apiOnline=ok;$("healthDot").className=ok?"dot":"dot off";$("healthText").textContent=message;}
 function showError(message){$("errorBox").textContent=message;$("errorBox").classList.add("show");}
@@ -274,6 +274,7 @@ function buildProgress(percent,stage){
 }
 function closeBuild(){if(!$("closeBuildBottom").disabled)$("buildModal").hidden=true;}
 $("closeBuild").addEventListener("click",closeBuild);$("closeBuildBottom").addEventListener("click",closeBuild);
+$("copyConfigs").addEventListener("click",async()=>{try{await navigator.clipboard.writeText($("configText").textContent);$("copyConfigs").innerHTML='<i class="bi bi-check2"></i> ۲۴ کانفیگ کپی شد';}catch{$("copyConfigs").textContent="کپی خودکار ممکن نیست؛ متن را انتخاب کن.";}});
 $("copyDiagnostic").addEventListener("click",async()=>{
  try{await navigator.clipboard.writeText(JSON.stringify(buildReport,null,2));$("copyDiagnostic").innerHTML='<i class="bi bi-check2"></i> گزارش کپی شد';}
  catch{$("copyDiagnostic").textContent="کپی خودکار ممکن نیست؛ گزارش را انتخاب کن.";}
@@ -305,12 +306,19 @@ async function generate(serverCode,button){
    const codeName=data.error||"HTTP_"+response.status;buildReport.error_code=codeName;buildReport.server_stage=data.stage||"request";buildReport.message=String(data.message||data.detail||data.hint||errors[codeName]||"موتور درخواست را نپذیرفت: "+codeName).slice(0,1200);buildReport.server_error=data.error||null;buildReport.server_detail=data.detail||data.hint||null;
    throw new Error(buildReport.message);
   }
+  const configs=Array.isArray(data.configurations)?data.configurations:[];
+  if(configs.length!==24)throw Object.assign(new Error("موتور به‌جای ۲۴ کانفیگ معتبر، خروجی کامل تحویل نداد."),{stage:"profile_count_validation"});
+  const protocolCounts={vless:0,trojan:0,shadowsocks:0};
+  for(const item of configs){const p=String(item.protocol||"").toLowerCase();if(p.startsWith("vless"))protocolCounts.vless++;else if(p.startsWith("trojan"))protocolCounts.trojan++;else if(p.startsWith("shadowsocks"))protocolCounts.shadowsocks++;}
+  if(protocolCounts.vless!==8||protocolCounts.trojan!==8||protocolCounts.shadowsocks!==8)throw Object.assign(new Error("توزیع پروتکل‌های خروجی معتبر نیست."),{stage:"protocol_distribution_validation"});
+  const configText=configs.map(item=>String(item.uri||"")).join("\n");
+  if(configs.some(item=>!String(item.uri||"").includes("://")))throw Object.assign(new Error("یکی از کانفیگ‌ها URI معتبر ندارد."),{stage:"profile_uri_validation"});
   const unified=Boolean(data.subscription_url&&data.subscription_feed_url&&data.subscription_url===data.subscription_feed_url);
   const singleLink=unified?data.subscription_url:(data.subscription_feed_url||data.subscription_url);
   if(!singleLink)throw Object.assign(new Error("اشتراک ساخته شد اما آدرس اشتراک در پاسخ موتور وجود ندارد."),{stage:"missing_subscription_url"});
   buildProgress(88,"اعتبارسنجی خروجی اشتراک");buildLog("Subscription record created successfully","success");
-  buildLog(unified?"Unified client/status URL received":"Legacy engine detected; keeping compatibility links until Worker update","success");buildLog("Selected profile: "+(data.config_count||"—")+" · ۱۶ پروفایل · دو پروتکل · چند مسیر و DNS");
-  $("feedUrl").textContent=singleLink;$("dashboardLink").href=data.dashboard_url||("/subscription.html"+(data.token?"?token="+encodeURIComponent(data.token):""));$("dashboardLink").textContent="مدیریت اشتراک";$("result").classList.add("show");
+  buildLog(unified?"Unified client/status URL received":"Legacy engine detected; keeping compatibility links until Worker update","success");buildLog("Selected profile: "+(data.config_count||"—")+" · ۲۴ پروفایل · سه پروتکل · چند مسیر و DNS");
+  $("feedUrl").textContent=singleLink;$("configText").textContent=configText;$("copyConfigs").hidden=false;$("dashboardLink").href=data.dashboard_url||("/subscription.html"+(data.token?"?token="+encodeURIComponent(data.token):""));$("dashboardLink").textContent="مدیریت اشتراک";$("result").classList.add("show");
   buildProgress(100,"ساخت اشتراک با موفقیت انجام شد");$("terminalState").textContent="SUCCESS";$("terminalState").style.color="var(--green)";
   $("buildTitle").textContent="اشتراک زرینیکس آماده است";$("closeBuildBottom").disabled=false;
   buildLog("تمام شد؛ همین یک لینک را در کلاینت وارد کن یا در مرورگر باز کن.","success");
