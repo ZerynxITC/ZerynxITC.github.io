@@ -28,3 +28,5 @@ Emergency fallback release: accept one or two verified Trojan URIs; one currentl
 Core name validation fix: accept the run-scoped suffix on all four generated Core script names and dependent Service Bindings.
 
 Retry after adding six-attempt activation grace for new Core Workers; only persistent 1101 is quarantined.
+
+Retry activation grace rollout after updating the 1101 regression expectation.
