@@ -136,10 +136,10 @@ try {
   assert.ok(edgeHosts.length >= 4, "four production route gateways must remain configured for latency selection");
   assert.ok(edgeHosts.includes(new URL(feedText[0]).hostname), "the selected profile must use one configured production gateway");
 
-  assert.ok(feedText.every(uri => uri.startsWith("vless://") || uri.startsWith("trojan://") || uri.startsWith("ss://")), "every feed line must be VLESS or Trojan");
-  assert.ok(feedText[0].startsWith("trojan://"), "the selected primary profile must be VLESS");
-  assert.equal(new URL(feedText[0]).searchParams.get("path"), "/api/v1/connect/" + availablePlan.server_code.toLowerCase() + "-balanced");
-  assert.equal(new Set(feedText).size, 24, "the feed must contain sixteen unique profile URIs");
+  assert.ok(feedText.every(uri => uri.startsWith("vless://") || uri.startsWith("trojan://") || uri.startsWith("ss://")), "every feed line must be VLESS, Trojan or Shadowsocks");
+  assert.ok(feedText[0].startsWith("trojan://"), "the selected primary profile must be Trojan");
+  assert.equal(new URL(feedText[0]).searchParams.get("path"), "/api/v1/trojan/" + availablePlan.server_code.toLowerCase() + "-balanced");
+  assert.equal(new Set(feedText).size, 24, "the feed must contain twenty-four unique profile URIs");
   assert.equal(feedText.filter(uri => uri.startsWith("vless://")).length, 8);
   assert.equal(feedText.filter(uri => uri.startsWith("trojan://")).length, 8);
   assert.equal(feedText.filter(uri => uri.startsWith("ss://")).length, 8);
