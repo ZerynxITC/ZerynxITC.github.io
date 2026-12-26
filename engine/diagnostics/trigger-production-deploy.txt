@@ -56,3 +56,4 @@ Reuse the configured Cloudflare token account and its existing workers.dev subdo
 
 
 2026-12-26 emergency Config Center recovery: when the site marks issuance API offline, the emergency button now calls GET /api/v1/emergency-fallback directly (no failed POST first); network failures during normal issuance also attempt fallback. Preserve raw protected secret and deploy Coordinator plus static site.
+D1 node endpoint reconciliation: update legacy DE/GB/US/TR gateway URLs to the discovered j-j2031 workers.dev host before public issuance and tunnel smoke tests.
