@@ -21,6 +21,7 @@ test("CORE i7 production deployment requires explicit dispatch confirmation or t
 });
 test("production deploy verifies Tester, Radar, Optimizer and all Recovery roles independently", () => {
   assert.ok(workflow.includes("Verify Tester, Radar and Optimizer workers independently"));
+  assert.ok(workflow.includes("((.pool|tonumber) == ($pool|tonumber))"));
   assert.ok(workflow.includes("Verify all five Recovery Plane workers independently"));
   assert.ok(workflow.includes("auto_repair_enabled == false"));
   assert.ok(workflow.includes('build_id == "recovery-readiness-v2"'));
