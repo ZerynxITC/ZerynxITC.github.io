@@ -333,11 +333,13 @@ export default {
     const response=await slot.binding.fetch(request.clone());
     if(response.status>=500){
       const errorBody = await response.clone().text().catch(() => "");
-      const retryable1101 = request.method === "POST" && url.pathname === "/api/v1/configs/create" && /1101|worker threw exception/i.test(errorBody);
-      coreQuarantineUntil.set(slot.coreId,Date.now()+CORE_QUARANTINE_MS);
-      healthyCoreCache=healthyCoreCache.filter(item=>item.coreId!==slot.coreId);coreHealthCacheUntil=0;
-      console.error("ZERYNX_CORE_QUARANTINED",JSON.stringify({core_id:slot.coreId,status:response.status,server_code:serverCode||null,quarantine_ms:CORE_QUARANTINE_MS}));
-      if(safeRetry || retryable1101){last=response;continue;}
+      const runtime1101 = /1101|worker threw exception/i.test(errorBody);
+      if(runtime1101){
+        coreQuarantineUntil.set(slot.coreId,Date.now()+CORE_QUARANTINE_MS);
+        healthyCoreCache=healthyCoreCache.filter(item=>item.coreId!==slot.coreId);coreHealthCacheUntil=0;
+        console.error("ZERYNX_CORE_QUARANTINED",JSON.stringify({core_id:slot.coreId,status:response.status,server_code:serverCode||null,quarantine_ms:CORE_QUARANTINE_MS}));
+      }
+      if(safeRetry || (request.method === "POST" && url.pathname === "/api/v1/configs/create" && runtime1101)){last=response;continue;}
       return response;
     }
     coreQuarantineUntil.delete(slot.coreId);
