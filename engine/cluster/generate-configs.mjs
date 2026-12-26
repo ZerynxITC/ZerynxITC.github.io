@@ -13,7 +13,7 @@ const optimizerSuffix = process.env.ZERYNX_OPTIMIZER_SUFFIX ?? dependencySuffix;
 const optimizerServiceName = name => name + optimizerSuffix;
 const coordinatorDependencySuffix = process.env.ZERYNX_COORDINATOR_DEPENDENCY_SUFFIX ?? dependencySuffix;
 const coordinatorDependencyServiceName = name => name + coordinatorDependencySuffix;
-const coreServiceName = name => name + coreSuffix;
+const coreServiceName = name => coreSuffix ? name.replace(/-v2$/, "") + coreSuffix : name;
 const dependencyServiceName = name => name + dependencySuffix;
 const templatePath = resolve(engine, "wrangler.template.toml");
 const provisionedPath = resolve(engine, "wrangler.toml");
@@ -129,7 +129,7 @@ for (const worker of MAIN_WORKERS) {
     ].join("\n");
     const extras = d1 + radarD1 + telemetryD1 + kv("RATE_LIMIT", realRate) + kv("BOT_STATE", realState) +
       [1,2,3].map(i => service("TESTER_0" + i, dependencyServiceName("zerynx-config-tester-0" + i))).join("");
-    config = common(coreServiceName(worker.name), "../../src/core-entry.ts", vars, extras, true);
+    config = common(coreNameFor(worker), "../../src/core-entry.ts", vars, extras, true);
   } else if (worker.role === "radar") {
     const pool = Number(worker.name.slice(-2));
     const vars = [`RADAR_POOL_ID = ${toml(pool)}`, `RADAR_HOST_ALLOWLIST = ${toml(JSON.stringify(gatewayHosts))}`].join("\n");
