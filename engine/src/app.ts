@@ -1319,7 +1319,7 @@ async function adminCoreI7(request: Request, env: Env): Promise<Response> {
     validateWorkerLayout();
     return json({
       ok: true,
-      system: "ZERYNX CORE i7 multi ultra",
+      system: "ZERYNX CORE QUAD",
       status: "design_ready_not_deployed",
       worker_count: TOTAL_WORKER_COUNT,
       main_worker_count: MAIN_WORKER_COUNT,
@@ -1332,7 +1332,7 @@ async function adminCoreI7(request: Request, env: Env): Promise<Response> {
       tester_worker_count: WORKER_LAYOUT.filter(worker => worker.role === "tester").length,
       worker_layout: WORKER_LAYOUT,
       cores: Array.from({ length: CORE_COUNT }, (_, index) => getCoreTopology(index + 1)),
-      storage_note: "Seven logical cores share exactly three physical D1 databases and two physical KV namespaces; logical partitions are not extra Cloudflare resources.",
+      storage_note: "Four server-bound logical cores share exactly three physical D1 databases and two physical KV namespaces; logical partitions are not extra Cloudflare resources.",
       production_mutation: false
     });
   } catch (error) {
