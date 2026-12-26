@@ -8,10 +8,14 @@ const clusterDir = resolve(engine, "cluster", "generated");
 const recoveryDir = resolve(engine, "recovery", "generated");
 const fail = (message) => { throw new Error("FLEET_PREFLIGHT_FAILED: " + message); };
 const dependencySuffix = String(process.env.ZERYNX_DEPENDENCY_SUFFIX || "");
+const coreSuffix = String(process.env.ZERYNX_CORE_SUFFIX || "");
 const normalizeDependencyName = name => {
   if (dependencySuffix && name.endsWith(dependencySuffix)) return name.slice(0, -dependencySuffix.length);
   return name.replace(/-live-[0-9]+$/, "");
 };
+const normalizeCoreName = name => coreSuffix && name.endsWith(coreSuffix)
+  ? name.slice(0, -coreSuffix.length)
+  : name;
 let selectedCoreNames = [];
 try {
   const pool = JSON.parse(process.env.ZERYNX_CORE_POOL_JSON || "null");
@@ -63,11 +67,11 @@ const [cluster, recovery] = await Promise.all([
   readConfigs(clusterDir, "cluster"),
   readConfigs(recoveryDir, "recovery")
 ]);
-const coreConfigs = cluster.filter(item => /^zerynx-core-0[1-4]-v2$/.test(item.name));
+const coreConfigs = cluster.filter(item => /^zerynx-core-0[1-4]-v2$/.test(normalizeCoreName(item.name)));
 if (coreConfigs.length !== 4) fail("expected exactly four Core v2 configs");
 let normalizedCoreConfig = null;
 for (const item of coreConfigs) {
-  const match = /^zerynx-core-(0[1-4])-v2$/.exec(item.name);
+  const match = /^zerynx-core-(0[1-4])-v2$/.exec(normalizeCoreName(item.name));
   const expectedId = match ? match[1] : "";
   const configuredId = /^CORE_ID\s*=\s*"([0-9]{2})"\s*$/m.exec(item.source)?.[1] || "";
   if (configuredId !== expectedId) fail(item.file + " CORE_ID " + configuredId + " does not match Worker name " + item.name);
@@ -94,7 +98,7 @@ const all = [...cluster, ...recovery];
 const names = all.map(item => item.name);
 const expectedNames = WORKER_LAYOUT.map(item => item.name).sort();
 if (new Set(names).size !== names.length) fail("duplicate Worker names");
-const normalizedNames = names.map(normalizeDependencyName).sort();
+const normalizedNames = names.map(name => normalizeDependencyName(normalizeCoreName(name))).sort();
 if (JSON.stringify(normalizedNames) !== JSON.stringify(expectedNames)) {
   fail("generated Worker names do not match the topology manifest: " + JSON.stringify(normalizedNames));
 }
