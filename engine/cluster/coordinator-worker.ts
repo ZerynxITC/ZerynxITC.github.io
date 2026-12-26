@@ -219,7 +219,7 @@ export default {
    const rawFallback=String(env.EMERGENCY_FALLBACK_CONFIGS||"").trim();
    let profiles: unknown;
    try{profiles=JSON.parse(rawFallback);}
-   catch{profiles=rawFallback.split(/\\r?\\n/).map(value=>value.trim()).filter(Boolean);}
+   catch{profiles=rawFallback.split(/\r?\n/).map(value=>value.trim()).filter(Boolean);}
    if(!rawFallback)return json({ok:false,error:"EMERGENCY_FALLBACK_NOT_CONFIGURED"},503);
    if(!Array.isArray(profiles)||profiles.length<1||profiles.length>4||profiles.some(value=>typeof value!=="string"||!value.startsWith("trojan://")))return json({ok:false,error:"EMERGENCY_FALLBACK_INVALID"},503);
    const configurations=profiles.map((uri,index)=>{
