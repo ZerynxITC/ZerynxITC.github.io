@@ -37,16 +37,15 @@ jobs:
           set -euo pipefail
           test "${#CLOUDFLARE_API_TOKEN}" -ge 32 || { echo "::error::Cloudflare token missing"; exit 1; }
           api() { curl --fail-with-body --silent --show-error --retry 4 --retry-all-errors --retry-delay 2 -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" -H "Content-Type: application/json" "$1"; }
-          accounts="$(api "https://api.cloudflare.com/client/v4/accounts?per_page=100")"
-          count="$(jq '.result|length' <<<"$accounts")"
-          if [[ "$count" == "1" ]]; then account_id="$(jq -r '.result[0].id' <<<"$accounts")"; else
-            matches="$(jq '[.result[]|select((.name//""|ascii_downcase|contains("zerynx")))]|length' <<<"$accounts")"
-            [[ "$matches" == "1" ]] || { echo "::error::Account selection is ambiguous"; exit 1; }
-            account_id="$(jq -r '[.result[]|select((.name//""|ascii_downcase|contains("zerynx")))][0].id' <<<"$accounts")"
-          fi
-          [[ "$account_id" =~ ^[a-fA-F0-9]{32}$ ]] || { echo "::error::Invalid account ID"; exit 1; }
+          # Pin the deployment to the explicitly supplied NEW account ID.
+          # Never infer the target from account-list ordering or account names.
+          account_id="fb882812916d615a18b97a3dc7a53dff"
+          [[ "$account_id" =~ ^[a-fA-F0-9]{32}$ ]] || { echo "::error::Invalid pinned Cloudflare account ID"; exit 1; }
           echo "::add-mask::$account_id"
-          meta="$(api "https://api.cloudflare.com/client/v4/accounts/$account_id/workers/subdomain" 2>/dev/null || true)"
+          meta="$(api "https://api.cloudflare.com/client/v4/accounts/$account_id/workers/subdomain")" || {
+            echo "::error::The Cloudflare token cannot access the explicitly pinned target account. Check token account scope and Workers permissions; no resources were created."
+            exit 1
+          }
           subdomain="$(jq -r '.result.subdomain//empty' <<<"$meta" 2>/dev/null || true)"
           if [[ -z "$subdomain" ]]; then
             echo "No workers.dev subdomain exists; creating the configured zerynx-core-i7-new subdomain."
