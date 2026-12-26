@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 
 const generator = await readFile(new URL("../cluster/generate-configs.mjs", import.meta.url), "utf8");
+const app = await readFile(new URL("../src/app.ts", import.meta.url), "utf8");
 
 test("all generated production Workers enable Cloudflare runtime observability", () => {
   const common = generator.slice(generator.indexOf("const common ="), generator.indexOf("const generatedCluster"));
@@ -33,6 +34,10 @@ test("generated Worker definitions retain the shared D1/KV and service bindings"
   assert.match(generator, /const telemetryD1 =/);
   assert.match(generator, /kv\("RATE_LIMIT", realRate\)/);
   assert.match(generator, /kv\("BOT_STATE", realState\)/);
+  assert.match(generator, /const gatewayServiceBindings = gatewayHosts\.map/);
+  assert.ok(generator.includes("gatewayServiceBindings + [1,2,3].map"));
+  assert.match(app, /GATEWAY_01\?: InternalWorkerBinding/);
+  assert.match(app, /group\.binding\.fetch\(probeRequest\)/);
 });
 
 test("all five recovery Worker templates enable runtime observability", async () => {
