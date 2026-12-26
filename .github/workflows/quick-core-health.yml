@@ -1,0 +1,43 @@
+name: ZERYNX Quick Read-only Runtime Diagnostic
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/quick-core-health.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  quick-health:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - name: Probe all four Core runtimes and dependencies (read-only)
+        shell: bash
+        run: |
+          set +e
+          failures=0
+          tmp="$(mktemp)"
+          probe() {
+            local label="$1" url="$2" status
+            status="$(curl -sS --max-time 8 -H "Cache-Control: no-cache" -o "$tmp" -w '%{http_code}' "$url" || true)"
+            echo "===== $label: HTTP $status ====="
+            cat "$tmp"
+            echo
+            if [[ "$status" != "200" ]] || ! jq -e '.ok == true' "$tmp" >/dev/null 2>&1; then
+              failures=$((failures + 1))
+            fi
+          }
+          for id in 01 02 03 04; do
+            base="https://zerynx-core-$id-v2.j-j2031.workers.dev"
+            probe "Core $id runtime" "$base/__runtime"
+            probe "Core $id configuration" "$base/__config"
+            probe "Core $id aggregate dependency health" "$base/api/v1/health"
+          done
+          probe "Coordinator standalone health" "https://zerynx-coordinator-01.j-j2031.workers.dev/health"
+          probe "Coordinator-to-Core health" "https://zerynx-coordinator-01.j-j2031.workers.dev/api/v1/health"
+          rm -f "$tmp"
+          echo "QUICK_HEALTH_FAILURES=$failures"
+          [[ "$failures" -eq 0 ]]
