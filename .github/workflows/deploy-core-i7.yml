@@ -181,7 +181,7 @@ jobs:
           # Create/use only the isolated v2 names. Never deploy over the v1 fleet.
           shopt -s nullglob
           core_configs=(cluster/generated/wrangler.zerynx-core-*-v2.toml)
-          if [[ "${#core_configs[@]}" -ne 7 ]]; then
+          if [[ "${#core_configs[@]}" -ne 4 ]]; then
             echo "::error::Expected exactly four isolated Core v2 configs; found ${#core_configs[@]}."
             exit 1
           fi
@@ -264,7 +264,7 @@ jobs:
           done
           echo "Recovery plane is configured; automatic repair remains disabled."
 
-      - name: Diagnose all seven Core runtimes, configs and D1/KV bindings
+      - name: Diagnose all four Core runtimes, configs and D1/KV bindings
         id: core_health
         working-directory: engine
         shell: bash
