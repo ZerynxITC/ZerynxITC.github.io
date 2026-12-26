@@ -76,23 +76,28 @@ jobs:
           cat "$response"
           rm -f "$response"
 
-      - name: Remove only this run's temporary diagnostic Workers
+      - name: Remove only temporary Core diagnostic Workers created by this workflow
         if: always()
         continue-on-error: true
         shell: bash
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          ZERYNX_DIAG_CANDIDATE: ${{ env.ZERYNX_DIAG_CANDIDATE }}
-          ZERYNX_DIAG_CALLER: ${{ env.ZERYNX_DIAG_CALLER }}
         run: |
           set -euo pipefail
           accounts="$(curl -sS --fail-with-body -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "https://api.cloudflare.com/client/v4/accounts?per_page=100")"
+          [[ "$(jq '.result|length' <<<"$accounts")" == "1" ]] || exit 1
           account_id="$(jq -er '.result[0].id' <<<"$accounts")"
-          for name in "$ZERYNX_DIAG_CANDIDATE" "$ZERYNX_DIAG_CALLER"; do
-            [[ "$name" =~ ^zerynx-core-(01-diag-[0-9]+|diag-caller-[0-9]+)$ ]] || continue
-            scripts="$(curl -sS --fail-with-body -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "https://api.cloudflare.com/client/v4/accounts/$account_id/workers/scripts")"
-            if jq -e --arg name "$name" '.result[]? | select(.id==$name)' <<<"$scripts" >/dev/null; then
-              curl -sS --fail-with-body -X DELETE -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "https://api.cloudflare.com/client/v4/accounts/$account_id/workers/scripts/$name" >/dev/null
-              echo "Removed temporary diagnostic Worker: $name"
-            fi
+          meta="$(curl -sS --fail-with-body -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "https://api.cloudflare.com/client/v4/accounts/$account_id/workers/subdomain")"
+          [[ "$(jq -r '.result.subdomain' <<<"$meta")" == "j-j2031" ]] || exit 1
+          scripts="$(curl -sS --fail-with-body -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "https://api.cloudflare.com/client/v4/accounts/$account_id/workers/scripts")"
+          # Delete callers first so no temporary Service Binding references remain.
+          for pattern in '^zerynx-core-diag-caller-[0-9]+$' '^zerynx-core-01-diag-[0-9]+$'; do
+            while IFS= read -r name; do
+              [[ -n "$name" ]] || continue
+              if curl -sS --fail-with-body -X DELETE -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "https://api.cloudflare.com/client/v4/accounts/$account_id/workers/scripts/$name" >/dev/null; then
+                echo "Removed temporary diagnostic Worker: $name"
+              else
+                echo "::warning::Could not remove temporary diagnostic Worker: $name"
+              fi
+            done < <(jq -r --arg pattern "$pattern" '.result[]?.id | select(test($pattern))' <<<"$scripts")
           done
