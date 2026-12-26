@@ -32,3 +32,5 @@ Retry after adding six-attempt activation grace for new Core Workers; only persi
 Retry activation grace rollout after updating the 1101 regression expectation.
 
 New Core naming strategy: use zerynx-core-01-diag-${GITHUB_RUN_ID} through 04, matching the public Candidate that passed; generator, validator, Coordinator, gateway and recovery targets now use the same selected names.
+
+Retry after correcting Radar health test to compare numeric pool IDs (Worker names are zero-padded).
