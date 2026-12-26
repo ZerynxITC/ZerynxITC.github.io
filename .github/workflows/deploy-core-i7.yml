@@ -46,13 +46,16 @@ jobs:
             echo "::error::ZERYNX_EMERGENCY_FALLBACK_CONFIGS is empty in environment cloudflare-production; refusing a deployment without all-core-down output."
             exit 1
           fi
-          if [[ "$ZERYNX_EMERGENCY_FALLBACK_CONFIGS" == "["* ]]; then
-            jq -e 'type == "array" and length == 2 and all(.[]; type == "string" and startswith("trojan://"))' <<<"$ZERYNX_EMERGENCY_FALLBACK_CONFIGS" >/dev/null
+          fallback_value="$(printf '%s' "$ZERYNX_EMERGENCY_FALLBACK_CONFIGS" | sed 's/^[[:space:]]*//')"
+          if [[ "$fallback_value" == "["* ]]; then
+            jq -e 'type == "array" and length == 2 and all(.[]; type == "string" and startswith("trojan://"))' <<<"$fallback_value" >/dev/null
           else
-            count="$(printf '%s\n' "$ZERYNX_EMERGENCY_FALLBACK_CONFIGS" | sed '/^[[:space:]]*$/d' | wc -l | tr -d ' ')"
-            [[ "$count" == "2" ]]
-            while IFS= read -r uri; do
-              uri="${uri%          fi
+            mapfile -t fallback_uris < <(printf '%s\n' "$fallback_value" | sed 's/\r$//' | sed '/^[[:space:]]*$/d')
+            [[ "${#fallback_uris[@]}" == "2" ]] || { echo "::error::Emergency fallback must contain exactly two non-empty URIs."; exit 1; }
+            for uri in "${fallback_uris[@]}"; do
+              [[ "$uri" == trojan://* ]] || { echo "::error::Emergency fallback entries must be Trojan URIs."; exit 1; }
+            done
+          fi
           echo "EMERGENCY_FALLBACK_SECRET_PRESENT=true"
           echo "EMERGENCY_FALLBACK_CONFIG_COUNT=2"
       - name: Discover Cloudflare account and Workers subdomain; generate internal credentials
