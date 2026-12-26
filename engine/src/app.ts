@@ -736,7 +736,7 @@ async function generateEdgeTransportProfiles(clientUuid: string, hosts: string[]
   });
   const trojan = TRANSPORT_PROFILES.map((profile, index) => {
     const endpoint = selectProfileEndpoint(rankedTargets, index + TRANSPORT_PROFILES.length, endpointRotation + 1);
-    return buildTrojanConfigs(clientUuid, endpoint.host, [profile], 443, route, index + 4, endpoint.address)[0];
+    return buildTrojanConfigs(clientUuid, endpoint.host, [profile], 443, route, index, endpoint.address)[0];
   });
   const shadowsocks = shadowsocksPassword ? TRANSPORT_PROFILES.map((profile, index) => {
     const endpoint = selectProfileEndpoint(rankedTargets, index + TRANSPORT_PROFILES.length * 2, endpointRotation + 2);
@@ -1113,7 +1113,7 @@ async function latestSubscriptionProfiles(
   // Read every retained profile to recover the shared credential, but only expose
   // enabled legacy rows when the current generator cannot rebuild the feed.
   const clientUuid = extractClientUuidFromStoredProfiles(rows);
-  if (!clientUuid) return fallback;
+  if (!clientUuid || !shadowsocksPassword) return fallback;
   try {
     const route = String(serverCode || "global").toLowerCase();
     const hosts = await getSubscriptionHealthyHosts(request, env, serverCode);
@@ -1232,7 +1232,7 @@ async function subscription(request: Request, env: Env, token: string): Promise<
     const quotaExhausted = quota !== null && used >= quota;
     const accessEnabled = status === "active" && !quotaExhausted;
     const profiles = accessEnabled
-      ? await latestSubscriptionProfiles(request, env, String(row.id), String(row.server_code || "global"))
+      ? await latestSubscriptionProfiles(request, env, String(row.id), String(row.server_code || "global"), token)
       : [];
     const activeSessionCutoff = new Date(Date.now() - 90_000).toISOString();
     await env.DB!.prepare("DELETE FROM active_sessions WHERE subscription_id = ? AND last_seen_at < ?")
