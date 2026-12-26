@@ -30,6 +30,7 @@ jobs:
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
       ZERYNX_EMERGENCY_FALLBACK_CONFIGS: ${{ secrets.ZERYNX_EMERGENCY_FALLBACK_CONFIGS }}
       CF_ALLOW_RESOURCE_CREATE: "false"
+      ZERYNX_CORE_SUFFIX: "-r${{ github.run_id }}"
     steps:
       - uses: actions/checkout@v4
 
@@ -37,6 +38,25 @@ jobs:
         with:
           node-version: 22
 
+      - name: Validate protected emergency fallback before any deployment
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ -z "$ZERYNX_EMERGENCY_FALLBACK_CONFIGS" ]]; then
+            echo "::error::ZERYNX_EMERGENCY_FALLBACK_CONFIGS is empty in environment cloudflare-production; refusing a deployment without all-core-down output."
+            exit 1
+          fi
+          if [[ "$ZERYNX_EMERGENCY_FALLBACK_CONFIGS" == "["* ]]; then
+            jq -e 'type == "array" and length == 2 and all(.[]; type == "string" and startswith("trojan://"))' <<<"$ZERYNX_EMERGENCY_FALLBACK_CONFIGS" >/dev/null
+          else
+            count="$(printf '%s\n' "$ZERYNX_EMERGENCY_FALLBACK_CONFIGS" | sed '/^[[:space:]]*$/d' | wc -l | tr -d ' ')"
+            [[ "$count" == "2" ]]
+            while IFS= read -r uri; do
+              [[ "$uri" == trojan://* ]] || { echo "::error::Emergency fallback entries must be Trojan URIs."; exit 1; }
+            done <<<"$ZERYNX_EMERGENCY_FALLBACK_CONFIGS"
+          fi
+          echo "EMERGENCY_FALLBACK_SECRET_PRESENT=true"
+          echo "EMERGENCY_FALLBACK_CONFIG_COUNT=2"
       - name: Discover Cloudflare account and Workers subdomain; generate internal credentials
         shell: bash
         run: |
@@ -175,7 +195,7 @@ jobs:
             '{TESTER_TOKEN:$tester,INTERNAL_TOKENS_JSON:$internal}' > "$secrets_file"
           chmod 600 "$secrets_file"
 
-          # Create/use only the isolated v2 names. Never deploy over the v1 fleet.
+          # Deploy each Core under a fresh, run-unique name. Never overwrite broken or legacy Core Workers.
           shopt -s nullglob
           core_configs=(cluster/generated/wrangler.zerynx-core-*-v2.toml)
           if [[ "${#core_configs[@]}" -ne 4 ]]; then
@@ -196,7 +216,7 @@ jobs:
           deploy_core_with_retry() {
             local config="$1" attempt=1
             while (( attempt <= 3 )); do
-              # Wrangler targets a distinct v2 Worker name; existing v1 Workers remain untouched and available for rollback.
+              # Config generator applies this run unique suffix to the Core script name and every dependent Service Binding.
               if npx wrangler deploy --config "$config" --secrets-file "$secrets_file"; then
                 echo "Core deployment command succeeded: $config"
                 return 0
@@ -377,7 +397,7 @@ jobs:
           tail_pids=""
           echo "===== Cloudflare Core exception tails (diagnostic requests only) ====="
           for index in 01 02 03 04; do
-            worker="zerynx-core-$index-v2"
+            worker="zerynx-core-$index-v2${ZERYNX_CORE_SUFFIX}"
             echo "----- $worker -----"
             if [[ -s "$log_dir/$worker.json" ]]; then
               cat "$log_dir/$worker.json"
