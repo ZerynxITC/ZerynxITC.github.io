@@ -26,7 +26,7 @@ test("Coordinator accepts generated multi-label workers.dev fallback hosts", () 
 
 test("Coordinator preserves a Core HTTP 503 and exposes safe dependency diagnostics", async () => {
   const env = { CORE_HOSTS_JSON: "[]" };
-  for (let i = 1; i <= 7; i++) {
+  for (let i = 1; i <= 4; i++) {
     const coreId = String(i).padStart(2, "0");
     env["CORE_" + coreId] = {
       fetch: async () => Response.json({
@@ -42,7 +42,7 @@ test("Coordinator preserves a Core HTTP 503 and exposes safe dependency diagnost
   const response = await coordinator.fetch(new Request("https://cluster.example/api/v1/health"), env);
   assert.equal(response.status, 503);
   const body = await response.json();
-  assert.equal(body.cores.length, 7);
+  assert.equal(body.cores.length, 4);
   assert.equal(body.cores[0].status, 503);
   assert.equal(body.cores[0].role, "core");
   assert.equal(body.cores[0].core_id, "01");
@@ -50,13 +50,11 @@ test("Coordinator preserves a Core HTTP 503 and exposes safe dependency diagnost
   assert.deepEqual(body.cores[0].databases, { main: false, radar: true, telemetry: true });
   assert.deepEqual(body.cores[0].kv, { rate_limit: true, bot_state: false });
 });
-test("Coordinator full health accepts a sparse pool of five healthy logical Core IDs", async () => {
+test("Coordinator full health accepts a sparse pool of three healthy logical Core IDs", async () => {
   const env = {
     CORE_01: { fetch: async () => Response.json({ok:true,role:"core",core_id:"01",databases:{main:true,radar:true,telemetry:true},kv:{rate_limit:true,bot_state:true}}) },
     CORE_02: { fetch: async () => Response.json({ok:true,role:"core",core_id:"02",databases:{main:true,radar:true,telemetry:true},kv:{rate_limit:true,bot_state:true}}) },
-    CORE_05: { fetch: async () => Response.json({ok:true,role:"core",core_id:"05",databases:{main:true,radar:true,telemetry:true},kv:{rate_limit:true,bot_state:true}}) },
-    CORE_06: { fetch: async () => Response.json({ok:true,role:"core",core_id:"06",databases:{main:true,radar:true,telemetry:true},kv:{rate_limit:true,bot_state:true}}) },
-    CORE_07: { fetch: async () => Response.json({ok:true,role:"core",core_id:"07",databases:{main:true,radar:true,telemetry:true},kv:{rate_limit:true,bot_state:true}}) },
+    CORE_04: { fetch: async () => Response.json({ok:true,role:"core",core_id:"04",databases:{main:true,radar:true,telemetry:true},kv:{rate_limit:true,bot_state:true}}) },
     CORE_HOSTS_JSON: JSON.stringify(["","","","","","",""]),
     RADAR_01:{fetch:async()=>Response.json({ok:true,role:"radar"})},
     RADAR_02:{fetch:async()=>Response.json({ok:true,role:"radar"})},
@@ -71,9 +69,9 @@ test("Coordinator full health accepts a sparse pool of five healthy logical Core
   assert.equal(response.status, 200);
   const body = await response.json();
   assert.equal(body.ok, true);
-  assert.equal(body.configured_core_count, 5);
-  assert.equal(body.expected_core_count, 7);
-  assert.deepEqual(body.cores.map(core=>core.core_id), ["01","02","05","06","07"]);
+  assert.equal(body.configured_core_count, 3);
+  assert.equal(body.expected_core_count, 4);
+  assert.deepEqual(body.cores.map(core=>core.core_id), ["01","02","04"]);
   assert.ok(body.cores.every(core=>core.ok));
 });
 
@@ -115,7 +113,7 @@ test("optimizer requires internal auth and ranks supplied candidates",async()=>{
 });
 
 
-test("gateway routes directly to the seven-core pool and fails over on read-only upstream failures", async () => {
+test("gateway routes directly to the four-core pool and fails over on read-only upstream failures", async () => {
   let healthChecks = 0, requestCalls = 0;
   const env = {};
   for (let i=1;i<=7;i++) env["CORE_0"+i] = { fetch: async request => {
@@ -149,7 +147,7 @@ test("gateway does not replay state-changing requests across cores", async () =>
 
 test("gateway remains routable with one healthy Core and reports degraded capacity", async () => {
   const env={};
-  for(let i=1;i<=7;i++) env["CORE_0"+i]={fetch:async()=>Response.json({ok:i===1,role:"core"},{status:i===1?200:503})};
+  for(let i=1;i<=4;i++) env["CORE_0"+i]={fetch:async()=>Response.json({ok:i===1,role:"core"},{status:i===1?200:503})};
   const response=await gateway.fetch(new Request("https://gateway.example/health"),env);
   assert.equal(response.status,200);
   const root=await gateway.fetch(new Request("https://gateway.example/"),env);
@@ -158,25 +156,25 @@ test("gateway remains routable with one healthy Core and reports degraded capaci
   const body=await response.json();
   assert.equal(body.ok,true);
   assert.equal(body.role,"gateway");
-  assert.equal(body.configured_cores,7);
+  assert.equal(body.configured_cores,4);
   assert.equal(body.healthy_cores,1);
-  assert.equal(body.total_cores,7);
+  assert.equal(body.total_cores,4);
   assert.equal(body.status,"degraded");
 });
 
 
 test("gateway remains routable with five configured healthy Core slots and reports degraded capacity", async () => {
   const env = {};
-  for (const id of ["01","02","05","06","07"]) {
+  for (const id of ["01","02","04"]) {
     env["CORE_"+id] = { fetch: async () => Response.json({ok:true,role:"core",core_id:id}) };
   }
   const response = await gateway.fetch(new Request("https://gateway.example/health"), env);
   assert.equal(response.status, 200);
   const body = await response.json();
   assert.equal(body.ok, true);
-  assert.equal(body.configured_cores, 5);
-  assert.equal(body.healthy_cores, 5);
-  assert.equal(body.total_cores, 7);
+  assert.equal(body.configured_cores, 3);
+  assert.equal(body.healthy_cores, 3);
+  assert.equal(body.total_cores, 4);
   assert.equal(body.status, "degraded");
 });
 
@@ -225,7 +223,7 @@ test("Core fallback host parser rejects URL decorations and deduplicates entries
 
 test("Coordinator falls back to public Core URLs when a Service Binding returns 404", async () => {
   const originalFetch = globalThis.fetch;
-  const hosts = Array.from({length:7},(_,i)=>"https://zerynx-core-"+String(i+1).padStart(2,"0")+"-v2.47-agent.workers.dev");
+  const hosts = Array.from({length:4},(_,i)=>"https://zerynx-core-"+String(i+1).padStart(2,"0")+"-v2.47-agent.workers.dev");
   let fallbackCalls = 0;
   try {
     globalThis.fetch = async request => {
@@ -246,12 +244,12 @@ test("Coordinator falls back to public Core URLs when a Service Binding returns 
       TESTER_03:{fetch:async()=>Response.json({ok:true,role:"tester"})},
       OPTIMIZER:{fetch:async()=>Response.json({ok:true,role:"optimizer"})}
     };
-    for(let i=1;i<=7;i++) env["CORE_"+String(i).padStart(2,"0")] = {
+    for(let i=1;i<=4;i++) env["CORE_"+String(i).padStart(2,"0")] = {
       fetch:async()=>new Response("service binding route not found",{status:404})
     };
     const response=await coordinator.fetch(new Request("https://cluster.example/api/v1/health"),env);
     assert.equal(response.status,200);
-    assert.equal(fallbackCalls,7);
+    assert.equal(fallbackCalls,4);
     const body=await response.json();
     assert.equal(body.ok,true);
     assert.equal(body.cores.length,7);
