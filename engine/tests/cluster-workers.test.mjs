@@ -119,15 +119,15 @@ test("gateway routes directly to the four-core pool and fails over on read-only 
   for (let i=1;i<=4;i++) env["CORE_0"+i] = { fetch: async request => {
     if(new URL(request.url).pathname==="/health"){
       healthChecks++;
-      if (i===4) return Response.json({ok:true,role:"core"});
+      if (i===4) return Response.json({ok:true,role:"core",core_id:"04"});
       throw new Error("CORE_OFFLINE");
     }
     requestCalls++;
-    return Response.json({ok:true,core:4});
+    return Response.json({ok:true,core:i});
   }};
   const response = await gateway.fetch(new Request("https://gateway.example/api/v1/health"),env);
   assert.equal(response.status,200);
-  assert.equal((await response.json()).core,7);
+  assert.equal((await response.json()).core,4);
   assert.equal(healthChecks,4);
   assert.equal(requestCalls,1);
 });
@@ -136,7 +136,7 @@ test("gateway does not replay state-changing requests across cores", async () =>
   let postCalls = 0;
   const env = {};
   for (let i=1;i<=4;i++) env["CORE_0"+i] = { fetch: async request => {
-    if(new URL(request.url).pathname==="/health")return i===1?Response.json({ok:true,role:"core"}):new Response("",{status:503});
+    if(new URL(request.url).pathname==="/health")return i===1?Response.json({ok:true,role:"core",core_id:"01"}):new Response("",{status:503});
     postCalls++;
     return Response.json({ok:false},{status:503});
   }};
@@ -147,7 +147,7 @@ test("gateway does not replay state-changing requests across cores", async () =>
 
 test("gateway remains routable with one healthy Core and reports degraded capacity", async () => {
   const env={};
-  for(let i=1;i<=4;i++) env["CORE_0"+i]={fetch:async()=>Response.json({ok:i===1,role:"core"},{status:i===1?200:503})};
+  for(let i=1;i<=4;i++) env["CORE_0"+i]={fetch:async()=>Response.json({ok:i===1,role:"core",core_id:String(i).padStart(2,"0")},{status:i===1?200:503})};
   const response=await gateway.fetch(new Request("https://gateway.example/health"),env);
   assert.equal(response.status,200);
   const root=await gateway.fetch(new Request("https://gateway.example/"),env);
