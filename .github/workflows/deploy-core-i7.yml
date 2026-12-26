@@ -28,6 +28,7 @@ jobs:
     timeout-minutes: 60
     env:
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      ZERYNX_EMERGENCY_FALLBACK_CONFIGS: ${{ secrets.ZERYNX_EMERGENCY_FALLBACK_CONFIGS }}
       CF_ALLOW_RESOURCE_CREATE: "false"
     steps:
       - uses: actions/checkout@v4
@@ -209,8 +210,8 @@ jobs:
           set -euo pipefail
           coordinator_file="$(mktemp)"
           trap 'rm -f "$coordinator_file"' EXIT
-          jq -n --arg cluster "$CLUSTER_INTERNAL_TOKEN" --arg radar "$RADAR_TOKEN" --arg tester "$TESTER_TOKEN" \
-            '{CLUSTER_INTERNAL_TOKEN:$cluster,RADAR_TOKEN:$radar,TESTER_TOKEN:$tester}' > "$coordinator_file"
+          jq -n --arg cluster "$CLUSTER_INTERNAL_TOKEN" --arg radar "$RADAR_TOKEN" --arg tester "$TESTER_TOKEN" --arg emergency "$ZERYNX_EMERGENCY_FALLBACK_CONFIGS" \
+            '{CLUSTER_INTERNAL_TOKEN:$cluster,RADAR_TOKEN:$radar,TESTER_TOKEN:$tester} + (if ($emergency|length)>0 then {EMERGENCY_FALLBACK_CONFIGS:$emergency} else {} end)' > "$coordinator_file"
           chmod 600 "$coordinator_file"
           npx wrangler deploy --config cluster/generated/wrangler.zerynx-coordinator-01.toml --secrets-file "$coordinator_file"
           for config in cluster/generated/wrangler.zerynx-gateway-*.toml cluster/generated/wrangler.zerynx-subscription-*.toml; do
