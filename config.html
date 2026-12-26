@@ -288,7 +288,11 @@ async function showEmergencyFallback(){
  const data=await response.json().catch(()=>null);
  if(!response.ok||!data?.ok||!Array.isArray(data.configurations)||data.configurations.length===0){
   const reason=data?.error||("HTTP_"+response.status);
-  const messages={PRIMARY_CORE_POOL_AVAILABLE:"حداقل یک هسته اصلی هنوز سالم است؛ خروجی اضطراری فقط هنگام قطع هر چهار هسته فعال می‌شود.",EMERGENCY_FALLBACK_NOT_CONFIGURED:"سکرت خروجی اضطراری روی Coordinator تنظیم نشده است."};
+  if(reason==="PRIMARY_CORE_POOL_AVAILABLE"){
+   buildLog("متن سکرت اضطراری اعتبارسنجی یا رد نشده؛ حداقل یک هسته اصلی پاسخ می‌دهد، بنابراین طبق سیاست ایمنی خروجی اضطراری منتشر نمی‌شود.","info");
+   return false;
+  }
+  const messages={EMERGENCY_FALLBACK_NOT_CONFIGURED:"سکرت خروجی اضطراری روی Coordinator تنظیم نشده است."};
   throw new Error(messages[reason]||("مسیر اضطراری پاسخ معتبر نداد: "+reason));
  }
  const emergencyText=data.configurations.map(item=>String(item.uri??"")).join("\n");
@@ -312,9 +316,18 @@ async function generate(serverCode,button){
  buildLog("ZERYNX CONFIG ENGINE initialized");buildLog("Target route: "+serverCode);buildProgress(8,"بررسی اولیه");
  try{
   if(!apiOnline){
-   buildLog("موتور صدور اصلی در دسترس نیست؛ فقط مسیر خروجی اضطراری را امتحان می‌کنم.","error");
-   await showEmergencyFallback();
-   buildReport.outcome="emergency_fallback";buildReport.completed_at=new Date().toISOString();return;
+   buildLog("وضعیت صفحه ممکن است قدیمی باشد؛ ظرفیت را یک‌بار مستقیم تازه‌سازی می‌کنم.","info");
+   const fresh=await loadCapacityFresh().catch(()=>null);
+   if(fresh?.ok&&Array.isArray(fresh.plans)&&fresh.plans.some(p=>p.availability==="available"&&p.issuance_enabled===true)){
+    plans=fresh.plans;status(true,"موتور مدیریت و ظرفیت آنلاین است");isLoading=false;render();
+    buildLog("هسته اصلی دوباره در دسترس است؛ درخواست عادی صدور ادامه پیدا می‌کند.","success");
+   }else{
+    buildLog("موتور صدور اصلی در دسترس نیست؛ مسیر خروجی اضطراری را بررسی می‌کنم.","error");
+    const shown=await showEmergencyFallback();
+    if(shown){buildReport.outcome="emergency_fallback";buildReport.completed_at=new Date().toISOString();return;}
+    await load();
+    throw new Error("حداقل یک هسته اصلی پاسخ می‌دهد، اما ظرفیت صدور هنوز آماده نیست. متن سکرت اضطراری رد نشده؛ صفحه تازه‌سازی شد. کمی بعد دوباره تلاش کن.");
+   }
   }
   const code=$("vipCode").value.trim();
   if(code.toUpperCase()==="DELETE ALL")throw new Error("کد DELETE ALL به دلیل نداشتن احراز هویت امن غیرفعال است.");
@@ -355,8 +368,10 @@ async function generate(serverCode,button){
   if(buildReport.server_error==="ALL_FOUR_CORES_UNAVAILABLE"||networkFailure){
    try{
     buildLog(networkFailure?"درخواست ساخت به شبکه نرسید؛ مسیر اضطراری را جداگانه بررسی می‌کنم…":"چهار هسته اصلی پاسخ نمی‌دهند؛ بررسی مسیر اضطراری…","error");
-    await showEmergencyFallback();
-    buildReport.outcome="emergency_fallback";buildReport.completed_at=new Date().toISOString();return;
+    const shown=await showEmergencyFallback();
+    if(shown){buildReport.outcome="emergency_fallback";buildReport.completed_at=new Date().toISOString();return;}
+    await load();
+    throw new Error("یک هسته اصلی دوباره پاسخ می‌دهد؛ خروجی اضطراری فعال نشد و متن سکرت هم اعتبارسنجی یا رد نشده است. وضعیت تازه شد؛ دوباره درخواست صدور عادی را بزن.");
    }catch(fallbackError){buildLog("مسیر اضطراری در دسترس نیست: "+String(fallbackError.message||fallbackError),"error");}
   }
   const duration=Math.round(performance.now()-started);buildReport.duration_ms=duration;buildReport.outcome="error";
