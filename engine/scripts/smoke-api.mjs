@@ -87,14 +87,13 @@ try {
   let lastResponse = "no response";
   for (let attempt = 0; attempt < 6; attempt++) {
     try {
-      response = await workerFetch(base + "/api/v1/configs/create?attempt=" + attempt, {
+      response = await workerFetch(base + "/api/v1/admin/subscriptions", {
         method: "POST",
         headers: {
+          authorization: "Bearer " + adminToken,
           "content-type": "application/json",
           "cache-control": "no-cache",
-          "pragma": "no-cache",
-          "Origin": "https://zerynxitc.github.io",
-          "X-Zerynx-Subscription-Mode": "create"
+          "pragma": "no-cache"
         },
         body: requestBody,
         signal: AbortSignal.timeout(60000)
@@ -108,7 +107,8 @@ try {
       if (response.status === 201 && created?.ok === true) break;
       lastResponse = "HTTP " + response.status + " " + responseText.slice(0, 1200);
       created = undefined;
-      if (response.status !== 401 && response.status < 500) break;
+      // A retry consumes another public-create rate-limit slot.
+      if (response.status === 429 || (response.status !== 401 && response.status < 500)) break;
     } catch {
       lastResponse = "HTTP " + response.status + " " + (response.headers.get("content-type") || "") + " " + responseText.slice(0, 220);
     }
@@ -272,10 +272,10 @@ try {
   let publicCreated;
   try { publicCreated = JSON.parse(publicText); }
   catch { throw new Error("Public Config Center endpoint returned non-JSON: HTTP " + publicResponse.status + " " + publicText.slice(0, 220)); }
-  if (publicResponse.status === 409 && publicCreated?.error === "ACTIVE_SUBSCRIPTION_EXISTS") {
-    // The CI runner may reuse an egress IP from an earlier successful production smoke test.
-    // Preserve real active subscriptions; issuance blocking is covered by isolated unit tests.
-    console.log("Public issuance smoke test skipped: this runner IP already has an active subscription.");
+  if ((publicResponse.status === 409 && publicCreated?.error === "ACTIVE_SUBSCRIPTION_EXISTS") ||
+      (publicResponse.status === 429 && publicCreated?.error === "RATE_LIMITED")) {
+    // Preserve production IP locks and rate limits; CI must never bypass either.
+    console.log("Public issuance smoke test skipped safely: " + publicCreated.error + ".");
   } else {
   assert.equal(publicResponse.status, 201, "public config creation must return 201: " + JSON.stringify(publicCreated));
   assert.equal(publicResponse.headers.get("access-control-allow-origin"), "https://zerynxitc.github.io");
