@@ -184,7 +184,7 @@ test("one failed Core deployment does not stop deployment of remaining Core slot
 
 test("Core deploy loop preserves the isolated v1 rollback fleet", () => {
   assert.match(workflow, /Deploy each Core under a fresh, run-unique name/);
-  assert.match(workflow, /ZERYNX_CORE_SUFFIX: "-r\$\{\{ github\.run_id \}\}"/);
-  assert.match(workflow, /zerynx-core-\$index-v2\$\{ZERYNX_CORE_SUFFIX\}/);
-  assert.match(generator, /config = common\(coreServiceName\(worker\.name\), "\.\.\/\.\.\/src\/core-entry\.ts"/);
+  assert.match(workflow, /ZERYNX_CORE_SUFFIX: "-diag-\$\{\{ github\.run_id \}\}"/);
+  assert.match(workflow, /zerynx-core-\$index\$\{ZERYNX_CORE_SUFFIX\}/);
+  assert.match(generator, /config = common\(coreNameFor\(worker\), "\.\.\/\.\.\/src\/core-entry\.ts"/);
 });
