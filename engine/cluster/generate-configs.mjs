@@ -58,7 +58,7 @@ const coreWorkers = MAIN_WORKERS
   .filter(worker => worker.role === "core")
   .slice()
   .sort((a, b) => Number(a.core) - Number(b.core));
-if (coreWorkers.length !== 7 || coreWorkers.some((worker, index) => worker.core !== index + 1)) {
+if (coreWorkers.length !== 4 || coreWorkers.some((worker, index) => worker.core !== index + 1)) {
   throw new Error("CORE_WORKER_ORDER_INVALID");
 }
 let suppliedCorePool = null;
