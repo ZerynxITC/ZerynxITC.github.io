@@ -29,6 +29,8 @@ test("production deploy verifies Tester, Radar, Optimizer and all Recovery roles
   assert.ok(workflow.includes("confirmed Cloudflare 1101 signature"));
   assert.ok(workflow.includes("Worker threw exception"));
   assert.ok(workflow.includes("grep -Eiq '1101|Worker threw exception'"));
+  assert.ok(workflow.includes('if [[ "$attempt" -lt 6 ]]; then'));
+  assert.ok(workflow.includes("six consecutive Cloudflare 1101 responses"));
   assert.ok(workflow.includes("Recovery plane is configured; automatic repair remains disabled."));
 });
 
