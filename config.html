@@ -142,7 +142,7 @@ async function apiFetch(path,options={}){
  throw lastError||new Error("ALL_GATEWAYS_UNAVAILABLE");
 }
 const $=id=>document.getElementById(id);
-const routeInfo={DE:{name:"مسیر آلمان",flag:"DE"},GB:{name:"مسیر انگلیس",flag:"UK"},US:{name:"مسیر آمریکا",flag:"US"},TR:{name:"مسیر ترکیه",flag:"TR"}};
+const routeInfo={DE:{name:"مسیر آلمان",flag:"🇩🇪"},GB:{name:"مسیر انگلیس",flag:"🇬🇧"},US:{name:"مسیر آمریکا",flag:"🇺🇸"},TR:{name:"مسیر ترکیه",flag:"🇹🇷"}};
 const fallback=[{server_code:"DE",name:"مسیر آلمان",route_id:"route-01",route_path_prefix:"de",quota_gb:100,validity_days:7,protocol:"VLESS + Trojan + Shadowsocks",profile_count:24,availability:"unconfigured",issuance_enabled:false},{server_code:"GB",name:"مسیر انگلیس",route_id:"route-02",route_path_prefix:"gb",quota_gb:50,validity_days:7,protocol:"VLESS + Trojan + Shadowsocks",profile_count:24,availability:"unconfigured",issuance_enabled:false},{server_code:"US",name:"مسیر آمریکا",route_id:"route-03",route_path_prefix:"us",quota_gb:10,validity_days:7,protocol:"VLESS + Trojan + Shadowsocks",profile_count:24,availability:"unconfigured",issuance_enabled:false},{server_code:"TR",name:"مسیر ترکیه",route_id:"route-04",route_path_prefix:"tr",quota_gb:20,validity_days:7,protocol:"VLESS + Trojan + Shadowsocks",profile_count:24,availability:"unconfigured",issuance_enabled:false}];
 let plans=fallback,apiOnline=false,isLoading=true,isRadarRefreshing=false,radarPollTimer=null,radarBusy=false,vipType="",vipCheckedCode="",pingMs=null,pingJitterMs=null,pingMinMs=null,radarCheckedAt=null;
 function status(ok,message){apiOnline=ok;$("healthDot").className=ok?"dot":"dot off";$("healthText").textContent=message;}
