@@ -4,7 +4,7 @@ interface Env {
   CORE_01?:Fetcher; CORE_02?:Fetcher; CORE_03?:Fetcher; CORE_04?:Fetcher;
   RADAR_01?:Fetcher; RADAR_02?:Fetcher; RADAR_03?:Fetcher; RADAR_04?:Fetcher;
   TESTER_01?:Fetcher; TESTER_02?:Fetcher; TESTER_03?:Fetcher; OPTIMIZER?:Fetcher;
-  CLUSTER_INTERNAL_TOKEN?:string; RADAR_TOKEN?:string; TESTER_TOKEN?:string; RADAR_HOSTS_JSON?:string; CORE_HOSTS_JSON?:string;
+  CLUSTER_INTERNAL_TOKEN?:string; RADAR_TOKEN?:string; TESTER_TOKEN?:string; RADAR_HOSTS_JSON?:string; CORE_HOSTS_JSON?:string; EMERGENCY_FALLBACK_CONFIGS?:string;
 }
 const json=(body:unknown,status=200)=>Response.json(body,{status,headers:{"cache-control":"no-store"}});
 function tokenOk(request:Request,token:string|undefined):boolean{
@@ -212,6 +212,20 @@ export default {
   const url=new URL(request.url);
   if(request.method==="GET"&&(url.pathname==="/"||url.pathname==="/health")){
    return json({ok:true,role:"coordinator",cluster:"ZERYNX CORE QUAD",status:"ready",readiness_scope:"coordinator_runtime",main_worker_count:19,total_worker_count:24});
+  }
+  if(request.method==="GET"&&url.pathname==="/api/v1/emergency-fallback"){
+   const healthy=await getHealthyCoreBindings(env);
+   if(healthy.length)return json({ok:false,error:"PRIMARY_CORE_POOL_AVAILABLE"},409);
+   let profiles: unknown;
+   try{profiles=JSON.parse(String(env.EMERGENCY_FALLBACK_CONFIGS||""));}
+   catch{return json({ok:false,error:"EMERGENCY_FALLBACK_NOT_CONFIGURED"},503);}
+   if(!Array.isArray(profiles)||profiles.length<1||profiles.length>4||profiles.some(value=>typeof value!=="string"||!value.startsWith("trojan://")))return json({ok:false,error:"EMERGENCY_FALLBACK_INVALID"},503);
+   const configurations=profiles.map((uri,index)=>{
+    const name=index===0?"کانفیگ رایگان و غیر قابل فروش":"ZERYNX-Emergency-Trojan-"+(index+1);
+    const safeUri=String(uri).split("#")[0]+"#"+encodeURIComponent(name);
+    return {id:"emergency-"+(index+1),name,protocol:"trojan-ws-tls",uri:safeUri};
+   });
+   return json({ok:true,role:"emergency-fallback",shared_endpoint:true,country_specific:false,configurations});
   }
   if(request.method==="GET"&&url.pathname==="/api/v1/health"){
    const coreSlots = activeCoreBindings(env);
