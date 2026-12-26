@@ -23,6 +23,7 @@ concurrency:
 jobs:
   deploy:
     if: ${{ github.event_name == 'push' || inputs.confirm_deploy == true }}
+    environment: cloudflare-production
     runs-on: ubuntu-latest
     timeout-minutes: 60
     env:
@@ -95,6 +96,7 @@ jobs:
           fi
           account_id="${candidates[0]}"
           subdomain="${candidate_subdomains[0]}"
+          [[ "$subdomain" == "j-j2031" ]] || { echo "::error::Existing Workers subdomain does not match the Config Center API pool; refusing deployment."; exit 1; }
           echo "::add-mask::$account_id"
           echo "Using the existing Workers subdomain associated with the configured token."
           tester="$(openssl rand -hex 32)"
