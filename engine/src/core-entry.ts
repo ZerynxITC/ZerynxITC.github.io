@@ -139,6 +139,7 @@ function runtimeHealth(env:CoreEnv):Response{
 
 export default {
   async fetch(request:Request,env:CoreEnv,ctx:ExecutionContext):Promise<Response>{
+    try {
     const pathname=new URL(request.url).pathname.replace(/\/+$/,"")||"/";
     const isGet=request.method==="GET";
     if(isGet&&pathname==="/__runtime")return runtimeHealth(env);
@@ -158,6 +159,15 @@ export default {
         stack:error instanceof Error?error.stack?.slice(0,4000)||null:null
       }));}catch{}
       return json({ok:false,role:"core",core_id:env.CORE_ID||null,error:"CORE_APP_LOAD_FAILED",error_name:name},503);
+    }
+    } catch(error) {
+      const name=errorName(error);
+      try{console.error("ZERYNX_CORE_ENTRYPOINT_FAILURE",JSON.stringify({
+        core_id:env?.CORE_ID||null,error_name:name,
+        message:error instanceof Error?error.message.slice(0,300):"unknown",
+        stack:error instanceof Error?error.stack?.slice(0,4000)||null:null
+      }));}catch{}
+      return new Response(JSON.stringify({ok:false,role:"core",core_id:env?.CORE_ID||null,error:"CORE_ENTRYPOINT_FAILURE",error_name:name}),{status:503,headers:NO_STORE_JSON});
     }
   }
 };
