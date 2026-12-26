@@ -43,19 +43,21 @@ jobs:
         run: |
           set -euo pipefail
           python3 - <<'PY'
-          import os, re, secrets, sys
+          import os, sys
           raw = os.environ.get("ZERYNX_EMERGENCY_FALLBACK_CONFIGS", "")
-          uris = re.findall(r"trojan://[^\\s\\\"'\\\\]+", raw)
+          normalized = raw.replace("\\n", " ").replace("\\r", " ").replace('"', " ").replace("'", " ")
+          tokens = [token.strip(" ,;[]") for token in normalized.split()]
+          uris = [token for token in tokens if token.startswith("trojan://")]
           if len(uris) != 2:
               print("::error::Emergency fallback secret must contain exactly two Trojan URIs; refusing deployment.")
               sys.exit(1)
           for uri in uris:
               print("::add-mask::" + uri)
-          delimiter = "ZERYNX_FALLBACK_" + secrets.token_hex(16)
+          delimiter = "ZERYNX_FALLBACK_STATIC_BOUNDARY"
           with open(os.environ["GITHUB_ENV"], "a", encoding="utf-8") as env_file:
-              env_file.write("ZERYNX_EMERGENCY_FALLBACK_CONFIGS_NORMALIZED<<" + delimiter + "\\n")
-              env_file.write("\\n".join(uris) + "\\n")
-              env_file.write(delimiter + "\\n")
+              env_file.write("ZERYNX_EMERGENCY_FALLBACK_CONFIGS_NORMALIZED<<" + delimiter + "\n")
+              env_file.write("\n".join(uris) + "\n")
+              env_file.write(delimiter + "\n")
           print("EMERGENCY_FALLBACK_SECRET_PRESENT=true")
           print("EMERGENCY_FALLBACK_CONFIG_COUNT=2")
           PY
