@@ -164,3 +164,9 @@ test("emergency fallback accepts protected JSON or multiline URI secrets", () =>
   assert.ok(coordinator.includes("کانفیگ رایگان و غیر قابل فروش"));
   assert.ok(coordinator.includes("EMERGENCY_FALLBACK_CONFIGS"));
 });
+
+
+test("deployment reports emergency secret readiness without printing its value", () => {
+  assert.ok(workflow.includes("EMERGENCY_FALLBACK_SECRET_PRESENT=true"));
+  assert.ok(workflow.includes("ZERYNX_EMERGENCY_FALLBACK_CONFIGS"));
+});
