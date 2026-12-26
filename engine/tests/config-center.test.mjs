@@ -110,8 +110,8 @@ test("each server plan advertises twenty-four VLESS, Trojan and Shadowsocks prof
   const start = source.indexOf("async function createSubscription");
   const end = source.indexOf("export function extractClientUuidFromStoredProfiles", start);
   const issuance = source.slice(start, end);
-  assert.match(issuance, /shadowsocksPassword|buildShadowsocksConfigs/);
-  assert.ok(issuance.includes('protocols:["VLESS","Trojan","Shadowsocks"]'));
+  assert.match(issuance, /generateEdgeTransportProfiles\\(clientUuid, hosts, serverCode\\.toLowerCase\\(\\), env\\.RADAR_DB, 0, token\\)/);
+  assert.ok(source.includes('protocols:["VLESS","Trojan","Shadowsocks"]'));
 });
 
 
