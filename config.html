@@ -366,13 +366,20 @@ async function generate(serverCode,button){
  }catch(error){
   const networkFailure=error instanceof TypeError&&buildReport.request_url===API+"/api/v1/configs/create";
   if(buildReport.server_error==="ALL_FOUR_CORES_UNAVAILABLE"||networkFailure){
+   let fallbackShown=false,fallbackFailure=null;
    try{
     buildLog(networkFailure?"درخواست ساخت به شبکه نرسید؛ مسیر اضطراری را جداگانه بررسی می‌کنم…":"چهار هسته اصلی پاسخ نمی‌دهند؛ بررسی مسیر اضطراری…","error");
-    const shown=await showEmergencyFallback();
-    if(shown){buildReport.outcome="emergency_fallback";buildReport.completed_at=new Date().toISOString();return;}
+    fallbackShown=await showEmergencyFallback();
+   }catch(fallbackError){fallbackFailure=fallbackError;}
+   if(fallbackShown){buildReport.outcome="emergency_fallback";buildReport.completed_at=new Date().toISOString();return;}
+   if(!fallbackFailure){
     await load();
-    throw new Error("یک هسته اصلی دوباره پاسخ می‌دهد؛ خروجی اضطراری فعال نشد و متن سکرت هم اعتبارسنجی یا رد نشده است. وضعیت تازه شد؛ دوباره درخواست صدور عادی را بزن.");
-   }catch(fallbackError){buildLog("مسیر اضطراری در دسترس نیست: "+String(fallbackError.message||fallbackError),"error");}
+    error=new Error("یک هسته اصلی دوباره پاسخ می‌دهد؛ خروجی اضطراری فعال نشد و متن سکرت هم اعتبارسنجی یا رد نشده است. وضعیت تازه شد؛ دوباره درخواست صدور عادی را بزن.");
+    error.stage="primary_recovered";
+    buildReport.error_code="PRIMARY_CORE_RECOVERED";
+   }else{
+    buildLog("مسیر اضطراری در دسترس نیست: "+String(fallbackFailure.message||fallbackFailure),"error");
+   }
   }
   const duration=Math.round(performance.now()-started);buildReport.duration_ms=duration;buildReport.outcome="error";
   buildReport.error_code=buildReport.error_code||error.name||"CLIENT_ERROR";buildReport.message=String(error.message||"خطای ناشناخته").slice(0,1200);buildReport.browser_online=navigator.onLine;buildReport.error_name=error.name||"Error";buildReport.error_cause=error.cause?String(error.cause).slice(0,500):null;buildReport.request_id=buildReport.request_id||null;
