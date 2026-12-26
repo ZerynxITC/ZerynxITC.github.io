@@ -48,11 +48,11 @@ jobs:
           normalized = raw.replace("\r\n", "\n").replace("\r", "\n")
           delimiter = "ZERYNX_FALLBACK_STATIC_BOUNDARY"
           with open(os.environ["GITHUB_ENV"], "a", encoding="utf-8") as env_file:
-              env_file.write("ZERYNX_EMERGENCY_FALLBACK_CONFIGS_NORMALIZED<<" + delimiter + "\\n")
+              env_file.write("ZERYNX_EMERGENCY_FALLBACK_CONFIGS_NORMALIZED<<" + delimiter + "\n")
               env_file.write(normalized)
-              if not normalized.endswith("\\n"):
-                  env_file.write("\\n")
-              env_file.write(delimiter + "\\n")
+              if not normalized.endswith("\n"):
+                  env_file.write("\n")
+              env_file.write(delimiter + "\n")
           print("EMERGENCY_FALLBACK_SECRET_PRESENT=" + str(bool(raw.strip())).lower())
           print("EMERGENCY_FALLBACK_SECRET_PRESERVED=true")
           PY
