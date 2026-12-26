@@ -1,0 +1,72 @@
+name: Cloudflare token connection check
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/cloudflare-connection-check.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  connection-check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+    steps:
+      - name: Validate token and target account (read-only)
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "${#CLOUDFLARE_API_TOKEN}" -ge 32 || {
+            echo "::error::CLOUDFLARE_API_TOKEN is missing or too short."
+            exit 1
+          }
+          api() {
+            curl --fail-with-body --silent --show-error --max-time 20 \
+              -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+              -H "Content-Type: application/json" "$1"
+          }
+          echo "Checking Cloudflare token authentication..."
+          verify="$(api "https://api.cloudflare.com/client/v4/user/tokens/verify")"
+          jq -e '.success == true and .result.status == "active"' <<<"$verify" >/dev/null || {
+            echo "::error::Cloudflare rejected the token or it is not active."
+            jq -c '{success,errors}' <<<"$verify"
+            exit 1
+          }
+          echo "TOKEN_AUTHENTICATION=PASS"
+          echo "Checking account visibility..."
+          accounts="$(api "https://api.cloudflare.com/client/v4/accounts?per_page=100")"
+          jq -e '.success == true and (.result|type) == "array"' <<<"$accounts" >/dev/null || {
+            echo "::error::Token cannot list Cloudflare accounts."
+            jq -c '{success,errors}' <<<"$accounts"
+            exit 1
+          }
+          count="$(jq '.result|length' <<<"$accounts")"
+          if [[ "$count" -ne 1 ]]; then
+            echo "::error::Expected exactly one account visible to this token; found $count."
+            exit 1
+          fi
+          account_id="$(jq -er '.result[0].id' <<<"$accounts")"
+          [[ "$account_id" =~ ^[a-fA-F0-9]{32}$ ]] || {
+            echo "::error::Cloudflare returned an invalid account identifier."
+            exit 1
+          }
+          echo "ACCOUNT_ACCESS=PASS"
+          echo "Checking workers.dev subdomain..."
+          metadata="$(api "https://api.cloudflare.com/client/v4/accounts/$account_id/workers/subdomain")"
+          jq -e '.success == true' <<<"$metadata" >/dev/null || {
+            echo "::error::Token cannot read the Workers subdomain setting."
+            jq -c '{success,errors}' <<<"$metadata"
+            exit 1
+          }
+          actual="$(jq -er '.result.subdomain // empty' <<<"$metadata")"
+          if [[ "$actual" != "j-j2031" ]]; then
+            echo "::error::Wrong Cloudflare account target. Expected j-j2031; received $actual."
+            exit 1
+          fi
+          echo "WORKERS_SUBDOMAIN=j-j2031"
+          echo "SUBDOMAIN_MATCH=PASS"
+          echo "CLOUDFLARE_CONNECTION_CHECK=PASS"
