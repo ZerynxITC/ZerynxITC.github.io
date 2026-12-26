@@ -10,6 +10,7 @@ on:
       - "engine/recovery/migrations/**"
       - "engine/scripts/provision-cloudflare.mjs"
       - "engine/cluster/generate-configs.mjs"
+      - "engine/tests/deploy-core-i7-workflow.test.mjs"
 
 permissions:
   contents: read
