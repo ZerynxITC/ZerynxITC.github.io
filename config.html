@@ -170,7 +170,7 @@ function render(){
    '</div>'+
    '<div class="account-block"><div class="account-meta"><span>اکانت‌های فعال</span><strong>'+active.toLocaleString("fa-IR")+' از '+capacity.toLocaleString("fa-IR")+'</strong></div><div class="account-track" role="progressbar" aria-valuenow="'+active+'" aria-valuemin="0" aria-valuemax="'+capacity+'"><span style="width:'+percent+'%"></span></div></div>'+
    '<div class="availability '+stateClass+'">'+stateMarkup+'</div>'+
-   '<button class="build-btn" type="button" data-build="'+code+'" '+(!ready?"disabled":"")+'><i class="bi bi-lightning-charge-fill"></i> دریافت کانفیگ</button>'+
+   '<button class="build-btn" type="button" data-build="'+code+'" '+(!ready&&apiOnline?"disabled":"")+'><i class="bi bi-lightning-charge-fill"></i> '+(!ready&&!apiOnline?"دریافت خروجی اضطراری":"دریافت کانفیگ")+'</button>'+
   '</article></div>';
  }).join("");
  $("servers").querySelectorAll("[data-build]").forEach(b=>b.addEventListener("click",()=>generate(b.dataset.build,b)));
@@ -324,6 +324,24 @@ async function generate(serverCode,button){
   buildLog("تمام شد؛ همین یک لینک را در کلاینت وارد کن یا در مرورگر باز کن.","success");
   buildReport.outcome="success";buildReport.completed_at=new Date().toISOString();
  }catch(error){
+  if(buildReport.server_error==="ALL_FOUR_CORES_UNAVAILABLE"){
+   try{
+    buildLog("چهار هسته اصلی پاسخ نمی‌دهند؛ بررسی مسیر اضطراری…","error");
+    const emergencyResponse=await fetch(API+"/api/v1/emergency-fallback",{cache:"no-store",headers:{"cache-control":"no-store"}});
+    const emergency=await emergencyResponse.json();
+    if(emergencyResponse.ok&&emergency.ok&&Array.isArray(emergency.configurations)&&emergency.configurations.length>0){
+     const emergencyText=emergency.configurations.map(item=>String(item.uri||"")).filter(uri=>uri.startsWith("trojan://")).join("\n");
+     if(!emergencyText)throw new Error("EMERGENCY_FALLBACK_EMPTY");
+     $("feedUrl").textContent="خروجی اضطراری مستقیم · سرور مشترک FRV";
+     $("configText").textContent=emergencyText;$("copyConfigs").hidden=false;$("dashboardLink").hidden=true;$("result").classList.add("show");
+     buildProgress(100,"هسته‌ها قطع‌اند؛ خروجی اضطراری آماده شد");$("terminalState").textContent="FALLBACK";$("terminalState").style.color="var(--yellow)";
+     $("buildTitle").textContent="خروجی اضطراری آماده است";$("closeBuildBottom").disabled=false;
+     buildLog("مسیر اضطراری فعال شد؛ این خروجی اشتراک ۲۴ پروفایلی یا چهار کشور مستقل نیست.","success");
+     buildLog("این کانفیگ‌ها به سرور پولی مشترک FRV متصل می‌شوند؛ حجم و اعتبار تابع سرویس میزبان است.","error");
+     buildReport.outcome="emergency_fallback";buildReport.completed_at=new Date().toISOString();return;
+    }
+   }catch(fallbackError){buildLog("مسیر اضطراری در دسترس نیست: "+String(fallbackError.message||fallbackError),"error");}
+  }
   const duration=Math.round(performance.now()-started);buildReport.duration_ms=duration;buildReport.outcome="error";
   buildReport.error_code=buildReport.error_code||error.name||"CLIENT_ERROR";buildReport.message=String(error.message||"خطای ناشناخته").slice(0,1200);buildReport.browser_online=navigator.onLine;buildReport.error_name=error.name||"Error";buildReport.error_cause=error.cause?String(error.cause).slice(0,500):null;buildReport.request_id=buildReport.request_id||null;
   buildReport.stage=error.stage||buildReport.server_stage||"client_or_network";buildReport.http_status=error.httpStatus||buildReport.http_status||null;
@@ -336,7 +354,7 @@ async function generate(serverCode,button){
   $("buildTitle").textContent="ساخت اشتراک ناموفق بود";$("closeBuildBottom").disabled=false;
   buildProgress(100,"فرآیند متوقف شد؛ گزارش خطا آماده است");showError(friendly);
  }finally{
-  button.disabled=!(apiOnline&&plans.some(p=>p.server_code===serverCode&&p.availability==="available"&&p.issuance_enabled===true));
+  button.disabled=!(buildReport.outcome==="emergency_fallback"||(apiOnline&&plans.some(p=>p.server_code===serverCode&&p.availability==="available"&&p.issuance_enabled===true)));
   button.innerHTML=original;
  }
 }
