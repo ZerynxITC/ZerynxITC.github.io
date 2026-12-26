@@ -36,6 +36,7 @@ try {
   const capacityResponse = await workerFetch(base + "/api/v1/capacity", { cache: "no-store" });
   const capacity = await capacityResponse.json();
   assert.equal(capacityResponse.status, 200);
+  console.log("Capacity plan snapshot:", JSON.stringify(capacity.plans.map(({server_code,availability,active_accounts,capacity,issuance_enabled,gateway_health}) => ({server_code,availability,active_accounts,capacity,issuance_enabled,gateway_health}))));
   const availablePlan = capacity.plans.find((plan) => plan.server_code === "DE" && plan.availability === "available") || capacity.plans.find((plan) => plan.availability === "available");
   if (!availablePlan) throw new Error("No server slot is available for subscription smoke test");
   const expectedQuota = availablePlan.quota_gb * 1024 ** 3;
