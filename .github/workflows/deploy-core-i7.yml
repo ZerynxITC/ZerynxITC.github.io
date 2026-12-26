@@ -408,7 +408,7 @@ jobs:
           tail_pids=""
           echo "===== Cloudflare Core exception tails (diagnostic requests only) ====="
           for index in 01 02 03 04; do
-            worker="zerynx-core-$index-v2${ZERYNX_CORE_SUFFIX}"
+            worker="zerynx-core-$index${ZERYNX_CORE_SUFFIX}"
             echo "----- $worker -----"
             if [[ -s "$log_dir/$worker.json" ]]; then
               cat "$log_dir/$worker.json"
