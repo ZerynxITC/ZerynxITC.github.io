@@ -485,7 +485,7 @@ jobs:
             endpoint="https://zerynx-radar-pool-$index.$CF_WORKERS_SUBDOMAIN.workers.dev/health"
             status="$(curl -sS --max-time 20 -o "$response_file" -w '%{http_code}' "$endpoint" || true)"
             [[ "$status" == "200" ]] || { cat "$response_file"; echo "::error::Radar $index health returned HTTP $status."; exit 1; }
-            jq -e --arg pool "$index" '.ok == true and .role == "radar" and .status == "ready" and ((.pool|tostring) == $pool)' "$response_file" >/dev/null || {
+            jq -e --arg pool "$index" '.ok == true and .role == "radar" and .status == "ready" and ((.pool|tonumber) == ($pool|tonumber))' "$response_file" >/dev/null || {
               cat "$response_file"
               echo "::error::Radar $index readiness failed."
               exit 1
