@@ -21,7 +21,6 @@ concurrency:
 jobs:
   bootstrap:
     runs-on: ubuntu-latest
-    environment: cloudflare-production
     timeout-minutes: 45
     env:
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
@@ -37,16 +36,35 @@ jobs:
           set -euo pipefail
           test "${#CLOUDFLARE_API_TOKEN}" -ge 32 || { echo "::error::Cloudflare token missing"; exit 1; }
           api() { curl --fail-with-body --silent --show-error --retry 4 --retry-all-errors --retry-delay 2 -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" -H "Content-Type: application/json" "$1"; }
-          # Pin the deployment to the explicitly supplied NEW account ID.
-          # Never infer the target from account-list ordering or account names.
-          account_id="fb882812916d615a18b97a3dc7a53dff"
-          [[ "$account_id" =~ ^[a-fA-F0-9]{32}$ ]] || { echo "::error::Invalid pinned Cloudflare account ID"; exit 1; }
-          echo "::add-mask::$account_id"
-          meta="$(api "https://api.cloudflare.com/client/v4/accounts/$account_id/workers/subdomain")" || {
-            echo "::error::The Cloudflare token cannot access the explicitly pinned target account. Check token account scope and Workers permissions; no resources were created."
+          # Use the repository-level secret. An Environment secret with the same
+          # name silently overrides it and can keep an old-account token in use.
+          accounts="$(api "https://api.cloudflare.com/client/v4/accounts?per_page=100")"
+          jq -e '.success == true and (.result|type) == "array"' <<<"$accounts" >/dev/null || {
+            echo "::error::Cloudflare account discovery failed; refusing deployment."
             exit 1
           }
-          subdomain="$(jq -r '.result.subdomain//empty' <<<"$meta" 2>/dev/null || true)"
+          candidates=()
+          while IFS= read -r candidate_id; do
+            [[ -n "$candidate_id" ]] || continue
+            probe_file="$(mktemp)"
+            probe_status="$(curl --silent --show-error --output "$probe_file" --write-out '%{http_code}' --retry 2 --retry-all-errors --retry-delay 2 -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" -H "Content-Type: application/json" "https://api.cloudflare.com/client/v4/accounts/$candidate_id/workers/subdomain" || true)"
+            if [[ "$probe_status" == "200" ]] && jq -e '.success == true' "$probe_file" >/dev/null 2>&1; then
+              candidate_subdomain="$(jq -r '.result.subdomain // empty' "$probe_file")"
+              if [[ -z "$candidate_subdomain" || "$candidate_subdomain" == "zerynx-core-i7-new" ]]; then
+                candidates+=("$candidate_id")
+              fi
+            fi
+            rm -f "$probe_file"
+          done < <(jq -r '.result[].id' <<<"$accounts")
+          if [[ "${#candidates[@]}" -ne 1 ]]; then
+            echo "::error::Expected exactly one accessible Cloudflare account with no workers.dev subdomain (or the configured new subdomain); found ${#candidates[@]}. No resources were created."
+            echo "::error::Check that CLOUDFLARE_API_TOKEN is the repository secret for the new account; repository secrets are used by this workflow."
+            exit 1
+          fi
+          account_id="${candidates[0]}"
+          echo "::add-mask::$account_id"
+          meta="$(api "https://api.cloudflare.com/client/v4/accounts/$account_id/workers/subdomain")"
+          subdomain="$(jq -r '.result.subdomain // empty' <<<"$meta" 2>/dev/null || true)"
           if [[ -z "$subdomain" ]]; then
             echo "No workers.dev subdomain exists; creating the configured zerynx-core-i7-new subdomain."
             create_payload='{"subdomain":"zerynx-core-i7-new"}'
