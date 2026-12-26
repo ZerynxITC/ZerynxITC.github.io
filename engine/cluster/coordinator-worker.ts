@@ -71,7 +71,9 @@ function coreBindings(env: Env): Fetcher[] {
       let serviceFailed = false;
       if (service) {
         try {
-          const response = await service.fetch(request.clone());
+          const incoming = new URL(request.url);
+          const internalRequest = new Request("https://internal" + incoming.pathname + incoming.search, request.clone());
+          const response = await service.fetch(internalRequest);
           // A Service Binding can return a route-level 404 even while the public workers.dev
           // endpoint is reachable. Treat every non-2xx as a candidate for the explicit URL
           // fallback; preserve the binding response if fallback also fails.
