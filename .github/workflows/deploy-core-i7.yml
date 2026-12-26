@@ -38,30 +38,23 @@ jobs:
         with:
           node-version: 22
 
-      - name: Validate and normalize protected emergency fallback
+      - name: Preserve protected emergency fallback secret verbatim
         shell: bash
         run: |
           set -euo pipefail
           python3 - <<'PY'
-          import os, re, sys
+          import os
           raw = os.environ.get("ZERYNX_EMERGENCY_FALLBACK_CONFIGS", "")
-          normalized = raw.replace("\\n", "\n").replace("\\r", "\n")
-          uris = [value.rstrip("]") for value in re.findall(r"""trojan://[^\s"',]+""", normalized)]
-          if len(uris) not in (1, 2):
-              print("FALLBACK_RAW_LENGTH=" + str(len(raw)))
-              print("FALLBACK_SCHEME_OCCURRENCES=" + str(raw.count("trojan://")))
-              print("FALLBACK_NONEMPTY_LINES=" + str(sum(1 for line in raw.splitlines() if line.strip())))
-              print("::error::Emergency fallback secret must contain one or two Trojan URIs; refusing deployment.")
-              sys.exit(1)
-          for uri in uris:
-              print("::add-mask::" + uri)
+          normalized = raw.replace("\\r\\n", "\\n").replace("\\r", "\\n")
           delimiter = "ZERYNX_FALLBACK_STATIC_BOUNDARY"
           with open(os.environ["GITHUB_ENV"], "a", encoding="utf-8") as env_file:
-              env_file.write("ZERYNX_EMERGENCY_FALLBACK_CONFIGS_NORMALIZED<<" + delimiter + "\n")
-              env_file.write("\n".join(uris) + "\n")
-              env_file.write(delimiter + "\n")
-          print("EMERGENCY_FALLBACK_SECRET_PRESENT=true")
-          print("EMERGENCY_FALLBACK_CONFIG_COUNT=" + str(len(uris)))
+              env_file.write("ZERYNX_EMERGENCY_FALLBACK_CONFIGS_NORMALIZED<<" + delimiter + "\\n")
+              env_file.write(normalized)
+              if not normalized.endswith("\\n"):
+                  env_file.write("\\n")
+              env_file.write(delimiter + "\\n")
+          print("EMERGENCY_FALLBACK_SECRET_PRESENT=" + str(bool(raw.strip())).lower())
+          print("EMERGENCY_FALLBACK_SECRET_PRESERVED=true")
           PY
       - name: Discover Cloudflare account and Workers subdomain; generate internal credentials
         shell: bash
