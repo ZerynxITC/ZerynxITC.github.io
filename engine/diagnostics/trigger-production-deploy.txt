@@ -26,3 +26,5 @@ Retry after validating two Trojan URIs with a tested extractor for newline, esca
 Emergency fallback release: accept one or two verified Trojan URIs; one currently present, so preserve at least one emergency output while four fresh Cores are deployed.
 
 Core name validation fix: accept the run-scoped suffix on all four generated Core script names and dependent Service Bindings.
+
+Retry after adding six-attempt activation grace for new Core Workers; only persistent 1101 is quarantined.
