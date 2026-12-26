@@ -272,7 +272,10 @@ export default {
    const [coreChecks,radarChecks,testerChecks,optimizerChecks]=await Promise.all([
     checkGroup(cores,"/api/v1/health","core",coreIds),checkGroup(radars,"/health","radar"),checkGroup(testers,"/health","tester"),checkGroup(optimizer,"/health","optimizer")
    ]);
-   const healthyCoreCount=coreChecks.filter(x=>x.ok).length;\n   const dependenciesOk=[...radarChecks,...testerChecks,...optimizerChecks].every(x=>x.ok)&&radars.length===4&&testers.length===3&&optimizer.length===1;\n   const degraded=healthyCoreCount<CORE_COUNT||coreChecks.some(x=>!x.ok);\n   const ok=healthyCoreCount>=1&&dependenciesOk;
+   const healthyCoreCount=coreChecks.filter(x=>x.ok).length;
+   const dependenciesOk=[...radarChecks,...testerChecks,...optimizerChecks].every(x=>x.ok)&&radars.length===4&&testers.length===3&&optimizer.length===1;
+   const degraded=healthyCoreCount<CORE_COUNT||coreChecks.some(x=>!x.ok);
+   const ok=healthyCoreCount>=1&&dependenciesOk;
    return json({ok,role:"coordinator",cluster:"ZERYNX CORE QUAD",readiness_scope:"all_dependencies",configured_core_count:cores.length,expected_core_count:CORE_COUNT,main_worker_count:19,total_worker_count:24,cores:coreChecks,radars:radarChecks,testers:testerChecks,optimizer:optimizerChecks,endpoints:{health:"GET /health",full_health:"GET /api/v1/health",radar_refresh:"POST /internal/radar/refresh",config_test:"POST /internal/config/test"}},ok?200:503);
   }
   if(request.method==="POST"&&url.pathname==="/internal/radar/refresh"){
