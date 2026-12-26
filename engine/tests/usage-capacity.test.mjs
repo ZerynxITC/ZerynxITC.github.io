@@ -62,7 +62,7 @@ test("VIP expiry-only plan keeps the selected server quota and never expires", (
 });
 
 test("atomic quota reservations prevent concurrent sessions from exceeding the shared plan", () => {
-  insertSubscription("gb-concurrent","GB");const reservation=3*1024**3,now=new Date().toISOString();
+  insertSubscription("gb-concurrent","GB");const reservation=30*1024**3,now=new Date().toISOString();
   const reserve=()=>db.prepare("UPDATE subscriptions SET used_bytes=used_bytes+?,updated_at=? WHERE id=? AND status='active' AND expires_at>? AND used_bytes+?<=quota_bytes RETURNING used_bytes").get(reservation,now,"gb-concurrent",now,reservation);
   const outcomes=[reserve(),reserve()];assert.equal(outcomes.filter(Boolean).length,1);
   assert.equal(Number(db.prepare("SELECT used_bytes FROM subscriptions WHERE id=?").get("gb-concurrent").used_bytes),reservation);
