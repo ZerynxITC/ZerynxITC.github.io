@@ -46,3 +46,5 @@ Final CORS fix: Coordinator health and emergency fallback now include the site's
 Public issuance smoke correction: test the actual POST /api/v1/configs/create route (not the GET-only admin listing endpoint); full CI and 24-Worker dry-run passed.
 
 Deploy after Coordinator-wide CORS/preflight fix and verbatim emergency-secret delivery; validate four Core workers, 24 profiles and public Config Center connectivity.
+
+Retry deployment: fixed GitHub Actions multiline environment delimiter for verbatim emergency secret preservation.
