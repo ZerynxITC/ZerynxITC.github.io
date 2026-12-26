@@ -14,7 +14,7 @@ for (const migration of migrations) db.exec(readFileSync(resolve(root, "migratio
 
 const plans = {
   DE: { quota: 100 * 1024 ** 3, country: "DE" },
-  GB: { quota: 5 * 1024 ** 3, country: "GB" },
+  GB: { quota: 50 * 1024 ** 3, country: "GB" },
   US: { quota: 10 * 1024 ** 3, country: "GB" },
   TR: { quota: 20 * 1024 ** 3, country: "GB" }
 };
