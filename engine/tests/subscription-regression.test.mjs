@@ -44,7 +44,7 @@ test("new subscriptions issue 24 VLESS, Trojan and Shadowsocks profiles across W
   assert.match(worker, /buildTransportConfigs/);
   assert.match(worker, /buildTrojanConfigs/);
   const start=worker.indexOf("async function createSubscription"),end=worker.indexOf("export function extractClientUuidFromStoredProfiles",start);
-  assert.match(worker.slice(start,end),/shadowsocksPassword|buildShadowsocksConfigs/);
+  assert.match(worker.slice(start,end),/generateEdgeTransportProfiles\\(clientUuid, hosts, serverCode\\.toLowerCase\\(\\), env\\.RADAR_DB, 0, token\\)/);
   assert.ok(worker.includes("selectProfileEndpoint"));
   assert.ok(worker.includes('generateEdgeTransportProfiles(clientUuid, hosts, serverCode.toLowerCase(), env.RADAR_DB, 0, token)'));
   assert.ok(worker.includes("const routeTargets = String"));
