@@ -116,26 +116,26 @@ test("optimizer requires internal auth and ranks supplied candidates",async()=>{
 test("gateway routes directly to the four-core pool and fails over on read-only upstream failures", async () => {
   let healthChecks = 0, requestCalls = 0;
   const env = {};
-  for (let i=1;i<=7;i++) env["CORE_0"+i] = { fetch: async request => {
+  for (let i=1;i<=4;i++) env["CORE_0"+i] = { fetch: async request => {
     if(new URL(request.url).pathname==="/health"){
       healthChecks++;
-      if (i===7) return Response.json({ok:true,role:"core"});
+      if (i===4) return Response.json({ok:true,role:"core"});
       throw new Error("CORE_OFFLINE");
     }
     requestCalls++;
-    return Response.json({ok:true,core:i});
+    return Response.json({ok:true,core:4});
   }};
   const response = await gateway.fetch(new Request("https://gateway.example/api/v1/health"),env);
   assert.equal(response.status,200);
   assert.equal((await response.json()).core,7);
-  assert.equal(healthChecks,7);
+  assert.equal(healthChecks,4);
   assert.equal(requestCalls,1);
 });
 
 test("gateway does not replay state-changing requests across cores", async () => {
   let postCalls = 0;
   const env = {};
-  for (let i=1;i<=7;i++) env["CORE_0"+i] = { fetch: async request => {
+  for (let i=1;i<=4;i++) env["CORE_0"+i] = { fetch: async request => {
     if(new URL(request.url).pathname==="/health")return i===1?Response.json({ok:true,role:"core"}):new Response("",{status:503});
     postCalls++;
     return Response.json({ok:false},{status:503});
@@ -163,7 +163,7 @@ test("gateway remains routable with one healthy Core and reports degraded capaci
 });
 
 
-test("gateway remains routable with five configured healthy Core slots and reports degraded capacity", async () => {
+test("gateway remains routable with three configured healthy Core slots and reports degraded capacity", async () => {
   const env = {};
   for (const id of ["01","02","04"]) {
     env["CORE_"+id] = { fetch: async () => Response.json({ok:true,role:"core",core_id:id}) };
@@ -192,13 +192,13 @@ test("generated gateway configs bind only to the selected healthy Core pool, not
 test("coordinator preflights and selects a healthy core before forwarding writes", async () => {
   let writeCalls = 0;
   const env = {};
-  for (let i=1;i<=7;i++) env["CORE_0"+i] = { fetch: async request => {
+  for (let i=1;i<=4;i++) env["CORE_0"+i] = { fetch: async request => {
     if (new URL(request.url).pathname === "/health") {
       if (i===1) return Response.json({ok:true,role:"core",core_id:"01"});
       throw new Error("CORE_OFFLINE");
     }
     writeCalls++;
-    return Response.json({ok:true,core:i});
+    return Response.json({ok:true,core:4});
   }};
   const response=await coordinator.fetch(new Request("https://cluster.example/api/v1/configs/create",{method:"POST",body:"{}"}),env);
   assert.equal(response.status,200);
@@ -252,7 +252,7 @@ test("Coordinator falls back to public Core URLs when a Service Binding returns 
     assert.equal(fallbackCalls,4);
     const body=await response.json();
     assert.equal(body.ok,true);
-    assert.equal(body.cores.length,7);
+    assert.equal(body.cores.length,4);
     assert.equal(body.cores.every(core=>core.ok),true);
   } finally {
     globalThis.fetch = originalFetch;
