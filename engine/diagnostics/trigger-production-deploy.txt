@@ -24,3 +24,5 @@ Fallback normalization release: extract exactly two trojan:// URIs from JSON, qu
 Retry after validating two Trojan URIs with a tested extractor for newline, escaped-newline and JSON-array secret formats.
 
 Emergency fallback release: accept one or two verified Trojan URIs; one currently present, so preserve at least one emergency output while four fresh Cores are deployed.
+
+Core name validation fix: accept the run-scoped suffix on all four generated Core script names and dependent Service Bindings.
