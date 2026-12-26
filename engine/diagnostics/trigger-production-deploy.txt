@@ -63,3 +63,5 @@ Redeploy after user-updated emergency fallback secret; preserve raw text verbati
 2026-12-26: smoke API setup now uses authenticated admin issuance to avoid consuming public-create rate limits; public rate-limit responses are not retried and are safely skipped without clearing production locks.
 
 2026-12-26 diagnostic deployment: expose bounded admin-only config validation failure codes while keeping public error responses generic; preserve all resources and keep AUTO_REPAIR_ENABLED=false. Re-run guarded fleet deployment and protocol smoke tests.
+
+2026-12-26 tester diagnostic hotfix: include sanitized original and replacement Tester rejection codes per profile in admin-only deployment diagnostics; no validation bypass, preserve all resources and AUTO_REPAIR_ENABLED=false. Re-run guarded fleet deployment and protocol smoke tests.
