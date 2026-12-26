@@ -94,3 +94,5 @@ jobs:
           npx wrangler d1 migrations apply RADAR_DB --remote --config cluster/generated/wrangler.zerynx-radar-pool-01.toml
           npx wrangler d1 migrations apply DB --remote --config recovery/generated/wrangler.zerynx-recovery-repair.toml
           echo "STORAGE_BOOTSTRAP_AND_MIGRATIONS_COMPLETE"
+
+# Retry bootstrap with the repository owner's refreshed, account-scoped Cloudflare token.
