@@ -283,6 +283,24 @@ $("copyDiagnostic").addEventListener("click",async()=>{
  try{await navigator.clipboard.writeText(JSON.stringify(buildReport,null,2));$("copyDiagnostic").innerHTML='<i class="bi bi-check2"></i> گزارش کپی شد';}
  catch{$("copyDiagnostic").textContent="کپی خودکار ممکن نیست؛ گزارش را انتخاب کن.";}
 });
+async function showEmergencyFallback(){
+ const response=await fetch(API+"/api/v1/emergency-fallback",{method:"GET",cache:"no-store",credentials:"omit",headers:{"cache-control":"no-store"},signal:AbortSignal.timeout(15000)});
+ const data=await response.json().catch(()=>null);
+ if(!response.ok||!data?.ok||!Array.isArray(data.configurations)||data.configurations.length===0){
+  const reason=data?.error||("HTTP_"+response.status);
+  const messages={PRIMARY_CORE_POOL_AVAILABLE:"حداقل یک هسته اصلی هنوز سالم است؛ خروجی اضطراری فقط هنگام قطع هر چهار هسته فعال می‌شود.",EMERGENCY_FALLBACK_NOT_CONFIGURED:"سکرت خروجی اضطراری روی Coordinator تنظیم نشده است."};
+  throw new Error(messages[reason]||("مسیر اضطراری پاسخ معتبر نداد: "+reason));
+ }
+ const emergencyText=data.configurations.map(item=>String(item.uri??"")).join("\n");
+ if(!emergencyText.trim())throw new Error("EMERGENCY_FALLBACK_EMPTY");
+ $("feedUrl").textContent="خروجی اضطراری مستقیم · سرور مشترک FRV";
+ $("configText").textContent=emergencyText;$("copyConfigs").hidden=false;$("dashboardLink").hidden=true;$("result").classList.add("show");
+ buildProgress(100,"هسته‌ها قطع‌اند؛ خروجی اضطراری آماده شد");$("terminalState").textContent="FALLBACK";$("terminalState").style.color="var(--yellow)";
+ $("buildTitle").textContent="خروجی اضطراری آماده است";$("closeBuildBottom").disabled=false;
+ buildLog("مسیر اضطراری فعال شد؛ این خروجی اشتراک ۲۴ پروفایلی یا چهار کشور مستقل نیست.","success");
+ buildLog("این کانفیگ‌ها به سرور پولی مشترک FRV متصل می‌شوند؛ حجم و اعتبار تابع سرویس میزبان است.","error");
+ return true;
+}
 async function generate(serverCode,button){
  clearError();const original=button.innerHTML,started=performance.now();
  buildReport={product:"ZERYNX Config Center",server_code:serverCode,started_at:new Date().toISOString(),user_agent:navigator.userAgent,request_url:API+"/api/v1/configs/create",method:"POST",browser_online:navigator.onLine,network_type:navigator.connection?.effectiveType||null};
@@ -293,6 +311,11 @@ async function generate(serverCode,button){
  $("buildModal").hidden=false;button.disabled=true;button.innerHTML='<span class="spinner-border spinner-border-sm"></span> در حال ساخت…';
  buildLog("ZERYNX CONFIG ENGINE initialized");buildLog("Target route: "+serverCode);buildProgress(8,"بررسی اولیه");
  try{
+  if(!apiOnline){
+   buildLog("موتور صدور اصلی در دسترس نیست؛ فقط مسیر خروجی اضطراری را امتحان می‌کنم.","error");
+   await showEmergencyFallback();
+   buildReport.outcome="emergency_fallback";buildReport.completed_at=new Date().toISOString();return;
+  }
   const code=$("vipCode").value.trim();
   if(code.toUpperCase()==="DELETE ALL")throw new Error("کد DELETE ALL به دلیل نداشتن احراز هویت امن غیرفعال است.");
   if(code&&code!==vipCheckedCode&&!await validateVip())throw new Error("کد VIP تأیید نشد؛ کد را بررسی و دوباره تلاش کن.");
@@ -331,22 +354,9 @@ async function generate(serverCode,button){
   const networkFailure=error instanceof TypeError&&buildReport.request_url===API+"/api/v1/configs/create";
   if(buildReport.server_error==="ALL_FOUR_CORES_UNAVAILABLE"||networkFailure){
    try{
-    buildLog(networkFailure?"پاسخ ساخت کانفیگ از شبکه دریافت نشد؛ مسیر اضطراری را جداگانه بررسی می‌کنم…":"چهار هسته اصلی پاسخ نمی‌دهند؛ بررسی مسیر اضطراری…","error");
-    const emergencyResponse=await fetch(API+"/api/v1/emergency-fallback",{cache:"no-store",headers:{"cache-control":"no-store"}});
-    const emergency=await emergencyResponse.json().catch(()=>null);
-    if(emergencyResponse.ok&&emergency?.ok&&Array.isArray(emergency.configurations)&&emergency.configurations.length>0){
-     const emergencyText=emergency.configurations.map(item=>String(item.uri??"")).join("\n");
-     if(!emergencyText)throw new Error("EMERGENCY_FALLBACK_EMPTY");
-     $("feedUrl").textContent="خروجی اضطراری مستقیم · سرور مشترک FRV";
-     $("configText").textContent=emergencyText;$("copyConfigs").hidden=false;$("dashboardLink").hidden=true;$("result").classList.add("show");
-     buildProgress(100,"هسته‌ها قطع‌اند؛ خروجی اضطراری آماده شد");$("terminalState").textContent="FALLBACK";$("terminalState").style.color="var(--yellow)";
-     $("buildTitle").textContent="خروجی اضطراری آماده است";$("closeBuildBottom").disabled=false;
-     buildLog("مسیر اضطراری فعال شد؛ این خروجی اشتراک ۲۴ پروفایلی یا چهار کشور مستقل نیست.","success");
-     buildLog("این کانفیگ‌ها به سرور پولی مشترک FRV متصل می‌شوند؛ حجم و اعتبار تابع سرویس میزبان است.","error");
-     buildReport.outcome="emergency_fallback";buildReport.completed_at=new Date().toISOString();return;
-    }else{
-     buildLog("مسیر اضطراری پاسخ قابل‌استفاده نداد؛ HTTP "+emergencyResponse.status+(emergency?.error?" · "+emergency.error:""),"error");
-    }
+    buildLog(networkFailure?"درخواست ساخت به شبکه نرسید؛ مسیر اضطراری را جداگانه بررسی می‌کنم…":"چهار هسته اصلی پاسخ نمی‌دهند؛ بررسی مسیر اضطراری…","error");
+    await showEmergencyFallback();
+    buildReport.outcome="emergency_fallback";buildReport.completed_at=new Date().toISOString();return;
    }catch(fallbackError){buildLog("مسیر اضطراری در دسترس نیست: "+String(fallbackError.message||fallbackError),"error");}
   }
   const duration=Math.round(performance.now()-started);buildReport.duration_ms=duration;buildReport.outcome="error";
