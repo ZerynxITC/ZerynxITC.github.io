@@ -192,7 +192,7 @@ async function testVlessTunnel(uri: string, targetHost: string, timeoutMs = 4000
     response = await fetch(endpoint.toString(), {
       method: "GET",
       headers: { Upgrade: "websocket", "User-Agent": "ZERYNX-Radar-Probe/1.0 (+https://github.com/ZerynxITC/ZerynxITC.github.io)" },
-      redirect: "error",
+      redirect: "manual",
       signal: handshakeAbort.signal
     });
   } finally {
@@ -277,7 +277,7 @@ async function testTrojanTunnel(uri: string, targetHost: string, timeoutMs = 400
   const response = await fetch(endpoint.toString(), {
     method: "GET",
     headers: { Upgrade: "websocket", "User-Agent": "ZERYNX-Radar-Probe/1.0 (+https://github.com/ZerynxITC/ZerynxITC.github.io)" },
-    redirect: "error",
+    redirect: "manual",
     signal: AbortSignal.timeout(5000)
   });
   const socket = (response as Response & { webSocket?: WebSocket | null }).webSocket;
@@ -325,7 +325,7 @@ async function testShadowsocksTunnel(uri: string, targetHost: string, timeoutMs 
   const options = Object.fromEntries(parts.slice(1).map(part => { const i=part.indexOf("="); return i<0?[part,"true"]:[part.slice(0,i),part.slice(i+1)]; }));
   const endpoint = new URL(String(options.path || ""), "https://" + String(options.host || ""));
   const started = Date.now();
-  const response = await fetch(endpoint.toString(), { method:"GET", headers:{ Upgrade:"websocket", "User-Agent":"ZERYNX-Radar-Probe/1.0" }, redirect:"error", signal:AbortSignal.timeout(5000) });
+  const response = await fetch(endpoint.toString(), { method:"GET", headers:{ Upgrade:"websocket", "User-Agent":"ZERYNX-Radar-Probe/1.0" }, redirect: "manual", signal:AbortSignal.timeout(5000) });
   const socket = (response as Response & { webSocket?: WebSocket | null }).webSocket;
   if (response.status !== 101 || !socket) throw new Error("SHADOWSOCKS_WEBSOCKET_HANDSHAKE_FAILED_" + response.status);
   socket.binaryType = "arraybuffer"; socket.accept({ allowHalfOpen:true });
@@ -358,7 +358,7 @@ async function safeFetch(url: URL, timeoutMs = 5000): Promise<Response> {
   return fetch(url.toString(), {
     method: "GET",
     headers: { accept: "application/json,text/plain", "cache-control": "no-cache", "user-agent": "ZERYNX-Radar-Probe/1.0 (+https://github.com/ZerynxITC/ZerynxITC.github.io)" },
-    redirect: "error",
+    redirect: "manual",
     signal: AbortSignal.timeout(timeoutMs)
   });
 }
