@@ -193,11 +193,31 @@ jobs:
             echo "::error::Refusing to deploy or modify any v1 Core config."
             exit 1
           fi
+          deploy_core_with_retry() {
+            local config="$1" attempt=1
+            while (( attempt <= 3 )); do
+              # Wrangler targets a distinct v2 Worker name; v1 remains untouched.
+              if npx wrangler deploy --config "$config" --secrets-file "$secrets_file"; then
+                echo "Core deployment command succeeded: $config"
+                return 0
+              fi
+              if (( attempt < 3 )); then
+                echo "::warning::Core deployment attempt $attempt failed for $config; retrying."
+                sleep $((attempt * 5))
+              fi
+              attempt=$((attempt + 1))
+            done
+            echo "::warning::Core deployment failed after retries: $config; continuing to deploy the remaining Core slots."
+            return 1
+          }
+          core_deploy_failures=0
           for config in "${core_configs[@]}"; do
-            # Wrangler targets the distinct v2 Worker names from these configs;
-            # existing v1 Workers remain untouched and available for rollback.
-            npx wrangler deploy --config "$config" --secrets-file "$secrets_file"
+            if ! deploy_core_with_retry "$config"; then
+              core_deploy_failures=$((core_deploy_failures + 1))
+            fi
           done
+          echo "CORE_DEPLOY_COMMAND_FAILURES=$core_deploy_failures"
+          echo "Core deployment attempts completed; independent health checks will determine the live failover pool."
 
       - name: Deploy coordinator, gateways and subscription delivery
         working-directory: engine
