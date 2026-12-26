@@ -4,3 +4,5 @@ Retry authorized: Recovery health now waits for the new build identity and valid
 Production deployment requested by repository owner on 2026-12-26: deploy the four-Core server-bound topology and 24 validated profile pool (8 Trojan, 8 VLESS, 8 Shadowsocks); UK quota 50GB; keep old Workers and D1 data intact; AUTO_REPAIR_ENABLED=false; run guarded health, config issuance and client tunnel checks. Emergency paid FRV fallback is enabled only when the protected ZERYNX_EMERGENCY_FALLBACK_CONFIGS Actions secret is present.
 
 Retry deployment after adding guarded workers.dev subdomain provisioning for the new Cloudflare account. Preserve all existing Workers and D1 data; deploy four Core slots and validate the 24-profile service.
+
+Final release trigger 2026-12-26: CI, Core Safety CI, account bootstrap, all 24 Worker dry-runs and remote D1 migrations passed. Deploy the guarded four-Core fleet, validate all 24 profiles including Shadowsocks, run independent readiness and tunnel checks, preserve all v1 Workers/data, keep automatic repair disabled.
