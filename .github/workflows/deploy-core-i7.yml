@@ -65,44 +65,39 @@ jobs:
               -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
               -H "Content-Type: application/json" "$1"
           }
-          # Discover only the new, empty target account. Never select the legacy account.
+          # The configured token identifies the target account. Reuse its existing workers.dev subdomain.
           accounts="$(api "https://api.cloudflare.com/client/v4/accounts?per_page=100")"
           jq -e '.success == true and (.result|type) == "array"' <<<"$accounts" >/dev/null || {
             echo "::error::Cloudflare account discovery failed; refusing deployment."
             exit 1
           }
           candidates=()
+          candidate_subdomains=()
           while IFS= read -r candidate_id; do
             [[ -n "$candidate_id" ]] || continue
             probe_file="$(mktemp)"
             probe_status="$(curl --silent --show-error --output "$probe_file" --write-out '%{http_code}' --retry 2 --retry-all-errors --retry-delay 2 -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" -H "Content-Type: application/json" "https://api.cloudflare.com/client/v4/accounts/$candidate_id/workers/subdomain" || true)"
             if [[ "$probe_status" == "200" ]] && jq -e '.success == true' "$probe_file" >/dev/null 2>&1; then
               candidate_subdomain="$(jq -r '.result.subdomain // empty' "$probe_file")"
-              echo "Visible account workers.dev subdomain: ${candidate_subdomain:-<none>}"
-              if [[ -z "$candidate_subdomain" || "$candidate_subdomain" == "zerynx-core-i7-new" ]]; then
+              if [[ -n "$candidate_subdomain" ]]; then
                 candidates+=("$candidate_id")
+                candidate_subdomains+=("$candidate_subdomain")
+                echo "Found an accessible account with an existing Workers subdomain."
+              else
+                echo "::error::The token-visible account has no existing Workers subdomain; refusing to create or rename one."
               fi
             fi
             rm -f "$probe_file"
           done < <(jq -r '.result[].id' <<<"$accounts")
           if [[ "${#candidates[@]}" -ne 1 ]]; then
-            echo "::error::Expected exactly one accessible new account with no workers.dev subdomain (or zerynx-core-i7-new); found ${#candidates[@]}. Refusing deployment."
+            echo "::error::Expected exactly one token-accessible account with an existing Workers subdomain; found ${#candidates[@]}. Refusing ambiguous deployment."
             exit 1
           fi
           account_id="${candidates[0]}"
+          subdomain="${candidate_subdomains[0]}"
           echo "::add-mask::$account_id"
-          worker_meta="$(api "https://api.cloudflare.com/client/v4/accounts/$account_id/workers/subdomain")"
-          subdomain="$(jq -r '.result.subdomain // empty' <<<"$worker_meta")"
-          if [[ -z "$subdomain" ]]; then
-            create_payload='{"subdomain":"zerynx-core-i7-new"}'
-            create_response="$(curl --fail-with-body --silent --show-error --retry 2 --retry-all-errors --retry-delay 2 -X PUT -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" -H "Content-Type: application/json" --data "$create_payload" "https://api.cloudflare.com/client/v4/accounts/$account_id/workers/subdomain")"
-            subdomain="$(jq -er 'select(.success == true) | .result.subdomain' <<<"$create_response")"
-          fi
-          [[ "$subdomain" == "zerynx-core-i7-new" ]] || {
-            echo "::error::New account subdomain mismatch; refusing deployment."
-            exit 1
-          }
-                    tester="$(openssl rand -hex 32)"
+          echo "Using the existing Workers subdomain associated with the configured token."
+          tester="$(openssl rand -hex 32)"
           radar="$(openssl rand -hex 32)"
           cluster="$(openssl rand -hex 32)"
           recovery="$(openssl rand -hex 32)"
