@@ -51,8 +51,7 @@ jobs:
             probe_status="$(curl --silent --show-error --output "$probe_file" --write-out '%{http_code}' --retry 2 --retry-all-errors --retry-delay 2 -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" -H "Content-Type: application/json" "https://api.cloudflare.com/client/v4/accounts/$candidate_id/workers/subdomain" || true)"
             if [[ "$probe_status" == "200" ]] && jq -e '.success == true' "$probe_file" >/dev/null 2>&1; then
               candidate_subdomain="$(jq -r '.result.subdomain // empty' "$probe_file")"
-              candidate_name="$(jq -r --arg id "$candidate_id" '.result[] | select(.id == $id) | .name' <<<"$accounts")"
-              echo "Visible Cloudflare account: $candidate_name; workers.dev subdomain: ${candidate_subdomain:-<none>}"
+              echo "Visible account workers.dev subdomain: ${candidate_subdomain:-<none>}"
               if [[ -z "$candidate_subdomain" || "$candidate_subdomain" == "zerynx-core-i7-new" ]]; then
                 candidates+=("$candidate_id")
               fi
