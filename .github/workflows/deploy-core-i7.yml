@@ -30,7 +30,7 @@ jobs:
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
       ZERYNX_EMERGENCY_FALLBACK_CONFIGS: ${{ secrets.ZERYNX_EMERGENCY_FALLBACK_CONFIGS }}
       CF_ALLOW_RESOURCE_CREATE: "false"
-      ZERYNX_CORE_SUFFIX: "-r${{ github.run_id }}"
+      ZERYNX_CORE_SUFFIX: "-diag-${{ github.run_id }}"
     steps:
       - uses: actions/checkout@v4
 
@@ -361,7 +361,7 @@ jobs:
           # Best-effort live tails capture the actual Cloudflare exception stack.
           # If the API token lacks Tail permission, diagnostics continue without failing here.
           for index in 01 02 03 04; do
-            worker="zerynx-core-$index-v2${ZERYNX_CORE_SUFFIX}"
+            worker="zerynx-core-$index${ZERYNX_CORE_SUFFIX}"
             timeout 30s npx wrangler tail "$worker" --format json --status error \
               --header "x-zerynx-diagnostic: core-$index" \
               > "$log_dir/$worker.json" 2>&1 &
@@ -370,7 +370,7 @@ jobs:
           sleep 3
 
           for index in 01 02 03 04; do
-            base="https://zerynx-core-$index-v2${ZERYNX_CORE_SUFFIX}.$CF_WORKERS_SUBDOMAIN.workers.dev"
+            base="https://zerynx-core-$index${ZERYNX_CORE_SUFFIX}.$CF_WORKERS_SUBDOMAIN.workers.dev"
             diagnostic_header="x-zerynx-diagnostic: core-$index"
             core_ok=1
 
