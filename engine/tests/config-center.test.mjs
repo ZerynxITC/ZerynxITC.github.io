@@ -39,7 +39,7 @@ test("fast edge ping is independent of D1 health and has explicit CORS", async (
 
 test("config page displays live cards and per-server account progress", async () => {
   const html = await readFile(new URL("../../config.html", import.meta.url), "utf8");
-  for (const text of ["مسیر آلمان", "مسیر انگلیس", "مسیر آمریکا", "مسیر ترکیه", "flag:\"🇩🇪\"", "flag:\"🇬🇧\"", "flag:\"🇺🇸\"", "flag:\"🇹🇷\""", "موقعیت جغرافیایی ثابت IP خروجی را تضمین نمی‌کند", "LIVE", "account-track", "radarStatus", "/api/v1/ping"]) {
+  for (const text of ["مسیر آلمان", "مسیر انگلیس", "مسیر آمریکا", "مسیر ترکیه", "flag:\x22🇩🇪\x22", "flag:\x22🇬🇧\x22", "flag:\x22🇺🇸\x22", "flag:\x22🇹🇷\x22", "موقعیت جغرافیایی ثابت IP خروجی را تضمین نمی‌کند", "LIVE", "account-track", "radarStatus", "/api/v1/ping"]) {
     assert.ok(html.includes(text), "missing Config Center UI feature: " + text);
   }
   assert.match(html, /capacity\.toLocaleString/);
