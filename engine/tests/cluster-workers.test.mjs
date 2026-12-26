@@ -76,6 +76,24 @@ test("Coordinator full health accepts a sparse pool of three healthy logical Cor
 });
 
 
+test("Coordinator applies site CORS to public health and emergency fallback routes", async () => {
+  const origin = "https://zerynxitc.github.io";
+  const env = { ALLOWED_ORIGINS: origin, EMERGENCY_FALLBACK_CONFIGS: "trojan://test@example.com:443?security=tls" };
+  for (let i=1;i<=4;i++) {
+    const id=String(i).padStart(2,"0");
+    env["CORE_"+id]={fetch:async()=>Response.json({ok:true,role:"core",core_id:id})};
+    env["RADAR_"+id]={fetch:async()=>Response.json({ok:true,role:"radar"})};
+  }
+  for (let i=1;i<=3;i++) env["TESTER_0"+i]={fetch:async()=>Response.json({ok:true,role:"tester"})};
+  env.OPTIMIZER={fetch:async()=>Response.json({ok:true,role:"optimizer"})};
+  const health=await coordinator.fetch(new Request("https://cluster.example/api/v1/health",{headers:{Origin:origin}}),env);
+  assert.equal(health.status,200);
+  assert.equal(health.headers.get("access-control-allow-origin"),origin);
+  const fallback=await coordinator.fetch(new Request("https://cluster.example/api/v1/emergency-fallback",{headers:{Origin:origin}}),{ALLOWED_ORIGINS:origin,EMERGENCY_FALLBACK_CONFIGS:"trojan://test@example.com:443?security=tls"});
+  assert.equal(fallback.status,200);
+  assert.equal(fallback.headers.get("access-control-allow-origin"),origin);
+});
+
 test("coordinator exposes health and refuses to route without core bindings",async()=>{
  const health=await coordinator.fetch(new Request("https://cluster.example/health"),{});
  assert.equal(health.status,200);
