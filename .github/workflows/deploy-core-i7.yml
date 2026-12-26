@@ -106,13 +106,13 @@ jobs:
         working-directory: engine
         run: node scripts/provision-cloudflare.mjs
 
-      - name: Generate and validate the 27-Worker fleet
+      - name: Generate and validate the 24-Worker fleet
         working-directory: engine
         run: |
           node --experimental-strip-types cluster/generate-configs.mjs
           npm run validate:fleet
 
-      - name: Dry-run bundle all 27 Workers before touching production
+      - name: Dry-run bundle all 24 Workers before touching production
         working-directory: engine
         shell: bash
         run: |
@@ -167,7 +167,7 @@ jobs:
           done
           deploy_with_retry --config cluster/generated/wrangler.zerynx-optimizer-01.toml --secrets-file "$optimizer_file"
 
-      - name: Deploy seven core Workers
+      - name: Deploy four server-bound Core Workers
         working-directory: engine
         shell: bash
         run: |
@@ -182,10 +182,10 @@ jobs:
           shopt -s nullglob
           core_configs=(cluster/generated/wrangler.zerynx-core-*-v2.toml)
           if [[ "${#core_configs[@]}" -ne 7 ]]; then
-            echo "::error::Expected exactly seven isolated Core v2 configs; found ${#core_configs[@]}."
+            echo "::error::Expected exactly four isolated Core v2 configs; found ${#core_configs[@]}."
             exit 1
           fi
-          for index in 01 02 03 04 05 06 07; do
+          for index in 01 02 03 04; do
             expected="cluster/generated/wrangler.zerynx-core-$index-v2.toml"
             if [[ ! -f "$expected" ]]; then
               echo "::error::Missing isolated Core config: $expected"
@@ -302,7 +302,7 @@ jobs:
 
           # Best-effort live tails capture the actual Cloudflare exception stack.
           # If the API token lacks Tail permission, diagnostics continue without failing here.
-          for index in 01 02 03 04 05 06 07; do
+          for index in 01 02 03 04; do
             worker="zerynx-core-$index-v2"
             timeout 30s npx wrangler tail "$worker" --format json --status error \
               --header "x-zerynx-diagnostic: core-$index" \
@@ -311,7 +311,7 @@ jobs:
           done
           sleep 3
 
-          for index in 01 02 03 04 05 06 07; do
+          for index in 01 02 03 04; do
             base="https://zerynx-core-$index-v2.$CF_WORKERS_SUBDOMAIN.workers.dev"
             diagnostic_header="x-zerynx-diagnostic: core-$index"
 
@@ -337,7 +337,7 @@ jobs:
           done
           tail_pids=""
           echo "===== Cloudflare Core exception tails (diagnostic requests only) ====="
-          for index in 01 02 03 04 05 06 07; do
+          for index in 01 02 03 04; do
             worker="zerynx-core-$index-v2"
             echo "----- $worker -----"
             if [[ -s "$log_dir/$worker.json" ]]; then
@@ -351,7 +351,7 @@ jobs:
             echo "::error::One or more Core runtime/configuration/dependency checks failed."
             exit 1
           fi
-          echo "All seven Core runtime entrypoints, configurations, five D1/KV probes and aggregate health checks passed."
+          echo "All four Core runtime entrypoints, configurations, five D1/KV probes and aggregate health checks passed."
       - name: Verify Coordinator runtime independently
         id: coordinator_health
         working-directory: engine
@@ -386,7 +386,7 @@ jobs:
             echo "::error::Coordinator runtime is up, but one or more internal connections/dependencies failed."
             exit 1
           }
-          jq -e '.ok == true and .role == "coordinator" and (.cores | length) == 7 and (.radars | length) == 4 and (.testers | length) == 3 and (.optimizer | length) == 1 and ([.cores[],.radars[],.testers[],.optimizer[]] | all(.ok == true))' "$response_file" >/dev/null || {
+          jq -e '.ok == true and .role == "coordinator" and (.cores | length) == 4 and (.radars | length) == 4 and (.testers | length) == 3 and (.optimizer | length) == 1 and ([.cores[],.radars[],.testers[],.optimizer[]] | all(.ok == true))' "$response_file" >/dev/null || {
             cat "$response_file"
             echo "::error::Coordinator connection report contains an unhealthy dependency."
             exit 1
@@ -443,7 +443,7 @@ jobs:
             base="https://zerynx-gateway-$index.$CF_WORKERS_SUBDOMAIN.workers.dev"
             status="$(curl -sS --max-time 20 -o "$response_file" -w '%{http_code}' "$base/health" || true)"
             [[ "$status" == "200" ]] || { cat "$response_file"; echo "::error::Gateway $index health returned HTTP $status."; exit 1; }
-            jq -e '.ok == true and .role == "gateway" and .configured_cores == 7 and .healthy_cores == 7 and .status == "ready"' "$response_file" >/dev/null || {
+            jq -e '.ok == true and .role == "gateway" and .configured_cores == 4 and .healthy_cores == 4 and .status == "ready"' "$response_file" >/dev/null || {
               cat "$response_file"
               echo "::error::Gateway $index is not fully ready."
               exit 1
@@ -478,10 +478,10 @@ jobs:
           export CF_API_TOKEN="$CLOUDFLARE_API_TOKEN"
           export WORKER_ADMIN_API_TOKEN="$(printf '%s' "$INTERNAL_TOKENS_JSON" | jq -r .admin)"
           export WORKER_BASE_URL="https://zerynx-coordinator-01.$CF_WORKERS_SUBDOMAIN.workers.dev"
-          echo "===== Public Config Center issuance, CORS, 16-profile feed and quotas ====="
+          echo "===== Public Config Center issuance, CORS, 24-profile feed and quotas ====="
           node scripts/smoke-api.mjs
           echo "===== Real VLESS WebSocket/TCP tunnel and usage enforcement through Gateway 01 ====="
           WORKER_BASE_URL="https://zerynx-gateway-01.$CF_WORKERS_SUBDOMAIN.workers.dev" node scripts/smoke-vless.mjs
           echo "===== Real Trojan WebSocket/TCP tunnel through Gateway 01 ====="
           WORKER_BASE_URL="https://zerynx-gateway-01.$CF_WORKERS_SUBDOMAIN.workers.dev" node scripts/smoke-trojan.mjs
-          echo "Public issuance and both real tunnel protocol smoke tests passed."
+          echo "Public issuance and all real tunnel protocol smoke tests passed."
