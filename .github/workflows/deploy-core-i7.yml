@@ -38,25 +38,24 @@ jobs:
         with:
           node-version: 22
 
-      - name: Validate protected emergency fallback before any deployment
+      - name: Validate and normalize protected emergency fallback
         shell: bash
         run: |
           set -euo pipefail
           python3 - <<'PY'
-          import json, os, re, sys
+          import os, re, secrets, sys
           raw = os.environ.get("ZERYNX_EMERGENCY_FALLBACK_CONFIGS", "")
-          if not raw.strip():
-              print("::error::ZERYNX_EMERGENCY_FALLBACK_CONFIGS is empty in environment cloudflare-production.")
+          uris = re.findall(r"trojan://[^\\s\\\"'\\\\]+", raw)
+          if len(uris) != 2:
+              print("::error::Emergency fallback secret must contain exactly two Trojan URIs; refusing deployment.")
               sys.exit(1)
-          try:
-              parsed = json.loads(raw)
-              values = parsed if isinstance(parsed, list) else (parsed.splitlines() if isinstance(parsed, str) else raw.splitlines())
-          except Exception:
-              values = raw.splitlines()
-          uris = [str(value).strip().strip('"').strip("'") for value in values if str(value).strip()]
-          if len(uris) != 2 or any(not uri.startswith("trojan://") for uri in uris):
-              print("::error::Emergency fallback secret must resolve to exactly two Trojan URIs.")
-              sys.exit(1)
+          for uri in uris:
+              print("::add-mask::" + uri)
+          delimiter = "ZERYNX_FALLBACK_" + secrets.token_hex(16)
+          with open(os.environ["GITHUB_ENV"], "a", encoding="utf-8") as env_file:
+              env_file.write("ZERYNX_EMERGENCY_FALLBACK_CONFIGS_NORMALIZED<<" + delimiter + "\\n")
+              env_file.write("\\n".join(uris) + "\\n")
+              env_file.write(delimiter + "\\n")
           print("EMERGENCY_FALLBACK_SECRET_PRESENT=true")
           print("EMERGENCY_FALLBACK_CONFIG_COUNT=2")
           PY
@@ -249,12 +248,12 @@ jobs:
           set -euo pipefail
           coordinator_file="$(mktemp)"
           trap 'rm -f "$coordinator_file"' EXIT
-          if [[ -n "$ZERYNX_EMERGENCY_FALLBACK_CONFIGS" ]]; then
+          if [[ -n "$ZERYNX_EMERGENCY_FALLBACK_CONFIGS_NORMALIZED" ]]; then
             echo "EMERGENCY_FALLBACK_SECRET_PRESENT=true"
           else
             echo "::warning::EMERGENCY_FALLBACK_SECRET_PRESENT=false; primary fleet can deploy, but all-core-down output requires the protected Actions secret ZERYNX_EMERGENCY_FALLBACK_CONFIGS."
           fi
-          jq -n --arg cluster "$CLUSTER_INTERNAL_TOKEN" --arg radar "$RADAR_TOKEN" --arg tester "$TESTER_TOKEN" --arg emergency "$ZERYNX_EMERGENCY_FALLBACK_CONFIGS" \
+          jq -n --arg cluster "$CLUSTER_INTERNAL_TOKEN" --arg radar "$RADAR_TOKEN" --arg tester "$TESTER_TOKEN" --arg emergency "$ZERYNX_EMERGENCY_FALLBACK_CONFIGS_NORMALIZED" \
             '{CLUSTER_INTERNAL_TOKEN:$cluster,RADAR_TOKEN:$radar,TESTER_TOKEN:$tester} + (if ($emergency|length)>0 then {EMERGENCY_FALLBACK_CONFIGS:$emergency} else {} end)' > "$coordinator_file"
           chmod 600 "$coordinator_file"
           npx wrangler deploy --config cluster/generated/wrangler.zerynx-coordinator-01.toml --secrets-file "$coordinator_file"
