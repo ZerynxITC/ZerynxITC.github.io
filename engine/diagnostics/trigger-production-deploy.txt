@@ -10,3 +10,5 @@ Final release trigger 2026-12-26: CI, Core Safety CI, account bootstrap, all 24 
 Core entrypoint hotfix release 2026-12-26: full candidate Service Binding smoke passed runtime/config/D1/KV checks on j-j2031; deploy the exception-safe Core entrypoint to all four production Core Workers and re-run all fleet readiness and 24-profile validation. 1101 detection now matches the actual 'error code: 1101' response.
 
 2026-12-26 unique-Core rollout: deploy four fresh Core Worker names with run-scoped suffixes, rewire Coordinator/Gateway/Recovery service bindings and Core host pool, validate protected two-URI emergency fallback, and run independent public readiness checks before declaring live.
+
+Emergency fallback validator fix: ignore trailing blank lines and CRLF while requiring exactly two Trojan URIs; deploy only fresh run-unique Core names after all checks.
