@@ -223,16 +223,18 @@ export default {
   if(request.method==="GET"&&url.pathname==="/api/v1/emergency-fallback"){
    const healthy=await getHealthyCoreBindings(env);
    if(healthy.length)return json({ok:false,error:"PRIMARY_CORE_POOL_AVAILABLE"},409);
-   const rawFallback=String(env.EMERGENCY_FALLBACK_CONFIGS||"").trim();
-   let profiles: unknown;
-   try{profiles=JSON.parse(rawFallback);}
-   catch{profiles=rawFallback.split(/\r?\n/).map(value=>value.trim()).filter(Boolean);}
-   if(!rawFallback)return json({ok:false,error:"EMERGENCY_FALLBACK_NOT_CONFIGURED"},503);
-   if(!Array.isArray(profiles)||profiles.length<1||profiles.length>4||profiles.some(value=>typeof value!=="string"||!value.startsWith("trojan://")))return json({ok:false,error:"EMERGENCY_FALLBACK_INVALID"},503);
-   const configurations=profiles.map((uri,index)=>{
-    const name=index===0?"کانفیگ رایگان و غیر قابل فروش":"ZERYNX-Emergency-Trojan-"+(index+1);
-    const safeUri=String(uri).split("#")[0]+"#"+encodeURIComponent(name);
-    return {id:"emergency-"+(index+1),name,protocol:"trojan-ws-tls",uri:safeUri};
+   const rawFallback=String(env.EMERGENCY_FALLBACK_CONFIGS||"").replace(/\\r\\n/g,"\\n").replace(/\\r/g,"\\n");
+   if(!rawFallback.trim())return json({ok:false,error:"EMERGENCY_FALLBACK_NOT_CONFIGURED"},503);
+   let profiles: string[];
+   try{
+    const parsed: unknown=JSON.parse(rawFallback);
+    profiles=Array.isArray(parsed)?parsed.map(value=>String(value)):[rawFallback];
+   }catch{
+    profiles=rawFallback.split("\\n").filter(value=>value.length>0);
+   }
+   const configurations=profiles.map((value,index)=>{
+    const name=index===0?"کانفیگ رایگان و غیر قابل فروش":"ZERYNX-Emergency-"+(index+1);
+    return {id:"emergency-"+(index+1),name,protocol:"emergency-raw",uri:value};
    });
    return json({ok:true,role:"emergency-fallback",shared_endpoint:true,country_specific:false,configurations},200,corsHeaders(request,env));
   }
