@@ -206,6 +206,11 @@ jobs:
           set -euo pipefail
           coordinator_file="$(mktemp)"
           trap 'rm -f "$coordinator_file"' EXIT
+          if [[ -n "$ZERYNX_EMERGENCY_FALLBACK_CONFIGS" ]]; then
+            echo "EMERGENCY_FALLBACK_SECRET_PRESENT=true"
+          else
+            echo "::warning::EMERGENCY_FALLBACK_SECRET_PRESENT=false; primary fleet can deploy, but all-core-down output requires the protected Actions secret ZERYNX_EMERGENCY_FALLBACK_CONFIGS."
+          fi
           jq -n --arg cluster "$CLUSTER_INTERNAL_TOKEN" --arg radar "$RADAR_TOKEN" --arg tester "$TESTER_TOKEN" --arg emergency "$ZERYNX_EMERGENCY_FALLBACK_CONFIGS" \
             '{CLUSTER_INTERNAL_TOKEN:$cluster,RADAR_TOKEN:$radar,TESTER_TOKEN:$tester} + (if ($emergency|length)>0 then {EMERGENCY_FALLBACK_CONFIGS:$emergency} else {} end)' > "$coordinator_file"
           chmod 600 "$coordinator_file"
