@@ -742,7 +742,11 @@ async function generateEdgeTransportProfiles(clientUuid: string, hosts: string[]
     const endpoint = selectProfileEndpoint(rankedTargets, index + TRANSPORT_PROFILES.length * 2, endpointRotation + 2);
     return buildShadowsocksConfigs(shadowsocksPassword, endpoint.host, [profile], 443, route, index + TRANSPORT_PROFILES.length * 2, endpoint.address)[0];
   }) : [];
-  const generated = [...trojan, ...vless, ...shadowsocks];\n  if (generated.length === 24) {\n    const specialName = "کانفیگ رایگان و غیر قابل فروش";\n    generated[0] = { ...generated[0], display_name: specialName, uri: generated[0].uri.split("#")[0] + "#" + encodeURIComponent(specialName) };\n  }
+  const generated = [...trojan, ...vless, ...shadowsocks];
+  if (generated.length === 24) {
+    const specialName = "کانفیگ رایگان و غیر قابل فروش";
+    generated[0] = { ...generated[0], display_name: specialName, uri: generated[0].uri.split("#")[0] + "#" + encodeURIComponent(specialName) };
+  }
   if (generated.length !== (shadowsocksPassword ? 24 : 16) || new Set(generated.map((item) => item.uri)).size !== generated.length) {
     throw new Error("MULTI_ROUTE_PROFILE_SET_INVALID");
   }
@@ -1095,7 +1099,7 @@ async function latestSubscriptionProfiles(
   env: Env,
   subscriptionId: string,
   serverCode: string,
-  shadowsocksPassword: string
+  shadowsocksPassword?: string
 ): Promise<Array<{ id: string; protocol: string; name: string; uri: string }>> {
   const stored = await env.DB!.prepare(
     "SELECT id, protocol, display_name, config_uri, enabled FROM config_profiles WHERE subscription_id = ? ORDER BY enabled DESC, created_at, id LIMIT 32"
