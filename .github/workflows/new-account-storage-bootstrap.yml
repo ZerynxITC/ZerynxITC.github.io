@@ -49,8 +49,8 @@ jobs:
           meta="$(api "https://api.cloudflare.com/client/v4/accounts/$account_id/workers/subdomain" 2>/dev/null || true)"
           subdomain="$(jq -r '.result.subdomain//empty' <<<"$meta" 2>/dev/null || true)"
           if [[ -z "$subdomain" ]]; then
-            echo "No workers.dev subdomain exists; creating the configured m-mamad2030 subdomain."
-            create_payload='{"subdomain":"m-mamad2030"}'
+            echo "No workers.dev subdomain exists; creating the configured zerynx-core-i7-new subdomain."
+            create_payload='{"subdomain":"zerynx-core-i7-new"}'
             response_file="$(mktemp)"
             http_status="$(curl --silent --show-error --output "$response_file" --write-out '%{http_code}' --retry 2 --retry-connrefused --retry-delay 2 -X PUT -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" -H "Content-Type: application/json" --data "$create_payload" "https://api.cloudflare.com/client/v4/accounts/$account_id/workers/subdomain")" || {
               echo "::error::Cloudflare subdomain request could not be completed (transport error)"
@@ -71,11 +71,11 @@ jobs:
             fi
             created="$(cat "$response_file")"
             rm -f "$response_file"
-            echo "$created" | jq -e '.success == true and .result.subdomain == "m-mamad2030"' >/dev/null
+            echo "$created" | jq -e '.success == true and .result.subdomain == "zerynx-core-i7-new"' >/dev/null
             meta="$(api "https://api.cloudflare.com/client/v4/accounts/$account_id/workers/subdomain")"
             subdomain="$(jq -r '.result.subdomain//empty' <<<"$meta")"
           fi
-          [[ "$subdomain" == "m-mamad2030" ]] || { echo "::error::Expected m-mamad2030; refusing resource creation"; exit 1; }
+          [[ "$subdomain" == "zerynx-core-i7-new" ]] || { echo "::error::Expected zerynx-core-i7-new; refusing resource creation"; exit 1; }
           {
             echo "CF_ACCOUNT_ID=$account_id"
             echo "CLOUDFLARE_ACCOUNT_ID=$account_id"
