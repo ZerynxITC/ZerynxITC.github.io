@@ -328,12 +328,13 @@ async function generate(serverCode,button){
   buildLog("تمام شد؛ همین یک لینک را در کلاینت وارد کن یا در مرورگر باز کن.","success");
   buildReport.outcome="success";buildReport.completed_at=new Date().toISOString();
  }catch(error){
-  if(buildReport.server_error==="ALL_FOUR_CORES_UNAVAILABLE"){
+  const networkFailure=error instanceof TypeError&&buildReport.request_url===API+"/api/v1/configs/create";
+  if(buildReport.server_error==="ALL_FOUR_CORES_UNAVAILABLE"||networkFailure){
    try{
-    buildLog("چهار هسته اصلی پاسخ نمی‌دهند؛ بررسی مسیر اضطراری…","error");
+    buildLog(networkFailure?"پاسخ ساخت کانفیگ از شبکه دریافت نشد؛ مسیر اضطراری را جداگانه بررسی می‌کنم…":"چهار هسته اصلی پاسخ نمی‌دهند؛ بررسی مسیر اضطراری…","error");
     const emergencyResponse=await fetch(API+"/api/v1/emergency-fallback",{cache:"no-store",headers:{"cache-control":"no-store"}});
-    const emergency=await emergencyResponse.json();
-    if(emergencyResponse.ok&&emergency.ok&&Array.isArray(emergency.configurations)&&emergency.configurations.length>0){
+    const emergency=await emergencyResponse.json().catch(()=>null);
+    if(emergencyResponse.ok&&emergency?.ok&&Array.isArray(emergency.configurations)&&emergency.configurations.length>0){
      const emergencyText=emergency.configurations.map(item=>String(item.uri??"")).join("\n");
      if(!emergencyText)throw new Error("EMERGENCY_FALLBACK_EMPTY");
      $("feedUrl").textContent="خروجی اضطراری مستقیم · سرور مشترک FRV";
@@ -343,6 +344,8 @@ async function generate(serverCode,button){
      buildLog("مسیر اضطراری فعال شد؛ این خروجی اشتراک ۲۴ پروفایلی یا چهار کشور مستقل نیست.","success");
      buildLog("این کانفیگ‌ها به سرور پولی مشترک FRV متصل می‌شوند؛ حجم و اعتبار تابع سرویس میزبان است.","error");
      buildReport.outcome="emergency_fallback";buildReport.completed_at=new Date().toISOString();return;
+    }else{
+     buildLog("مسیر اضطراری پاسخ قابل‌استفاده نداد؛ HTTP "+emergencyResponse.status+(emergency?.error?" · "+emergency.error:""),"error");
     }
    }catch(fallbackError){buildLog("مسیر اضطراری در دسترس نیست: "+String(fallbackError.message||fallbackError),"error");}
   }
