@@ -46,53 +46,27 @@ jobs:
               -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
               -H "Content-Type: application/json" "$1"
           }
-          # Resolve the target from the supplied token, never from a stale hard-coded ID.
+          # The API token is the source of truth for the target account.
+          # Require exactly one account visible to this token and preserve its existing workers.dev subdomain.
           accounts="$(api "https://api.cloudflare.com/client/v4/accounts?per_page=100")"
           jq -e '.success == true and (.result|type) == "array"' <<<"$accounts" >/dev/null || {
             echo "::error::Cloudflare account discovery failed; refusing deployment."
             exit 1
           }
-          candidates=()
-          while IFS= read -r candidate_id; do
-            [[ -n "$candidate_id" ]] || continue
-            probe_file="$(mktemp)"
-            probe_status="$(curl --silent --show-error --output "$probe_file" --write-out '%{http_code}' --retry 2 --retry-all-errors --retry-delay 2 -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" -H "Content-Type: application/json" "https://api.cloudflare.com/client/v4/accounts/$candidate_id/workers/subdomain" || true)"
-            if [[ "$probe_status" == "200" ]] && jq -e '.success == true' "$probe_file" >/dev/null 2>&1; then
-              candidate_subdomain="$(jq -r '.result.subdomain // empty' "$probe_file")"
-              if [[ -z "$candidate_subdomain" || "$candidate_subdomain" == "zerynx-core-i7-new" ]]; then
-                candidates+=("$candidate_id")
-              fi
-            fi
-            rm -f "$probe_file"
-          done < <(jq -r '.result[].id' <<<"$accounts")
-          if [[ "${#candidates[@]}" -ne 1 ]]; then
-            echo "::error::Expected exactly one accessible Cloudflare account with no workers.dev subdomain (or the configured new subdomain); found ${#candidates[@]}. Refusing deployment."
-            echo "::error::Verify the repository-level CLOUDFLARE_API_TOKEN points to the new account."
+          account_count="$(jq '.result|length' <<<"$accounts")"
+          if [[ "$account_count" -ne 1 ]]; then
+            echo "::error::Expected this account-scoped token to expose exactly one Cloudflare account; found $account_count. Refusing deployment."
             exit 1
           fi
-          account_id="${candidates[0]}"
+          account_id="$(jq -er '.result[0].id' <<<"$accounts")"
+          [[ "$account_id" =~ ^[a-fA-F0-9]{32}$ ]] || { echo "::error::Cloudflare returned an invalid account ID"; exit 1; }
           echo "::add-mask::$account_id"
           worker_meta="$(api "https://api.cloudflare.com/client/v4/accounts/$account_id/workers/subdomain")"
-          subdomain="$(jq -r '.result.subdomain // empty' <<<"$worker_meta" 2>/dev/null || true)"
-          if [[ -z "$subdomain" ]]; then
-            echo "No workers.dev subdomain exists; creating the configured zerynx-core-i7-new subdomain."
-            create_payload='{"subdomain":"zerynx-core-i7-new"}'
-            create_json="$(curl --fail-with-body --silent --show-error --retry 3 --retry-all-errors --retry-delay 2 -X PUT -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" -H "Content-Type: application/json" --data "$create_payload" "https://api.cloudflare.com/client/v4/accounts/$account_id/workers/subdomain")"
-            # Trust the successful create response; an immediate GET can be stale.
-            subdomain="$(echo "$create_json" | jq -er 'select(.success == true) | .result.subdomain')"
-            [[ "$subdomain" == "zerynx-core-i7-new" ]] || {
-              echo "::error::Cloudflare create response did not confirm the requested subdomain."
-              exit 1
-            }
-          fi
-          [[ "$subdomain" =~ ^[a-zA-Z0-9-]{3,63}$ ]] || {
-            echo "::error::Could not read the Workers subdomain. Grant Workers Scripts Read permission and ensure Workers is activated."; exit 1;
-          }
-          expected_site_subdomain="zerynx-core-i7-new"
-          if [[ "$subdomain" != "$expected_site_subdomain" ]]; then
-            echo "::error::Cloudflare subdomain ($subdomain) does not match the API hostname hardcoded in config.html ($expected_site_subdomain). Update the site API pool before deploying; refusing to publish an unreachable fleet."
+          subdomain="$(jq -er '.result.subdomain // empty' <<<"$worker_meta")"
+          [[ "$subdomain" == "j-j2031" ]] || {
+            echo "::error::Token account subdomain mismatch: expected [j-j2031], Cloudflare returned [$subdomain]; refusing deployment."
             exit 1
-          fi
+          }
           tester="$(openssl rand -hex 32)"
           radar="$(openssl rand -hex 32)"
           cluster="$(openssl rand -hex 32)"
