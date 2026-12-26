@@ -9,8 +9,8 @@ const configPage = readFileSync(new URL("../../config.html", import.meta.url), "
 test("subscription status header is permitted by Worker CORS preflight", () => {
   assert.match(worker, /Access-Control-Allow-Headers[^\n]*X-Zerynx-Subscription-Mode/);
   assert.match(dashboard, /X-Zerynx-Subscription-Mode/);
-  assert.ok(dashboard.includes("zerynx-coordinator-01.m-mamad2030.workers.dev"));
-  for (let i=1;i<=4;i++) assert.ok(dashboard.includes(`zerynx-gateway-0${i}.m-mamad2030.workers.dev`));
+  assert.ok(dashboard.includes("zerynx-coordinator-01.j-j2031.workers.dev"));
+  for (let i=1;i<=4;i++) assert.ok(dashboard.includes(`zerynx-gateway-0${i}.j-j2031.workers.dev`));
   assert.doesNotMatch(dashboard, /zerynx-config-engine-v6\.victor-www\.workers\.dev/);
 });
 
@@ -53,10 +53,10 @@ test("new subscriptions issue 24 VLESS, Trojan and Shadowsocks profiles across W
 test("public config pages and Cloudflare provisioner use the clean live Worker identity", () => {
   const configPage = readFileSync(new URL("../../config.html", import.meta.url), "utf8");
   const provisioner = readFileSync(new URL("../scripts/provision-cloudflare.mjs", import.meta.url), "utf8");
-  assert.ok(configPage.includes("zerynx-coordinator-01.m-mamad2030.workers.dev"));
-  for (let i=1;i<=4;i++) assert.ok(configPage.includes(`zerynx-gateway-0${i}.m-mamad2030.workers.dev`));
-  assert.ok(dashboard.includes("zerynx-coordinator-01.m-mamad2030.workers.dev"));
-  for (let i=1;i<=4;i++) assert.ok(dashboard.includes(`zerynx-gateway-0${i}.m-mamad2030.workers.dev`));
+  assert.ok(configPage.includes("zerynx-coordinator-01.j-j2031.workers.dev"));
+  for (let i=1;i<=4;i++) assert.ok(configPage.includes(`zerynx-gateway-0${i}.j-j2031.workers.dev`));
+  assert.ok(dashboard.includes("zerynx-coordinator-01.j-j2031.workers.dev"));
+  for (let i=1;i<=4;i++) assert.ok(dashboard.includes(`zerynx-gateway-0${i}.j-j2031.workers.dev`));
   assert.match(provisioner, /__NODE_HOST_ALLOWLIST__.*zerynx-coordinator-01/, "the Coordinator stays in the internal node allowlist");
   const edgeHostList = provisioner.match(/\.replaceAll\("__EDGE_WORKER_HOSTS__", \[([^\]]+)\]/)?.[1] || "";
   assert.deepEqual([...edgeHostList.matchAll(/"(zerynx-[a-z0-9-]+)"/g)].map((match) => match[1]), [
