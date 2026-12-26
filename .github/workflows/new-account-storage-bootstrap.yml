@@ -71,9 +71,12 @@ jobs:
             fi
             created="$(cat "$response_file")"
             rm -f "$response_file"
-            echo "$created" | jq -e '.success == true and .result.subdomain == "zerynx-core-i7-new"' >/dev/null
-            meta="$(api "https://api.cloudflare.com/client/v4/accounts/$account_id/workers/subdomain")"
-            subdomain="$(jq -r '.result.subdomain//empty' <<<"$meta")"
+            # Trust the successful create response; an immediate GET can be stale.
+            subdomain="$(jq -er 'select(.success == true) | .result.subdomain' <<<"$created")"
+            [[ "$subdomain" == "zerynx-core-i7-new" ]] || {
+              echo "::error::Cloudflare create response did not confirm the requested subdomain; refusing resource creation."
+              exit 1
+            }
           fi
           [[ "$subdomain" == "zerynx-core-i7-new" ]] || { echo "::error::Expected zerynx-core-i7-new; refusing resource creation"; exit 1; }
           {
