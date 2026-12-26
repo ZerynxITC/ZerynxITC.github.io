@@ -198,7 +198,7 @@ test("coordinator preflights and selects a healthy core before forwarding writes
       throw new Error("CORE_OFFLINE");
     }
     writeCalls++;
-    return Response.json({ok:true,core:4});
+    return Response.json({ok:true,core:i});
   }};
   const response=await coordinator.fetch(new Request("https://cluster.example/api/v1/configs/create",{method:"POST",body:"{}"}),env);
   assert.equal(response.status,200);
