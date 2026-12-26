@@ -96,6 +96,7 @@ const coreServiceBindings = coreWorkers.map(worker => {
   const name = coreNameFor(worker);
   return name ? service("CORE_" + id, name) : "";
 }).join("");
+const gatewayServiceBindings = gatewayHosts.map((_, index) => service("GATEWAY_0" + (index + 1), "zerynx-gateway-0" + (index + 1))).join("");
 const kv = (binding, id) => `[[kv_namespaces]]\nbinding = ${toml(binding)}\nid = ${toml(id)}\n`;
 const d1 = `[[d1_databases]]\nbinding = "DB"\ndatabase_name = "zerynx-config-engine"\ndatabase_id = ${toml(realD1)}\nmigrations_dir = "../../migrations"\n`;
 const radarD1 = `[[d1_databases]]\nbinding = "RADAR_DB"\ndatabase_name = "zerynx-config-radar"\ndatabase_id = ${toml(realRadarD1)}\nmigrations_dir = "../../radar/migrations"\n`;
@@ -128,7 +129,7 @@ for (const worker of MAIN_WORKERS) {
       'CONFIG_TESTING_REQUIRED = "true"'
     ].join("\n");
     const extras = d1 + radarD1 + telemetryD1 + kv("RATE_LIMIT", realRate) + kv("BOT_STATE", realState) +
-      [1,2,3].map(i => service("TESTER_0" + i, dependencyServiceName("zerynx-config-tester-0" + i))).join("");
+      gatewayServiceBindings + [1,2,3].map(i => service("TESTER_0" + i, dependencyServiceName("zerynx-config-tester-0" + i))).join("");
     config = common(coreNameFor(worker), "../../src/core-entry.ts", vars, extras, true);
   } else if (worker.role === "radar") {
     const pool = Number(worker.name.slice(-2));
