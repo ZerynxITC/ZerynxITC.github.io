@@ -52,3 +52,4 @@ Retry deployment: fixed GitHub Actions multiline environment delimiter for verba
 Retry guarded deployment after correcting multiline environment-file delimiter; preserve all resources and report candidate/live status.
 
 Emergency display hotfix 2026-12-26: return ZERYNX_EMERGENCY_FALLBACK_CONFIGS verbatim as one output value; do not parse, validate, filter, or reject the secret contents. Redeploy coordinator and verify emergency endpoint and public site.
+Reuse the configured Cloudflare token account and its existing workers.dev subdomain; guarded deployment workflow correction 1798309657152
