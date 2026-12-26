@@ -39,14 +39,14 @@ test("new subscriptions expose one canonical URL for dashboard navigation and cl
   assert.ok(dashboard.includes('subscriptionBase+"/api/v1/subscriptions/"+encodeURIComponent(token)'));
 });
 
-test("new subscriptions issue sixteen standard VLESS and Trojan profiles across Worker and DNS pools", () => {
-  assert.ok(worker.includes('protocols:["VLESS","Trojan"]'));
+test("new subscriptions issue 24 VLESS, Trojan and Shadowsocks profiles across Worker and DNS pools", () => {
+  assert.ok(worker.includes('protocols:["VLESS","Trojan","Shadowsocks"]'));
   assert.match(worker, /buildTransportConfigs/);
   assert.match(worker, /buildTrojanConfigs/);
   const start=worker.indexOf("async function createSubscription"),end=worker.indexOf("export function extractClientUuidFromStoredProfiles",start);
-  assert.doesNotMatch(worker.slice(start,end),/shadowsocksPassword|buildShadowsocksConfigs/);
+  assert.match(worker.slice(start,end),/shadowsocksPassword|buildShadowsocksConfigs/);
   assert.ok(worker.includes("selectProfileEndpoint"));
-  assert.ok(worker.includes('generateEdgeTransportProfiles(clientUuid, hosts, serverCode.toLowerCase(), env.RADAR_DB, 0)'));
+  assert.ok(worker.includes('generateEdgeTransportProfiles(clientUuid, hosts, serverCode.toLowerCase(), env.RADAR_DB, 0, token)'));
   assert.ok(worker.includes("const routeTargets = String"));
 });
 
