@@ -33,6 +33,26 @@ let subscriptionId = "";
 let publicSubscriptionId = "";
 const additionalSubscriptionIds = [];
 try {
+  // Reconcile legacy D1 node endpoints with the Workers subdomain actually used by this deployment.
+  // Existing D1 databases can retain gateway URLs from a previous Cloudflare account.
+  const workersSuffix = workerHost.slice(workerHost.indexOf(".") + 1);
+  const expectedNodes = [
+    ["DE", "01"], ["GB", "02"], ["US", "03"], ["TR", "04"]
+  ];
+  for (const [serverCode, gatewayIndex] of expectedNodes) {
+    const endpoint = "https://zerynx-gateway-" + gatewayIndex + "." + workersSuffix;
+    await d1("UPDATE nodes SET endpoint=?, health_path='/api/v1/health', enabled=1 WHERE id=?", [endpoint, serverCode]);
+  }
+  const reconciledNodes = await d1("SELECT id,endpoint,health_path,enabled FROM nodes WHERE id IN (?,?,?,?) ORDER BY id", ["DE", "GB", "US", "TR"]);
+  assert.equal(reconciledNodes.length, 4, "all four logical node records must exist");
+  for (const [serverCode, gatewayIndex] of expectedNodes) {
+    const node = reconciledNodes.find((item) => item.id === serverCode);
+    assert.equal(node?.endpoint, "https://zerynx-gateway-" + gatewayIndex + "." + workersSuffix, serverCode + " node must point to the active Cloudflare account");
+    assert.equal(node?.health_path, "/api/v1/health");
+    assert.equal(Number(node?.enabled), 1);
+  }
+  console.log("Reconciled all four D1 node endpoints to the active Workers subdomain:", workersSuffix);
+
   const capacityResponse = await workerFetch(base + "/api/v1/capacity", { cache: "no-store" });
   const capacity = await capacityResponse.json();
   assert.equal(capacityResponse.status, 200);
