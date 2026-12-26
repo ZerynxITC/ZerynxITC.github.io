@@ -65,17 +65,17 @@ jobs:
           worker_meta="$(api "https://api.cloudflare.com/client/v4/accounts/$account_id/workers/subdomain" 2>/dev/null || true)"
           subdomain="$(echo "$worker_meta" | jq -r '.result.subdomain // empty' 2>/dev/null || true)"
           if [[ -z "$subdomain" ]]; then
-            echo "No workers.dev subdomain exists; creating the configured m-mamad2030 subdomain."
-            create_payload='{"subdomain":"m-mamad2030"}'
+            echo "No workers.dev subdomain exists; creating the configured zerynx-core-i7-new subdomain."
+            create_payload='{"subdomain":"zerynx-core-i7-new"}'
             create_json="$(curl --fail-with-body --silent --show-error --retry 3 --retry-all-errors --retry-delay 2 -X PUT -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" -H "Content-Type: application/json" --data "$create_payload" "https://api.cloudflare.com/client/v4/accounts/$account_id/workers/subdomain")"
-            echo "$create_json" | jq -e '.success == true and .result.subdomain == "m-mamad2030"' >/dev/null
+            echo "$create_json" | jq -e '.success == true and .result.subdomain == "zerynx-core-i7-new"' >/dev/null
             worker_meta="$(api "https://api.cloudflare.com/client/v4/accounts/$account_id/workers/subdomain")"
             subdomain="$(echo "$worker_meta" | jq -r '.result.subdomain // empty')"
           fi
           [[ "$subdomain" =~ ^[a-zA-Z0-9-]{3,63}$ ]] || {
             echo "::error::Could not read the Workers subdomain. Grant Workers Scripts Read permission and ensure Workers is activated."; exit 1;
           }
-          expected_site_subdomain="m-mamad2030"
+          expected_site_subdomain="zerynx-core-i7-new"
           if [[ "$subdomain" != "$expected_site_subdomain" ]]; then
             echo "::error::Cloudflare subdomain ($subdomain) does not match the API hostname hardcoded in config.html ($expected_site_subdomain). Update the site API pool before deploying; refusing to publish an unreachable fleet."
             exit 1
