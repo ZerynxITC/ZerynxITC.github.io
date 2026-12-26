@@ -99,9 +99,9 @@ test("Coordinator applies site CORS to public health and emergency fallback rout
   assert.equal(fallback.status,200);
   assert.equal(fallback.headers.get("access-control-allow-origin"),origin);
   const fallbackBody=await fallback.json();
-  assert.equal(fallbackBody.configurations.length,3);
-  assert.deepEqual(fallbackBody.configurations.map(item=>item.uri),rawSecret.split("\n"));
-  assert.equal(fallbackBody.configurations[0].name,"کانفیگ رایگان و غیر قابل فروش");
+  assert.equal(fallbackBody.configurations.length,1);
+  assert.equal(fallbackBody.configurations[0].uri,rawSecret);
+  assert.equal(fallbackBody.configurations[0].name,"خروجی اضطراری");
 });
 
 test("coordinator exposes health and refuses to route without core bindings",async()=>{
