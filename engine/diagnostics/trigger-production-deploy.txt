@@ -30,3 +30,5 @@ Core name validation fix: accept the run-scoped suffix on all four generated Cor
 Retry after adding six-attempt activation grace for new Core Workers; only persistent 1101 is quarantined.
 
 Retry activation grace rollout after updating the 1101 regression expectation.
+
+New Core naming strategy: use zerynx-core-01-diag-${GITHUB_RUN_ID} through 04, matching the public Candidate that passed; generator, validator, Coordinator, gateway and recovery targets now use the same selected names.
