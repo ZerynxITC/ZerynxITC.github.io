@@ -1,6 +1,6 @@
 # ZERYNX Website
 
-#v3.5
+##v3.5
 
 Persian RTL homepage for ZERYNX, built as a lightweight static GitHub Pages site.
 
