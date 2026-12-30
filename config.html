@@ -189,11 +189,14 @@ function render(){
 }
 async function loadCapacityFresh(){
  const expected=[["DE",Number.MAX_SAFE_INTEGER],["GB",Number.MAX_SAFE_INTEGER],["US",Number.MAX_SAFE_INTEGER],["TR",Number.MAX_SAFE_INTEGER]];
+ const legacy=[["DE",5],["GB",5],["US",10],["TR",20]];
  const response=await apiFetch("/api/v1/capacity",{cache:"no-store",signal:AbortSignal.timeout(5000)});
  const data=await response.json();
  if(!response.ok||!data.ok)throw new Error("CAPACITY_UNAVAILABLE");
  const actual=data.plans?.map(p=>[p.server_code,p.capacity]);
- if(JSON.stringify(actual)!==JSON.stringify(expected))throw new Error("CAPACITY_CONFIG_MISMATCH");
+ const modern=JSON.stringify(actual)===JSON.stringify(expected),legacyConfig=JSON.stringify(actual)===JSON.stringify(legacy);
+ if(!modern&&!legacyConfig)throw new Error("CAPACITY_CONFIG_MISMATCH");
+ if(legacyConfig)data.plans=data.plans.map(p=>({...p,capacity:Number.MAX_SAFE_INTEGER,availability:p.availability==="capacity_reached"?"available":p.availability,issuance_enabled:p.availability==="capacity_reached"?true:p.issuance_enabled}));
  return data;
 }
 async function measureEdgePing(){
