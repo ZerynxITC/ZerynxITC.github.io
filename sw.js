@@ -1,4 +1,4 @@
-const CACHE = "zerynx-shell-v1";
+const CACHE = "zerynx-shell-v2";
 const SHELL = ["/", "/index.html", "/config.html", "/favicon.svg", "/favicon.png", "/robots.txt"];
 self.addEventListener("install", event => {
   event.waitUntil(caches.open(CACHE).then(cache => cache.addAll(SHELL)).then(() => self.skipWaiting()));
@@ -11,6 +11,10 @@ self.addEventListener("fetch", event => {
   if (request.method !== "GET") return;
   const url = new URL(request.url);
   if (url.origin !== self.location.origin) return;
+  if (url.pathname === "/emergency-config.json") {
+    event.respondWith(fetch(new Request(request, { cache: "no-store" })));
+    return;
+  }
   if (url.pathname.startsWith("/api/") || url.pathname.startsWith("/panel/")) return;
   if (url.pathname === "/subscription.html" && url.search) return;
   if (request.mode === "navigate") {
