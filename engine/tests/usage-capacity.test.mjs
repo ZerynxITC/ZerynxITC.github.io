@@ -27,21 +27,18 @@ function insertSubscription(id, server = "DE", options = {}) {
     .run(id,"user-"+id,"token-"+id,plans[server].country,server,expires,quota,unlimited?1:0,created);
 }
 
-test("Germany capacity is fully available and reflects only real active subscriptions", () => {
-  for(let i=0;i<5;i++)insertSubscription("de-"+i,"DE");
-  assert.throws(()=>insertSubscription("de-over","DE"),/SERVER_CAPACITY_REACHED/);
-  assert.equal(Number(db.prepare("SELECT COUNT(*) AS count FROM subscriptions WHERE server_code='DE' AND status='active'").get().count),5);
+test("Germany accepts more than the former five-account ceiling", () => {
+  for(let i=0;i<50;i++)insertSubscription("de-"+i,"DE");
+  assert.equal(Number(db.prepare("SELECT COUNT(*) AS count FROM subscriptions WHERE server_code='DE' AND status='active'").get().count),50);
   assert.doesNotThrow(()=>db.prepare("UPDATE subscriptions SET used_bytes=quota_bytes WHERE id=?").run("de-0"));
   db.prepare("DELETE FROM subscriptions WHERE server_code='DE'").run();
 });
 
-test("UK, US and Türkiye enforce their independent account limits", () => {
-  for(let i=0;i<5;i++)insertSubscription("gb-"+i,"GB");
-  assert.throws(()=>insertSubscription("gb-over","GB"),/SERVER_CAPACITY_REACHED/);
-  for(let i=0;i<10;i++)insertSubscription("us-"+i,"US");
-  assert.throws(()=>insertSubscription("us-over","US"),/SERVER_CAPACITY_REACHED/);
-  for(let i=0;i<20;i++)insertSubscription("tr-"+i,"TR");
-  assert.throws(()=>insertSubscription("tr-over","TR"),/SERVER_CAPACITY_REACHED/);
+test("UK, US and Türkiye accept more than their former account ceilings", () => {
+  for(let i=0;i<50;i++)insertSubscription("gb-"+i,"GB");
+  for(let i=0;i<50;i++)insertSubscription("us-"+i,"US");
+  for(let i=0;i<50;i++)insertSubscription("tr-"+i,"TR");
+  for(const server of ["GB","US","TR"])assert.equal(Number(db.prepare("SELECT COUNT(*) AS count FROM subscriptions WHERE server_code=? AND status='active'").get(server).count),50);
   db.prepare("DELETE FROM subscriptions WHERE server_code IN ('GB','US','TR')").run();
 });
 
