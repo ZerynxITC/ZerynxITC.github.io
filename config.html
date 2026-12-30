@@ -206,16 +206,18 @@ function render(){
   '<span class="radar-note">پینگ از دستگاه بازدیدکننده تا لبهٔ شبکه است؛ پینگ مستقل خروجی هر مسیر یا سرعت دانلود تونل نیست.</span>';
 }
 async function loadCapacityFresh(){
- const expected=[["DE",Number.MAX_SAFE_INTEGER],["GB",Number.MAX_SAFE_INTEGER],["US",Number.MAX_SAFE_INTEGER],["TR",Number.MAX_SAFE_INTEGER]];
- const legacy=[["DE",5],["GB",5],["US",10],["TR",20]];
  const response=await apiFetch("/api/v1/capacity",{cache:"no-store",signal:AbortSignal.timeout(5000)});
  const data=await response.json();
- if(!response.ok||!data.ok)throw new Error("CAPACITY_UNAVAILABLE");
- const actual=data.plans?.map(p=>[p.server_code,p.capacity]);
- const modern=JSON.stringify(actual)===JSON.stringify(expected),legacyConfig=JSON.stringify(actual)===JSON.stringify(legacy);
- if(!modern&&!legacyConfig)throw new Error("CAPACITY_CONFIG_MISMATCH");
- if(legacyConfig)data.plans=data.plans.map(p=>({...p,capacity:Number.MAX_SAFE_INTEGER,availability:p.availability==="capacity_reached"?"available":p.availability,issuance_enabled:p.availability==="capacity_reached"?true:p.issuance_enabled}));
- return data;
+ if(!response.ok||!data.ok||!Array.isArray(data.plans))throw new Error("CAPACITY_UNAVAILABLE");
+ const required=["DE","GB","US","TR"];
+ const byCode=new Map(data.plans.map(p=>[String(p.server_code||"").toUpperCase(),p]));
+ const plans=required.map(code=>{
+  const plan=byCode.get(code);
+  if(!plan)throw new Error("ROUTE_MISSING_"+code);
+  const wasCapacityLimited=plan.availability==="capacity_reached";
+  return {...plan,capacity:Number.MAX_SAFE_INTEGER,availability:wasCapacityLimited?"available":plan.availability,issuance_enabled:wasCapacityLimited?true:plan.issuance_enabled};
+ });
+ return {...data,plans};
 }
 async function measureEdgePing(){
  const samples=await Promise.all([0,1,2].map(async sample=>{
@@ -299,7 +301,7 @@ function buildProgress(percent,stage){
 }
 function closeBuild(){if(!$("closeBuildBottom").disabled)$("buildModal").hidden=true;}
 $("closeBuild").addEventListener("click",closeBuild);$("closeBuildBottom").addEventListener("click",closeBuild);
-$("copyConfigs").addEventListener("click",async()=>{try{await navigator.clipboard.writeText($("configText").textContent);$("copyConfigs").innerHTML='<i class="bi bi-check2"></i> ۲۴ کانفیگ کپی شد';}catch{$("copyConfigs").textContent="کپی خودکار ممکن نیست؛ متن را انتخاب کن.";}});
+$("copyConfigs").addEventListener("click",async()=>{try{await navigator.clipboard.writeText($("configText").textContent);$("copyConfigs").innerHTML='<i class="bi bi-check2"></i> متن کامل کپی شد';}catch{$("copyConfigs").textContent="کپی خودکار ممکن نیست؛ متن را انتخاب کن.";}});
 $("copyDiagnostic").addEventListener("click",async()=>{
  try{await navigator.clipboard.writeText(JSON.stringify(buildReport,null,2));$("copyDiagnostic").innerHTML='<i class="bi bi-check2"></i> گزارش کپی شد';}
  catch{$("copyDiagnostic").textContent="کپی خودکار ممکن نیست؛ گزارش را انتخاب کن.";}
@@ -309,10 +311,14 @@ async function showEmergencyFallback(){
  const endpoint=new URL("emergency-config.json",window.location.href).toString();
  const response=await fetch(endpoint,{method:"GET",cache:"no-store",credentials:"omit",headers:{"cache-control":"no-store","pragma":"no-cache"},signal:AbortSignal.timeout(12000)});
  buildLog("پاسخ GitHub Pages دریافت شد · HTTP "+response.status,response.ok?"success":"error");buildProgress(62,"دریافت متن کانفیگ");
- const data=await response.json().catch(()=>null);
- if(!response.ok||!data?.ok)throw new Error(data?.error||("EMERGENCY_HTTP_"+response.status));
- const emergencyText=typeof data.raw_config==="string"?data.raw_config:Array.isArray(data.configurations)?data.configurations.map(item=>String(item?.uri??"")).join("\n"):"";
- if(!emergencyText.length)throw new Error("EMERGENCY_FALLBACK_EMPTY");
+ const payload=await response.text();
+ if(!response.ok)throw new Error("EMERGENCY_HTTP_"+response.status);
+ let emergencyText=payload;
+ try{
+  const envelope=JSON.parse(payload);
+  if(envelope&&typeof envelope.raw_config==="string")emergencyText=envelope.raw_config;
+ }catch{}
+ // Deliver the secret verbatim; do not validate its contents.
  $("feedUrl").textContent="خروجی اضطراری زرینیکس · متن کامل سکرت";
  $("configText").textContent=emergencyText;$("copyConfigs").hidden=false;$("copyConfigs").textContent="کپی کل متن";$("dashboardLink").hidden=true;$("result").classList.add("show");
  buildLog("متن کانفیگ از خروجی سایت دریافت شد؛ بدون اعتبارسنجی محتوا.","success");buildProgress(88,"آماده‌سازی باکس تحویل");
