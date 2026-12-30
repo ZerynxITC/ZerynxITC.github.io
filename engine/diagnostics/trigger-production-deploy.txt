@@ -71,3 +71,6 @@ Redirect compatibility fix for Cloudflare Workers probe fetch: use manual redire
 Guard deployment sequencing: abort before coordinator publication unless all four fresh Core Workers deploy successfully; never bind the Coordinator to missing run-scoped Workers.
 
 Align the Core deployment safety test with the guarded all-four-Core rollout; rerun CI and guarded production deployment.
+
+
+2026-12-30 Config Center emergency-delivery hotfix: deploy updated Coordinator CORS and unconditional verbatim ZERYNX_EMERGENCY_FALLBACK_CONFIGS delivery, deploy unlimited per-route account capacity migration 0020, publish the Config Center emergency-only GET flow with progress/log UI and the single 'دریافت کانفیگ' action. Preserve all existing Workers and D1 data; keep AUTO_REPAIR_ENABLED=false; run guarded fleet readiness, four-route capacity, emergency endpoint and public Config Center smoke checks.
