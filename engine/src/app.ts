@@ -36,10 +36,10 @@ interface Env {
 const JSON_HEADERS = { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" };
 const MAX_BODY_BYTES = 16_384;
 const SERVER_PLANS = [
-  { server_code: "DE", name: "مسیر اتصال ۰۱", quota_gb: 100, capacity: 5, route_id: "route-01", route_path_prefix: "de", protocol: "VLESS + Trojan + Shadowsocks", transport: "WebSocket + TLS", profile_count: 24, validity_days: 7 },
-  { server_code: "GB", name: "مسیر اتصال ۰۲", quota_gb: 50, capacity: 5, route_id: "route-02", route_path_prefix: "gb", protocol: "VLESS + Trojan + Shadowsocks", transport: "WebSocket + TLS", profile_count: 24, validity_days: 7 },
-  { server_code: "US", name: "مسیر اتصال ۰۳", quota_gb: 10, capacity: 10, route_id: "route-03", route_path_prefix: "us", protocol: "VLESS + Trojan + Shadowsocks", transport: "WebSocket + TLS", profile_count: 24, validity_days: 7 },
-  { server_code: "TR", name: "مسیر اتصال ۰۴", quota_gb: 20, capacity: 20, route_id: "route-04", route_path_prefix: "tr", protocol: "VLESS + Trojan + Shadowsocks", transport: "WebSocket + TLS", profile_count: 24, validity_days: 7 }
+  { server_code: "DE", name: "مسیر اتصال ۰۱", quota_gb: 100, capacity: Number.MAX_SAFE_INTEGER, route_id: "route-01", route_path_prefix: "de", protocol: "VLESS + Trojan + Shadowsocks", transport: "WebSocket + TLS", profile_count: 24, validity_days: 7 },
+  { server_code: "GB", name: "مسیر اتصال ۰۲", quota_gb: 50, capacity: Number.MAX_SAFE_INTEGER, route_id: "route-02", route_path_prefix: "gb", protocol: "VLESS + Trojan + Shadowsocks", transport: "WebSocket + TLS", profile_count: 24, validity_days: 7 },
+  { server_code: "US", name: "مسیر اتصال ۰۳", quota_gb: 10, capacity: Number.MAX_SAFE_INTEGER, route_id: "route-03", route_path_prefix: "us", protocol: "VLESS + Trojan + Shadowsocks", transport: "WebSocket + TLS", profile_count: 24, validity_days: 7 },
+  { server_code: "TR", name: "مسیر اتصال ۰۴", quota_gb: 20, capacity: Number.MAX_SAFE_INTEGER, route_id: "route-04", route_path_prefix: "tr", protocol: "VLESS + Trojan + Shadowsocks", transport: "WebSocket + TLS", profile_count: 24, validity_days: 7 }
 ] as const;
 export function getServerPlanLimits() {
   return SERVER_PLANS.map(({ server_code, capacity }) => ({ server_code, capacity }));
