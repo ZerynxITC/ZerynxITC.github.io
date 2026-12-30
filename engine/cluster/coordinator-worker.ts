@@ -5,7 +5,7 @@ interface Env {
   CORE_01?:Fetcher; CORE_02?:Fetcher; CORE_03?:Fetcher; CORE_04?:Fetcher;
   RADAR_01?:Fetcher; RADAR_02?:Fetcher; RADAR_03?:Fetcher; RADAR_04?:Fetcher;
   TESTER_01?:Fetcher; TESTER_02?:Fetcher; TESTER_03?:Fetcher; OPTIMIZER?:Fetcher;
-  CLUSTER_INTERNAL_TOKEN?:string; RADAR_TOKEN?:string; TESTER_TOKEN?:string; RADAR_HOSTS_JSON?:string; CORE_HOSTS_JSON?:string; EMERGENCY_FALLBACK_CONFIGS?:string;
+  CLUSTER_INTERNAL_TOKEN?:string; RADAR_TOKEN?:string; TESTER_TOKEN?:string; RADAR_HOSTS_JSON?:string; CORE_HOSTS_JSON?:string; EMERGENCY_FALLBACK_CONFIGS?:string; ZERYNX_EMERGENCY_FALLBACK_CONFIGS?:string;
 }
 const json=(body:unknown,status=200,extraHeaders:Record<string,string>={})=>Response.json(body,{status,headers:{"cache-control":"no-store",...extraHeaders}});
 function corsHeaders(request:Request,env:Env):Record<string,string>{
@@ -241,10 +241,8 @@ export default {
    return json({ok:true,role:"coordinator",cluster:"ZERYNX CORE QUAD",status:"ready",readiness_scope:"coordinator_runtime",main_worker_count:19,total_worker_count:24},200,corsHeaders(request,env));
   }
   if(request.method==="GET"&&url.pathname==="/api/v1/emergency-fallback"){
-   const healthy=await getHealthyCoreBindings(env);
-   if(healthy.length)return json({ok:false,error:"PRIMARY_CORE_POOL_AVAILABLE"},409);
-   const rawFallback=String(env.EMERGENCY_FALLBACK_CONFIGS||"").replace(/\r\n/g,"\n").replace(/\r/g,"\n");
-   if(!rawFallback.trim())return json({ok:false,error:"EMERGENCY_FALLBACK_NOT_CONFIGURED"},503);
+   const rawFallback=String(env.ZERYNX_EMERGENCY_FALLBACK_CONFIGS??env.EMERGENCY_FALLBACK_CONFIGS??"");
+   if(!rawFallback.length)return json({ok:false,error:"EMERGENCY_FALLBACK_NOT_CONFIGURED"},503,corsHeaders(request,env));
    // Display the protected secret exactly as entered; do not parse or validate it.
    const configurations=[{
     id:"emergency-raw",
@@ -252,7 +250,7 @@ export default {
     protocol:"emergency-raw",
     uri:rawFallback
    }];
-   return json({ok:true,role:"emergency-fallback",shared_endpoint:true,country_specific:false,configurations},200,corsHeaders(request,env));
+   return json({ok:true,role:"emergency-fallback",shared_endpoint:true,country_specific:false,raw_config:rawFallback,configurations},200,corsHeaders(request,env));
   }
   if(request.method==="GET"&&url.pathname==="/api/v1/health"){
    const coreSlots = activeCoreBindings(env);
