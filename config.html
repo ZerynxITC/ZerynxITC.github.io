@@ -287,17 +287,17 @@ $("copyDiagnostic").addEventListener("click",async()=>{
  catch{$("copyDiagnostic").textContent="کپی خودکار ممکن نیست؛ گزارش را انتخاب کن.";}
 });
 async function showEmergencyFallback(){
- buildLog("اتصال امن به مخزن خروجی اضطراری زرینیکس…","info");buildProgress(24,"اتصال به مخزن امن");
- const endpoint=API+"/api/v1/emergency-fallback";
+ buildLog("اتصال به خروجی استاتیک GitHub Pages…","info");buildProgress(24,"دریافت از بستر سایت");
+ const endpoint=new URL("emergency-config.json",window.location.href).toString();
  const response=await fetch(endpoint,{method:"GET",cache:"no-store",credentials:"omit",headers:{"cache-control":"no-store","pragma":"no-cache"},signal:AbortSignal.timeout(12000)});
- buildLog("پاسخ سرور اضطراری دریافت شد · HTTP "+response.status,response.ok?"success":"error");buildProgress(62,"دریافت متن کانفیگ");
+ buildLog("پاسخ GitHub Pages دریافت شد · HTTP "+response.status,response.ok?"success":"error");buildProgress(62,"دریافت متن کانفیگ");
  const data=await response.json().catch(()=>null);
  if(!response.ok||!data?.ok)throw new Error(data?.error||("EMERGENCY_HTTP_"+response.status));
  const emergencyText=typeof data.raw_config==="string"?data.raw_config:Array.isArray(data.configurations)?data.configurations.map(item=>String(item?.uri??"")).join("\n"):"";
  if(!emergencyText.length)throw new Error("EMERGENCY_FALLBACK_EMPTY");
  $("feedUrl").textContent="خروجی اضطراری زرینیکس · متن کامل سکرت";
  $("configText").textContent=emergencyText;$("copyConfigs").hidden=false;$("copyConfigs").textContent="کپی کل متن";$("dashboardLink").hidden=true;$("result").classList.add("show");
- buildLog("متن سکرت بدون اعتبارسنجی محتوایی دریافت شد.","success");buildProgress(88,"آماده‌سازی باکس تحویل");
+ buildLog("متن کانفیگ از خروجی سایت دریافت شد؛ بدون اعتبارسنجی محتوا.","success");buildProgress(88,"آماده‌سازی باکس تحویل");
  buildProgress(100,"کانفیگ آماده تحویل است");$("terminalState").textContent="SUCCESS";$("terminalState").style.color="var(--green)";
  $("buildTitle").textContent="کانفیگ زرینیکس آماده است";$("closeBuildBottom").disabled=false;
  buildLog("دریافت کامل شد؛ برای انتقال، «کپی کل متن» را بزن.","success");
@@ -305,7 +305,7 @@ async function showEmergencyFallback(){
 }
 async function generate(serverCode,button){
  clearError();const original=button.innerHTML,started=performance.now();
- buildReport={product:"ZERYNX Config Center",server_code:serverCode,started_at:new Date().toISOString(),user_agent:navigator.userAgent,request_url:API+"/api/v1/emergency-fallback",method:"GET",browser_online:navigator.onLine,network_type:navigator.connection?.effectiveType||null};
+ buildReport={product:"ZERYNX Config Center",server_code:serverCode,started_at:new Date().toISOString(),user_agent:navigator.userAgent,request_url:new URL("emergency-config.json",window.location.href).toString(),method:"GET",browser_online:navigator.onLine,network_type:navigator.connection?.effectiveType||null};
  $("buildLog").replaceChildren();$("buildFailure").hidden=true;$("copyDiagnostic").hidden=true;
  $("copyDiagnostic").innerHTML='<i class="bi bi-clipboard2-check"></i> کپی گزارش برای پشتیبانی';
  $("terminalState").textContent="RUNNING";$("terminalState").style.color="var(--green)";
