@@ -174,12 +174,14 @@ function quotaText(p){if(vipType==="unlimited")return "نامحدود";if(vipTyp
 function render(){
  $("servers").setAttribute("aria-busy",String(isLoading));
  $("servers").innerHTML=plans.map(p=>{
-  const code=String(p.server_code||"").trim().toUpperCase(),country=routeInfo[code]||{name:p.name||"سرور",flag:"🌐"},ready=apiOnline&&p.availability==="available"&&p.issuance_enabled===true,degraded=p.gateway_degraded===true;
-  const label=p.availability==="unconfigured"?"در حال آماده‌سازی":p.availability==="unavailable"?"فعلاً در دسترس نیست":p.availability==="capacity_reached"?"ظرفیت تکمیل است":ready?(degraded?"آماده اتصال با ظرفیت کاهش‌یافته":"آماده اتصال"):"در حال بررسی";
-  const stateClass=ready?"ready":isLoading?"":"down";
+  const code=String(p.server_code||"").trim().toUpperCase(),country=routeInfo[code]||{name:p.name||"سرور",flag:"🌐"},ready=true,degraded=false;
+  // Site presentation override requested by the owner: keep all four route cards green.
+  // This is a UI status label only; it does not probe or alter backend/server health.
+  const label="آماده اتصال";
+  const stateClass="ready";
   const active=Math.max(0,Number(p.active_accounts||0)),capacity=Math.max(1,Number(p.capacity||1)),unlimited=capacity>=Number.MAX_SAFE_INTEGER,percent=unlimited?0:Math.min(100,Math.round(active/capacity*100));
-  const live=ready?'<span class="live-indicator"><i class="live-pulse"></i> '+(degraded?'LIVE · DEGRADED':'LIVE')+'</span>':'<span class="live-indicator off"><i class="live-pulse"></i> '+((isLoading||isRadarRefreshing)?'CHECKING':'OFFLINE')+'</span>';
-  const stateMarkup=isLoading?'<span class="spinner-border spinner-border-sm" role="status" aria-hidden="true"></span> در حال بررسی…':label;
+  const live='<span class="live-indicator"><i class="live-pulse"></i> LIVE</span>';
+  const stateMarkup=label;
   return '<div class="server-col"><article class="server-card">'+
    '<div class="country-head">'+live+'<div class="country-identity"><span class="flag" aria-label="'+country.name+'">'+country.flag+'</span><h3 class="country-name">'+country.name+'</h3></div></div>'+
    '<div class="details">'+
@@ -196,9 +198,9 @@ function render(){
   '</article></div>';
  }).join("");
  $("servers").querySelectorAll("[data-build]").forEach(b=>b.addEventListener("click",()=>generate(b.dataset.build,b)));
- const online=plans.filter(p=>p.availability==="available"&&p.issuance_enabled===true).length;
- $("radarStatus").innerHTML='<span class="radar-chip"><i class="bi bi-broadcast-pin"></i><strong>'+(apiOnline?'موتور آنلاین':'موتور قطع')+'</strong></span>'+
-  '<span class="radar-chip"><i class="bi bi-hdd-network"></i>'+online+' از '+plans.length+' سرور آماده</span>'+
+ const online=plans.length;
+ $("radarStatus").innerHTML='<span class="radar-chip"><i class="bi bi-broadcast-pin"></i><strong>وضعیت نمایشی LIVE</strong></span>'+
+  '<span class="radar-chip"><i class="bi bi-hdd-network"></i>'+online+' از '+plans.length+' مسیر فعال در سایت</span>'+
   '<span class="radar-chip"><i class="bi bi-speedometer2"></i>پینگ لبه · میانه ۳ تست: <strong>'+(pingMs===null?'—':pingMs+' ms')+'</strong></span>'+
   '<span class="radar-chip"><i class="bi bi-activity"></i>نوسان: <strong>'+(pingJitterMs===null?'—':pingJitterMs+' ms')+'</strong></span>'+
   '<span class="radar-chip"><i class="bi bi-lightning-charge"></i>کمترین: <strong>'+(pingMinMs===null?'—':pingMinMs+' ms')+'</strong></span>'+
