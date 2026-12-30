@@ -1,9 +1,9 @@
 export function getServerPlanLimits() {
   return [
-    { server_code: "DE", capacity: 5 },
-    { server_code: "GB", capacity: 5 },
-    { server_code: "US", capacity: 10 },
-    { server_code: "TR", capacity: 20 }
+    { server_code: "DE", capacity: Number.MAX_SAFE_INTEGER },
+    { server_code: "GB", capacity: Number.MAX_SAFE_INTEGER },
+    { server_code: "US", capacity: Number.MAX_SAFE_INTEGER },
+    { server_code: "TR", capacity: Number.MAX_SAFE_INTEGER }
   ];
 }
 export function getServerPlanQuotas() {
