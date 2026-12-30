@@ -40,6 +40,13 @@ jobs:
         uses: actions/upload-pages-artifact@v3
         with:
           path: ./_site
+      # The repository still has Pages set to "Deploy from a branch".
+      # Its built-in Jekyll deployment runs alongside this workflow and used to
+      # overwrite the secret-injected artifact. Let that single built-in run
+      # finish first, then publish the Pages artifact containing the emergency
+      # secret. This is a delay, not an additional API poll or workflow run.
+      - name: Let the branch-based Pages deployment finish
+        run: sleep 90
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v4
