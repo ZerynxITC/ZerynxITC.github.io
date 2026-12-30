@@ -57,6 +57,23 @@ body{background:radial-gradient(ellipse at 82% 0%,#4e66ba42,transparent 37%),rad
 .build-dialog{border-radius:26px;box-shadow:0 35px 110px #000c,inset 0 1px #ffffff10}
 @media(max-width:575.98px){.page-head{padding-top:34px}.section-shell{border-radius:21px}.server-card{border-radius:21px}}
 @media(prefers-reduced-motion:reduce){.server-card,.build-btn,.copy-btn{transition:none}}
+
+/* ZERYNX server cards — reference-inspired information grid */
+.server-card{min-height:0;padding:22px;border-radius:26px;background:radial-gradient(ellipse at 85% 0%,#4c75c52b,transparent 55%),linear-gradient(155deg,#17243a,#10192b);border-color:#344967}
+.country-head{direction:ltr;align-items:center;margin-bottom:20px;min-height:42px}
+.country-identity{display:flex;align-items:center;gap:12px;direction:rtl}
+.country-identity .flag{font-size:2.05rem}
+.country-name{margin:0;font-size:1.35rem;font-weight:900}
+.details{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:0 0 16px;padding:14px;border:1px solid #405474;border-radius:20px;background:#091322aa}
+.detail{min-width:0;min-height:84px;display:flex;flex-direction:column;align-items:flex-start;justify-content:space-between;gap:8px;padding:12px;border:1px solid #34445c;border-radius:16px;background:linear-gradient(145deg,#142238,#101b2c);border-bottom:1px solid #34445c;font-size:.82rem}
+.detail span{color:#91a5bf;font-size:.76rem}
+.detail strong{width:100%;font-size:.92rem;font-weight:850;text-align:right;overflow-wrap:anywhere}
+.account-block{margin:2px 0 14px;padding:12px 13px;border:1px solid #34445c;background:#07101f99;border-radius:15px}
+.account-meta{font-size:.8rem}
+.account-track{height:8px;background:#050b15;border:1px solid #31435c}
+.availability{font-size:.8rem;margin:0 0 13px;min-height:20px}
+.build-btn{min-height:58px;border-radius:16px;font-size:1.04rem;box-shadow:0 8px 24px #4e8dd522}
+@media(max-width:575.98px){.server-card{padding:18px;border-radius:23px}.details{gap:8px;padding:11px}.detail{min-height:78px;padding:10px}.detail strong{font-size:.86rem}.country-name{font-size:1.25rem}}
 </style>
 <link rel="manifest" href="/manifest.webmanifest">
 </head>
@@ -164,13 +181,14 @@ function render(){
   const live=ready?'<span class="live-indicator"><i class="live-pulse"></i> '+(degraded?'LIVE · DEGRADED':'LIVE')+'</span>':'<span class="live-indicator off"><i class="live-pulse"></i> '+((isLoading||isRadarRefreshing)?'CHECKING':'OFFLINE')+'</span>';
   const stateMarkup=isLoading?'<span class="spinner-border spinner-border-sm" role="status" aria-hidden="true"></span> در حال بررسی…':label;
   return '<div class="server-col"><article class="server-card">'+
-   '<div class="country-head">'+live+'<span class="flag" aria-label="'+country.name+'">'+country.flag+'</span></div>'+
-   '<h3 class="country-name">'+country.name+'</h3>'+
+   '<div class="country-head">'+live+'<div class="country-identity"><span class="flag" aria-label="'+country.name+'">'+country.flag+'</span><h3 class="country-name">'+country.name+'</h3></div></div>'+
    '<div class="details">'+
-    '<div class="detail"><span>پروتکل فعال</span><strong>'+(p.protocol||"VLESS")+'</strong></div>'+
-    '<div class="detail"><span>حجم طرح</span><strong>'+quotaText(p)+'</strong></div>'+
-    '<div class="detail"><span>اعتبار</span><strong>'+expiryText(p)+'</strong></div>'+
-    '<div class="detail"><span>پینگ لبه مشترک</span><strong>'+(pingMs===null?'در حال سنجش':pingMs+' ms · نوسان '+pingJitterMs+' ms')+'</strong></div>'+
+    '<div class="detail"><span>پروتکل</span><strong>'+(p.protocol||"VLESS")+'</strong></div>'+
+    '<div class="detail"><span>حجم اشتراک</span><strong>'+quotaText(p)+'</strong></div>'+
+    '<div class="detail"><span>پروفایل اتصال</span><strong>'+Number(p.profile_count||0).toLocaleString("fa-IR")+' پروفایل</strong></div>'+
+    '<div class="detail"><span>انتقال</span><strong>'+(p.transport||p.transport_mode||"—")+'</strong></div>'+
+    '<div class="detail"><span>ظرفیت پلن</span><strong>'+(unlimited?'نامحدود':capacity.toLocaleString("fa-IR")+' اکانت')+'</strong></div>'+
+    '<div class="detail"><span>اعتبار اشتراک</span><strong>'+expiryText(p)+'</strong></div>'+
    '</div>'+
    '<div class="account-block"><div class="account-meta"><span>اکانت‌های فعال</span><strong>'+active.toLocaleString("fa-IR")+' از '+(unlimited?'نامحدود':capacity.toLocaleString("fa-IR"))+'</strong></div><div class="account-track" role="progressbar" aria-valuenow="'+active+'" aria-valuemin="0" aria-valuemax="'+capacity+'"><span style="width:'+percent+'%"></span></div></div>'+
    '<div class="availability '+stateClass+'">'+stateMarkup+'</div>'+
