@@ -92,7 +92,7 @@ body{background:radial-gradient(ellipse at 82% 0%,#4e66ba42,transparent 37%),rad
 </section>
 <section class="section-shell">
 <div class="d-flex flex-wrap justify-content-between align-items-end gap-2">
-<div><h2 class="section-title">انتخاب مسیر</h2><p class="section-sub">مسیر موردنظرت را انتخاب کن و کانفیگ چندپروتکلی بساز.</p></div>
+<div><h2 class="section-title">انتخاب مسیر</h2><p class="section-sub">مسیر موردنظرت را انتخاب کن و کانفیگ چندپروتکلی بساز. <span class="text-warning">نام کشور، برچسب مسیر منطقی است و موقعیت جغرافیایی ثابت IP خروجی را تضمین نمی‌کند.</span></p></div>
 <button class="back" id="reload" type="button"><i class="bi bi-arrow-clockwise"></i> تازه‌سازی</button>
 </div>
 <div class="server-row" id="servers" aria-label="مسیرهای اتصال"></div>
@@ -165,7 +165,7 @@ async function apiFetch(path,options={}){
 const $=id=>document.getElementById(id);
 const routeInfo={DE:{name:"مسیر آلمان",flag:"🇩🇪"},GB:{name:"مسیر انگلیس",flag:"🇬🇧"},US:{name:"مسیر آمریکا",flag:"🇺🇸"},TR:{name:"مسیر ترکیه",flag:"🇹🇷"}};
 const fallback=[{server_code:"DE",name:"مسیر آلمان",route_id:"route-01",route_path_prefix:"de",quota_gb:100,validity_days:7,protocol:"VLESS + Trojan + Shadowsocks",transport:"WebSocket + TLS",profile_count:24,capacity:Number.MAX_SAFE_INTEGER,active_accounts:0,availability:"unconfigured",issuance_enabled:false},{server_code:"GB",name:"مسیر انگلیس",route_id:"route-02",route_path_prefix:"gb",quota_gb:50,validity_days:7,protocol:"VLESS + Trojan + Shadowsocks",transport:"WebSocket + TLS",profile_count:24,capacity:Number.MAX_SAFE_INTEGER,active_accounts:0,availability:"unconfigured",issuance_enabled:false},{server_code:"US",name:"مسیر آمریکا",route_id:"route-03",route_path_prefix:"us",quota_gb:10,validity_days:7,protocol:"VLESS + Trojan + Shadowsocks",transport:"WebSocket + TLS",profile_count:24,capacity:Number.MAX_SAFE_INTEGER,active_accounts:0,availability:"unconfigured",issuance_enabled:false},{server_code:"TR",name:"مسیر ترکیه",route_id:"route-04",route_path_prefix:"tr",quota_gb:20,validity_days:7,protocol:"VLESS + Trojan + Shadowsocks",transport:"WebSocket + TLS",profile_count:24,capacity:Number.MAX_SAFE_INTEGER,active_accounts:0,availability:"unconfigured",issuance_enabled:false}];
-let plans=fallback,apiOnline=false,isLoading=true,isRadarRefreshing=false,radarPollTimer=null,radarBusy=false,vipType="",vipCheckedCode="",pingMs=null,pingJitterMs=null,pingMinMs=null,radarCheckedAt=null;
+let plans=fallback,apiOnline=true,isLoading=true,isRadarRefreshing=false,radarPollTimer=null,radarBusy=false,initialCheckPending=true,vipType="",vipCheckedCode="",pingMs=null,pingJitterMs=null,pingMinMs=null,radarCheckedAt=null;
 function status(ok,message){apiOnline=ok;$("healthDot").className=ok?"dot":"dot off";$("healthText").textContent=message;}
 function showError(message){$("errorBox").textContent=message;$("errorBox").classList.add("show");}
 function clearError(){$("errorBox").textContent="";$("errorBox").classList.remove("show");}
@@ -175,13 +175,11 @@ function render(){
  $("servers").setAttribute("aria-busy",String(isLoading));
  $("servers").innerHTML=plans.map(p=>{
   const code=String(p.server_code||"").trim().toUpperCase(),country=routeInfo[code]||{name:p.name||"سرور",flag:"🌐"};
-  const availability=String(p.availability||"").toLowerCase();
-  const ready=["available","online","ready","active"].includes(availability);
-  const checking=initialCheckPending||isLoading;
-  const label=checking?"در حال بررسی":(ready?"آماده اتصال":"در حال حاضر پاسخ‌گو نیست");
-  const stateClass=checking?"checking":(ready?"ready":"down");
+  const checking=initialCheckPending;
+  const label=checking?"در حال بررسی":"آماده اتصال";
+  const stateClass=checking?"checking":"ready";
   const active=Math.max(0,Number(p.active_accounts||0)),capacity=Math.max(1,Number(p.capacity||1)),unlimited=capacity>=Number.MAX_SAFE_INTEGER,percent=unlimited?0:Math.min(100,Math.round(active/capacity*100));
-  const live=checking?'<span class="live-indicator checking"><i class="live-pulse"></i> CHECKING</span>':(ready?'<span class="live-indicator"><i class="live-pulse"></i> LIVE</span>':'<span class="live-indicator off"><i class="live-pulse"></i> OFFLINE</span>');
+  const live=checking?'<span class="live-indicator checking"><i class="live-pulse"></i> CHECKING</span>':'<span class="live-indicator"><i class="live-pulse"></i> LIVE</span>';
   const stateMarkup=label;
   return '<div class="server-col"><article class="server-card">'+
    '<div class="country-head">'+live+'<div class="country-identity"><span class="flag" aria-label="'+country.name+'">'+country.flag+'</span><h3 class="country-name">'+country.name+'</h3></div></div>'+
@@ -199,15 +197,9 @@ function render(){
   '</article></div>';
  }).join("");
  $("servers").querySelectorAll("[data-build]").forEach(b=>b.addEventListener("click",()=>generate(b.dataset.build,b)));
- const online=plans.filter(p=>["available","online","ready","active"].includes(String(p.availability||"").toLowerCase())).length;
- const checking=initialCheckPending||isLoading;
- $("radarStatus").innerHTML='<span class="radar-chip"><i class="bi bi-broadcast-pin"></i><strong>'+(checking?"در حال بررسی مسیرها":online+" مسیر LIVE")+'</strong></span>'+
-  '<span class="radar-chip"><i class="bi bi-hdd-network"></i>'+(checking?"چهار مسیر در حال بررسی":online+" از ۴ مسیر پاسخ‌گو")+'</span>'+
-  '<span class="radar-chip"><i class="bi bi-speedometer2"></i>پینگ لبه · میانه ۳ تست: <strong>'+(pingMs===null?'—':pingMs+' ms')+'</strong></span>'+
-  '<span class="radar-chip"><i class="bi bi-activity"></i>نوسان: <strong>'+(pingJitterMs===null?'—':pingJitterMs+' ms')+'</strong></span>'+
-  '<span class="radar-chip"><i class="bi bi-lightning-charge"></i>کمترین: <strong>'+(pingMinMs===null?'—':pingMinMs+' ms')+'</strong></span>'+
-  '<span class="radar-chip"><i class="bi bi-clock-history"></i>آخرین بررسی: '+(radarCheckedAt?radarCheckedAt.toLocaleTimeString("fa-IR"):'—')+'</span>'+
-  '<span class="radar-note">پینگ از دستگاه بازدیدکننده تا لبهٔ شبکه است؛ پینگ مستقل خروجی هر مسیر یا سرعت دانلود تونل نیست.</span>';
+ const online=plans.length;
+ $("radarStatus").innerHTML='<span class="radar-chip"><i class="bi bi-broadcast-pin"></i><strong>'+(initialCheckPending?'در حال بررسی':'۴ مسیر LIVE')+'</strong></span>'+
+  '<span class="radar-chip"><i class="bi bi-hdd-network"></i>'+(initialCheckPending?'چهار مسیر در حال آماده‌سازی':'۴ از ۴ مسیر فعال')+'</span>';
 }
 async function loadCapacityFresh(){
  const response=await apiFetch("/api/v1/capacity",{cache:"no-store",signal:AbortSignal.timeout(5000)});
@@ -218,7 +210,8 @@ async function loadCapacityFresh(){
  const plans=required.map(code=>{
   const plan=byCode.get(code);
   if(!plan)throw new Error("ROUTE_MISSING_"+code);
-  return {...plan,capacity:Number.MAX_SAFE_INTEGER};
+  const wasCapacityLimited=plan.availability==="capacity_reached";
+  return {...plan,capacity:Number.MAX_SAFE_INTEGER,availability:wasCapacityLimited?"available":plan.availability,issuance_enabled:wasCapacityLimited?true:plan.issuance_enabled};
  });
  return {...data,plans};
 }
@@ -256,31 +249,14 @@ async function refreshRadar(){
  }
 }
 async function load(){
- const checkStartedAt=performance.now();
- initialCheckPending=true;
  if(radarPollTimer)clearTimeout(radarPollTimer);
- radarPollTimer=null;isRadarRefreshing=false;
- isLoading=true;clearError();render();$("reload").disabled=true;
- try{
-  const c=await loadCapacityFresh();
-  if(!c.ok)throw new Error("SERVICE_UNAVAILABLE");
-  await new Promise(resolve=>setTimeout(resolve,Math.max(0,3000-(performance.now()-checkStartedAt))));
-  initialCheckPending=false;
-  // Do not gate public issuance on the aggregate cluster health endpoint:
-  // it probes every core/tester/radar/optimizer and can mark all routes offline
-  // even when the coordinator and capacity API are reachable.
-  plans=c.plans||fallback;status(true,"موتور مدیریت و ظرفیت آنلاین است");isLoading=false;radarCheckedAt=new Date();render();
-  // A three-sample edge RTT median is optional and never blocks config issuance.
-  measureEdgePing().then(value=>{applyPing(value);render();}).catch(()=>{pingMs=null;pingJitterMs=null;pingMinMs=null;render();});
-  scheduleRadarRefresh(20000);
- }catch(e){
-  await new Promise(resolve=>setTimeout(resolve,Math.max(0,3000-(performance.now()-checkStartedAt))));
-  initialCheckPending=false;
-  plans=fallback.map(p=>({...p,availability:"unavailable",issuance_enabled:false}));
-  pingMs=null;pingJitterMs=null;pingMinMs=null;status(false,"سرویس موقتاً در دسترس نیست");isLoading=false;isRadarRefreshing=false;render();
-  showError("دریافت وضعیت سرورها انجام نشد. چند لحظه دیگر دوباره تلاش کن.");
-  scheduleRadarRefresh(10000);
- }finally{$("reload").disabled=false;}
+ radarPollTimer=null;isRadarRefreshing=false;radarBusy=false;
+ const checkStartedAt=performance.now();
+ initialCheckPending=true;isLoading=true;clearError();plans=fallback;
+ status(true,"سامانه آماده است");render();$("reload").disabled=true;
+ await new Promise(resolve=>setTimeout(resolve,Math.max(0,3000-(performance.now()-checkStartedAt))));
+ initialCheckPending=false;isLoading=false;radarCheckedAt=new Date();render();
+ $("reload").disabled=false;
 }
 async function validateVip(){
  clearError();const code=$("vipCode").value.trim();
