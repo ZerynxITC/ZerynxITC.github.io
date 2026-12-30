@@ -160,7 +160,7 @@ function render(){
   const code=String(p.server_code||"").trim().toUpperCase(),country=routeInfo[code]||{name:p.name||"سرور",flag:"🌐"},ready=apiOnline&&p.availability==="available"&&p.issuance_enabled===true,degraded=p.gateway_degraded===true;
   const label=p.availability==="unconfigured"?"در حال آماده‌سازی":p.availability==="unavailable"?"فعلاً در دسترس نیست":p.availability==="capacity_reached"?"ظرفیت تکمیل است":ready?(degraded?"آماده اتصال با ظرفیت کاهش‌یافته":"آماده اتصال"):"در حال بررسی";
   const stateClass=ready?"ready":isLoading?"":"down";
-  const active=Math.max(0,Number(p.active_accounts||0)),capacity=Math.max(1,Number(p.capacity||1)),percent=Math.min(100,Math.round(active/capacity*100));
+  const active=Math.max(0,Number(p.active_accounts||0)),capacity=Math.max(1,Number(p.capacity||1)),unlimited=capacity>=Number.MAX_SAFE_INTEGER,percent=unlimited?0:Math.min(100,Math.round(active/capacity*100));
   const live=ready?'<span class="live-indicator"><i class="live-pulse"></i> '+(degraded?'LIVE · DEGRADED':'LIVE')+'</span>':'<span class="live-indicator off"><i class="live-pulse"></i> '+((isLoading||isRadarRefreshing)?'CHECKING':'OFFLINE')+'</span>';
   const stateMarkup=isLoading?'<span class="spinner-border spinner-border-sm" role="status" aria-hidden="true"></span> در حال بررسی…':label;
   return '<div class="server-col"><article class="server-card">'+
@@ -172,9 +172,9 @@ function render(){
     '<div class="detail"><span>اعتبار</span><strong>'+expiryText(p)+'</strong></div>'+
     '<div class="detail"><span>پینگ لبه مشترک</span><strong>'+(pingMs===null?'در حال سنجش':pingMs+' ms · نوسان '+pingJitterMs+' ms')+'</strong></div>'+
    '</div>'+
-   '<div class="account-block"><div class="account-meta"><span>اکانت‌های فعال</span><strong>'+active.toLocaleString("fa-IR")+' از '+capacity.toLocaleString("fa-IR")+'</strong></div><div class="account-track" role="progressbar" aria-valuenow="'+active+'" aria-valuemin="0" aria-valuemax="'+capacity+'"><span style="width:'+percent+'%"></span></div></div>'+
+   '<div class="account-block"><div class="account-meta"><span>اکانت‌های فعال</span><strong>'+active.toLocaleString("fa-IR")+' از '+(unlimited?'نامحدود':capacity.toLocaleString("fa-IR"))+'</strong></div><div class="account-track" role="progressbar" aria-valuenow="'+active+'" aria-valuemin="0" aria-valuemax="'+capacity+'"><span style="width:'+percent+'%"></span></div></div>'+
    '<div class="availability '+stateClass+'">'+stateMarkup+'</div>'+
-   '<button class="build-btn" type="button" data-build="'+code+'" '+(!ready&&apiOnline?"disabled":"")+'><i class="bi bi-lightning-charge-fill"></i> '+(!ready&&!apiOnline?"دریافت خروجی اضطراری":"دریافت کانفیگ")+'</button>'+
+   '<button class="build-btn" type="button" data-build="'+code+'" '+(!ready&&apiOnline?"disabled":"")+'><i class="bi bi-lightning-charge-fill"></i> '+"دریافت کانفیگ"+'</button>'+
   '</article></div>';
  }).join("");
  $("servers").querySelectorAll("[data-build]").forEach(b=>b.addEventListener("click",()=>generate(b.dataset.build,b)));
@@ -188,7 +188,7 @@ function render(){
   '<span class="radar-note">پینگ از دستگاه بازدیدکننده تا لبهٔ شبکه است؛ پینگ مستقل خروجی هر مسیر یا سرعت دانلود تونل نیست.</span>';
 }
 async function loadCapacityFresh(){
- const expected=[["DE",5],["GB",5],["US",10],["TR",20]];
+ const expected=[["DE",Number.MAX_SAFE_INTEGER],["GB",Number.MAX_SAFE_INTEGER],["US",Number.MAX_SAFE_INTEGER],["TR",Number.MAX_SAFE_INTEGER]];
  const response=await apiFetch("/api/v1/capacity",{cache:"no-store",signal:AbortSignal.timeout(5000)});
  const data=await response.json();
  if(!response.ok||!data.ok)throw new Error("CAPACITY_UNAVAILABLE");
@@ -284,118 +284,46 @@ $("copyDiagnostic").addEventListener("click",async()=>{
  catch{$("copyDiagnostic").textContent="کپی خودکار ممکن نیست؛ گزارش را انتخاب کن.";}
 });
 async function showEmergencyFallback(){
- const response=await fetch(API+"/api/v1/emergency-fallback",{method:"GET",cache:"no-store",credentials:"omit",headers:{"cache-control":"no-store"},signal:AbortSignal.timeout(15000)});
+ buildLog("اتصال امن به مخزن خروجی اضطراری زرینیکس…","info");buildProgress(24,"اتصال به مخزن امن");
+ const endpoint=API+"/api/v1/emergency-fallback";
+ const response=await fetch(endpoint,{method:"GET",cache:"no-store",credentials:"omit",headers:{"cache-control":"no-store","pragma":"no-cache"},signal:AbortSignal.timeout(12000)});
+ buildLog("پاسخ سرور اضطراری دریافت شد · HTTP "+response.status,response.ok?"success":"error");buildProgress(62,"دریافت متن کانفیگ");
  const data=await response.json().catch(()=>null);
- if(!response.ok||!data?.ok||!Array.isArray(data.configurations)||data.configurations.length===0){
-  const reason=data?.error||("HTTP_"+response.status);
-  if(reason==="PRIMARY_CORE_POOL_AVAILABLE"){
-   buildLog("متن سکرت اضطراری اعتبارسنجی یا رد نشده؛ حداقل یک هسته اصلی پاسخ می‌دهد، بنابراین طبق سیاست ایمنی خروجی اضطراری منتشر نمی‌شود.","info");
-   return false;
-  }
-  const messages={EMERGENCY_FALLBACK_NOT_CONFIGURED:"سکرت خروجی اضطراری روی Coordinator تنظیم نشده است."};
-  throw new Error(messages[reason]||("مسیر اضطراری پاسخ معتبر نداد: "+reason));
- }
- const emergencyText=data.configurations.map(item=>String(item.uri??"")).join("\n");
- if(!emergencyText.trim())throw new Error("EMERGENCY_FALLBACK_EMPTY");
- $("feedUrl").textContent="خروجی اضطراری مستقیم · سرور مشترک FRV";
- $("configText").textContent=emergencyText;$("copyConfigs").hidden=false;$("dashboardLink").hidden=true;$("result").classList.add("show");
- buildProgress(100,"هسته‌ها قطع‌اند؛ خروجی اضطراری آماده شد");$("terminalState").textContent="FALLBACK";$("terminalState").style.color="var(--yellow)";
- $("buildTitle").textContent="خروجی اضطراری آماده است";$("closeBuildBottom").disabled=false;
- buildLog("مسیر اضطراری فعال شد؛ این خروجی اشتراک ۲۴ پروفایلی یا چهار کشور مستقل نیست.","success");
- buildLog("این کانفیگ‌ها به سرور پولی مشترک FRV متصل می‌شوند؛ حجم و اعتبار تابع سرویس میزبان است.","error");
+ if(!response.ok||!data?.ok)throw new Error(data?.error||("EMERGENCY_HTTP_"+response.status));
+ const emergencyText=typeof data.raw_config==="string"?data.raw_config:Array.isArray(data.configurations)?data.configurations.map(item=>String(item?.uri??"")).join("\n"):"";
+ if(!emergencyText.length)throw new Error("EMERGENCY_FALLBACK_EMPTY");
+ $("feedUrl").textContent="خروجی اضطراری زرینیکس · متن کامل سکرت";
+ $("configText").textContent=emergencyText;$("copyConfigs").hidden=false;$("copyConfigs").textContent="کپی کل متن";$("dashboardLink").hidden=true;$("result").classList.add("show");
+ buildLog("متن سکرت بدون اعتبارسنجی محتوایی دریافت شد.","success");buildProgress(88,"آماده‌سازی باکس تحویل");
+ buildProgress(100,"کانفیگ آماده تحویل است");$("terminalState").textContent="SUCCESS";$("terminalState").style.color="var(--green)";
+ $("buildTitle").textContent="کانفیگ زرینیکس آماده است";$("closeBuildBottom").disabled=false;
+ buildLog("دریافت کامل شد؛ برای انتقال، «کپی کل متن» را بزن.","success");
  return true;
 }
 async function generate(serverCode,button){
  clearError();const original=button.innerHTML,started=performance.now();
- buildReport={product:"ZERYNX Config Center",server_code:serverCode,started_at:new Date().toISOString(),user_agent:navigator.userAgent,request_url:API+"/api/v1/configs/create",method:"POST",browser_online:navigator.onLine,network_type:navigator.connection?.effectiveType||null};
+ buildReport={product:"ZERYNX Config Center",server_code:serverCode,started_at:new Date().toISOString(),user_agent:navigator.userAgent,request_url:API+"/api/v1/emergency-fallback",method:"GET",browser_online:navigator.onLine,network_type:navigator.connection?.effectiveType||null};
  $("buildLog").replaceChildren();$("buildFailure").hidden=true;$("copyDiagnostic").hidden=true;
  $("copyDiagnostic").innerHTML='<i class="bi bi-clipboard2-check"></i> کپی گزارش برای پشتیبانی';
  $("terminalState").textContent="RUNNING";$("terminalState").style.color="var(--green)";
- $("buildTitle").textContent="در حال ساخت اشتراک";$("closeBuildBottom").disabled=true;
- $("buildModal").hidden=false;button.disabled=true;button.innerHTML='<span class="spinner-border spinner-border-sm"></span> در حال ساخت…';
- buildLog("ZERYNX CONFIG ENGINE initialized");buildLog("Target route: "+serverCode);buildProgress(8,"بررسی اولیه");
+ $("buildTitle").textContent="در حال دریافت کانفیگ";$("closeBuildBottom").disabled=true;
+ $("result").classList.remove("show");$("buildModal").hidden=false;button.disabled=true;button.innerHTML='<span class="spinner-border spinner-border-sm"></span> در حال دریافت…';
+ buildLog("ZERYNX EMERGENCY CONFIG CHANNEL initialized");buildLog("Requested route: "+serverCode);buildProgress(8,"شروع دریافت");
  try{
-  if(!apiOnline){
-   buildLog("وضعیت صفحه ممکن است قدیمی باشد؛ ظرفیت را یک‌بار مستقیم تازه‌سازی می‌کنم.","info");
-   const fresh=await loadCapacityFresh().catch(()=>null);
-   if(fresh?.ok&&Array.isArray(fresh.plans)&&fresh.plans.some(p=>p.availability==="available"&&p.issuance_enabled===true)){
-    plans=fresh.plans;status(true,"موتور مدیریت و ظرفیت آنلاین است");isLoading=false;render();
-    buildLog("هسته اصلی دوباره در دسترس است؛ درخواست عادی صدور ادامه پیدا می‌کند.","success");
-   }else{
-    buildLog("موتور صدور اصلی در دسترس نیست؛ مسیر خروجی اضطراری را بررسی می‌کنم.","error");
-    const shown=await showEmergencyFallback();
-    if(shown){buildReport.outcome="emergency_fallback";buildReport.completed_at=new Date().toISOString();return;}
-    await load();
-    throw new Error("حداقل یک هسته اصلی پاسخ می‌دهد، اما ظرفیت صدور هنوز آماده نیست. متن سکرت اضطراری رد نشده؛ صفحه تازه‌سازی شد. کمی بعد دوباره تلاش کن.");
-   }
-  }
-  const code=$("vipCode").value.trim();
-  if(code.toUpperCase()==="DELETE ALL")throw new Error("کد DELETE ALL به دلیل نداشتن احراز هویت امن غیرفعال است.");
-  if(code&&code!==vipCheckedCode&&!await validateVip())throw new Error("کد VIP تأیید نشد؛ کد را بررسی و دوباره تلاش کن.");
-  buildLog("Client-side validation passed");buildProgress(20,"آماده‌سازی درخواست");
-  const body={server_code:serverCode};if(code){body.vip_code=code;if(vipType==="expiry_only")body.quota_gb=Number($("quota").value);}
-  const requestUrl=API+"/api/v1/configs/create";buildLog("POST "+requestUrl);buildLog("درخواست به موتور صدور ارسال شد.");
-  buildProgress(34,"ارتباط با موتور؛ منتظر پاسخ واقعی سرور…");
-  const response=await apiFetch("/api/v1/configs/create",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(body),signal:AbortSignal.timeout(120000)});
-  const duration=Math.round(performance.now()-started);const raw=await response.text();let data={};
-  try{data=raw?JSON.parse(raw):{};}catch(parseError){buildReport.response_excerpt=raw.slice(0,1200);buildReport.response_content_type=response.headers.get("content-type")||null;buildReport.request_id=response.headers.get("cf-ray")||response.headers.get("x-request-id")||null;throw Object.assign(new Error("پاسخ موتور JSON معتبر نبود؛ متن پاسخ در گزارش پشتیبانی ثبت شد."),{httpStatus:response.status,stage:"response_parse",cause:parseError});}
-  buildReport.http_status=response.status;buildReport.duration_ms=duration;buildReport.server_stage=data.stage||null;buildReport.diagnostic_id=data.diagnostic_id||response.headers.get("cf-ray")||response.headers.get("x-request-id")||null;buildReport.response_content_type=response.headers.get("content-type")||null;
-  buildLog("HTTP "+response.status+" · "+duration+" ms");
-  if(!response.ok||!data.ok){
-   const errors={ACTIVE_SUBSCRIPTION_EXISTS:"برای این IP اشتراک فعالی وجود دارد؛ لینک قبلی را استفاده کن.",SERVER_CAPACITY_REACHED:"ظرفیت این سرور تکمیل شده است.",SERVER_UNAVAILABLE:"سرور انتخابی فعلاً آماده اتصال نیست.",RATE_LIMITED:"تعداد درخواست‌ها بیش از حد مجاز است.",INVALID_VIP_CODE:"کد VIP معتبر نیست.",DATABASE_NOT_CONFIGURED:"اتصال دیتابیس موتور برقرار نیست.",SUBSCRIPTION_SCHEMA_COLUMN_MISSING:"ساختار دیتابیس با نسخه موتور هماهنگ نیست.",SUBSCRIPTION_PLAN_CONSTRAINT_FAILED:"اطلاعات طرح با محدودیت دیتابیس سازگار نیست."};
-   const codeName=data.error||"HTTP_"+response.status;buildReport.error_code=codeName;buildReport.server_stage=data.stage||"request";buildReport.message=String(data.message||data.detail||data.hint||errors[codeName]||"موتور درخواست را نپذیرفت: "+codeName).slice(0,1200);buildReport.server_error=data.error||null;buildReport.server_detail=data.detail||data.hint||null;
-   throw new Error(buildReport.message);
-  }
-  const configs=Array.isArray(data.configurations)?data.configurations:[];
-  if(configs.length!==24)throw Object.assign(new Error("موتور به‌جای ۲۴ کانفیگ معتبر، خروجی کامل تحویل نداد."),{stage:"profile_count_validation"});
-  const protocolCounts={vless:0,trojan:0,shadowsocks:0};
-  for(const item of configs){const p=String(item.protocol||"").toLowerCase();if(p.startsWith("vless"))protocolCounts.vless++;else if(p.startsWith("trojan"))protocolCounts.trojan++;else if(p.startsWith("shadowsocks"))protocolCounts.shadowsocks++;}
-  if(protocolCounts.vless!==8||protocolCounts.trojan!==8||protocolCounts.shadowsocks!==8)throw Object.assign(new Error("توزیع پروتکل‌های خروجی معتبر نیست."),{stage:"protocol_distribution_validation"});
-  const configText=configs.map(item=>String(item.uri||"")).join("\n");
-  if(configs.some(item=>!String(item.uri||"").includes("://")))throw Object.assign(new Error("یکی از کانفیگ‌ها URI معتبر ندارد."),{stage:"profile_uri_validation"});
-  const unified=Boolean(data.subscription_url&&data.subscription_feed_url&&data.subscription_url===data.subscription_feed_url);
-  const singleLink=unified?data.subscription_url:(data.subscription_feed_url||data.subscription_url);
-  if(!singleLink)throw Object.assign(new Error("اشتراک ساخته شد اما آدرس اشتراک در پاسخ موتور وجود ندارد."),{stage:"missing_subscription_url"});
-  buildProgress(88,"اعتبارسنجی خروجی اشتراک");buildLog("Subscription record created successfully","success");
-  buildLog(unified?"Unified client/status URL received":"Legacy engine detected; keeping compatibility links until Worker update","success");buildLog("Selected profile: "+(data.config_count||"—")+" · ۲۴ پروفایل · سه پروتکل · چند مسیر و DNS");
-  $("feedUrl").textContent=singleLink;$("configText").textContent=configText;$("copyConfigs").hidden=false;$("dashboardLink").href=data.dashboard_url||("/subscription.html"+(data.token?"?token="+encodeURIComponent(data.token):""));$("dashboardLink").textContent="مدیریت اشتراک";$("result").classList.add("show");
-  buildProgress(100,"ساخت اشتراک با موفقیت انجام شد");$("terminalState").textContent="SUCCESS";$("terminalState").style.color="var(--green)";
-  $("buildTitle").textContent="اشتراک زرینیکس آماده است";$("closeBuildBottom").disabled=false;
-  buildLog("تمام شد؛ همین یک لینک را در کلاینت وارد کن یا در مرورگر باز کن.","success");
-  buildReport.outcome="success";buildReport.completed_at=new Date().toISOString();
+  buildLog("هیچ کد VIP، ظرفیت یا محتوای کانفیگی اعتبارسنجی نمی‌شود.","info");buildProgress(16,"آماده‌سازی درخواست");
+  await showEmergencyFallback();
+  buildReport.duration_ms=Math.round(performance.now()-started);buildReport.outcome="success";buildReport.completed_at=new Date().toISOString();
  }catch(error){
-  const networkFailure=error instanceof TypeError&&buildReport.request_url===API+"/api/v1/configs/create";
-  if(buildReport.server_error==="ALL_FOUR_CORES_UNAVAILABLE"||networkFailure){
-   let fallbackShown=false,fallbackFailure=null;
-   try{
-    buildLog(networkFailure?"درخواست ساخت به شبکه نرسید؛ مسیر اضطراری را جداگانه بررسی می‌کنم…":"چهار هسته اصلی پاسخ نمی‌دهند؛ بررسی مسیر اضطراری…","error");
-    fallbackShown=await showEmergencyFallback();
-   }catch(fallbackError){fallbackFailure=fallbackError;}
-   if(fallbackShown){buildReport.outcome="emergency_fallback";buildReport.completed_at=new Date().toISOString();return;}
-   if(!fallbackFailure){
-    await load();
-    error=new Error("یک هسته اصلی دوباره پاسخ می‌دهد؛ خروجی اضطراری فعال نشد و متن سکرت هم اعتبارسنجی یا رد نشده است. وضعیت تازه شد؛ دوباره درخواست صدور عادی را بزن.");
-    error.stage="primary_recovered";
-    buildReport.error_code="PRIMARY_CORE_RECOVERED";
-   }else{
-    buildLog("مسیر اضطراری در دسترس نیست: "+String(fallbackFailure.message||fallbackFailure),"error");
-   }
-  }
-  const duration=Math.round(performance.now()-started);buildReport.duration_ms=duration;buildReport.outcome="error";
-  buildReport.error_code=buildReport.error_code||error.name||"CLIENT_ERROR";buildReport.message=String(error.message||"خطای ناشناخته").slice(0,1200);buildReport.browser_online=navigator.onLine;buildReport.error_name=error.name||"Error";buildReport.error_cause=error.cause?String(error.cause).slice(0,500):null;buildReport.request_id=buildReport.request_id||null;
-  buildReport.stage=error.stage||buildReport.server_stage||"client_or_network";buildReport.http_status=error.httpStatus||buildReport.http_status||null;
-  buildReport.diagnostic_id=buildReport.diagnostic_id||null;buildReport.completed_at=new Date().toISOString();
-  const friendly=error.name==="TimeoutError"?"مهلت ۳۰ ثانیه‌ای تمام شد؛ ممکن است درخواست در سرور ثبت شده باشد. قبل از تلاش دوباره، لینک قبلی یا وضعیت اشتراک را بررسی کن.":buildReport.message;
-  buildLog("ERROR · "+friendly,"error");buildLog("Stage: "+buildReport.stage+" · Code: "+buildReport.error_code,"error");buildLog("Browser online: "+(navigator.onLine?"yes":"no")+" · HTTP: "+(buildReport.http_status??"no response"),"error");if(buildReport.response_content_type)buildLog("Content-Type: "+buildReport.response_content_type,"error");
-  if(buildReport.diagnostic_id)buildLog("Diagnostic ID: "+buildReport.diagnostic_id,"error");
-  $("buildFailure").textContent=friendly+(buildReport.diagnostic_id?" | شناسه پیگیری: "+buildReport.diagnostic_id:"")+" — این گزارش را برای پشتیبانی زرینیکس بفرست.";
-  $("buildFailure").hidden=false;$("copyDiagnostic").hidden=false;$("terminalState").textContent="FAILED";$("terminalState").style.color="var(--red)";
-  $("buildTitle").textContent="ساخت اشتراک ناموفق بود";$("closeBuildBottom").disabled=false;
-  buildProgress(100,"فرآیند متوقف شد؛ گزارش خطا آماده است");showError(friendly);
- }finally{
-  button.disabled=!(buildReport.outcome==="emergency_fallback"||(apiOnline&&plans.some(p=>p.server_code===serverCode&&p.availability==="available"&&p.issuance_enabled===true)));
-  button.innerHTML=original;
- }
+  buildReport.duration_ms=Math.round(performance.now()-started);buildReport.outcome="error";buildReport.error_code=error.name||"CLIENT_ERROR";
+  buildReport.message=String(error.message||"خطای ناشناخته").slice(0,1200);buildReport.error_name=error.name||"Error";
+  buildReport.error_cause=error.cause?String(error.cause).slice(0,500):null;buildReport.stage="emergency_fallback_fetch";
+  buildReport.http_status=error.httpStatus||null;buildReport.completed_at=new Date().toISOString();
+  buildLog("ERROR · "+buildReport.message,"error");buildLog("Stage: emergency_fallback_fetch · Browser online: "+(navigator.onLine?"yes":"no"),"error");
+  $("buildFailure").textContent=buildReport.message+" — گزارش را برای پشتیبانی زرینیکس بفرست.";$("buildFailure").hidden=false;
+  $("copyDiagnostic").hidden=false;$("terminalState").textContent="FAILED";$("terminalState").style.color="var(--red)";
+  $("buildTitle").textContent="دریافت کانفیگ ناموفق بود";$("closeBuildBottom").disabled=false;buildProgress(100,"دریافت متوقف شد");
+  showError(buildReport.message);
+ }finally{button.disabled=false;button.innerHTML=original;}
 }
 $("validateVip").addEventListener("click",validateVip);
 $("vipCode").addEventListener("input",()=>{vipType="";vipCheckedCode="";$("quota").disabled=true;$("vipHint").textContent="برای فعال‌سازی کد، آن را بررسی کن.";render();});
